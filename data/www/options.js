@@ -29,6 +29,7 @@ if (document.readyState === 'loading') {
     setupWeatherProviderToggle();
     setupMqttToggle();
     setupDimmingControls();
+    if (webuiDebugPage) unhideAllGroups();   // debug view: show every group-gated row immediately
   });
 } else {
   // DOM already loaded (script loaded dynamically)
@@ -43,6 +44,7 @@ if (document.readyState === 'loading') {
   setupWeatherProviderToggle();
   setupMqttToggle();
   setupDimmingControls();
+  if (webuiDebugPage) unhideAllGroups();
 }
 
 /** THEME & LAYOUT dropdowns **/
@@ -492,6 +494,14 @@ function applyMQTT(){
   websocket.send("mqttuser="+getId("mqttuser").value);
   websocket.send("mqttpass="+getId("mqttpass").value);
   websocket.send("mqtttopic="+getId("mqtttopic").value);
+}
+
+// Go-tos: only the slots this build shows, so an unexposed slot keeps whatever it holds.
+function applyGotos(){
+  for (let i = 1; i <= 8; i++) {
+    const el = getId("goto" + i);
+    if (el && el.offsetParent !== null) websocket.send("goto" + i + "=" + el.value.trim());
+  }
 }
 
 /** WEATHER **/

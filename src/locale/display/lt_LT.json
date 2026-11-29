@@ -44,6 +44,7 @@
   "msg_account_in_use": "Paskyra jau naudojama",
   "msg_account_error": "Reikalingas prisijungimas",
   "lbl_volume": "GARSAS",
+  "lbl_goto": "GO-TO",
   "lbl_lost": "ATSIJUNGĘS",
   "lbl_update": "Atnaujinama",
   "lbl_sdman": "SD MANAGER",

@@ -17,6 +17,17 @@
   #define TFT_BG 0
 #endif
 
+// A monochrome panel's flush pushes the whole 1-bit buffer in one display() call. On SPI that is ~1-2 ms, so the
+// shared SLOW_WRITE_MS (30 ms) means a real stall. On I2C the same buffer takes tens of ms by nature, so 30 ms
+// would flag every single frame; the threshold is raised for the I2C interface only, gated by its pin defines.
+#if I2C_SDA!=255 && I2C_SCL!=255
+  #ifndef SLOW_FLUSH_MS
+    #define SLOW_FLUSH_MS 150
+  #endif
+#else
+  #define SLOW_FLUSH_MS SLOW_WRITE_MS
+#endif
+
 typedef struct clipArea {
   uint16_t left; 
   uint16_t top; 
@@ -42,7 +53,7 @@ class DspCore: public yoDisplay {
         #ifdef WIDGET_DEBUG
           // The monochrome panel's flush: the whole buffer goes out here, so this is its panel write.
           const uint32_t dt = micros() - t0;
-          if (dt / 1000UL >= SLOW_WRITE_MS)
+          if (dt / 1000UL >= SLOW_FLUSH_MS)
             FUNCTIONLOG("Push", "flush slow %lums: %dx%d buffer",
                         (unsigned long)(dt / 1000UL), (int)width(), (int)height());
         #endif

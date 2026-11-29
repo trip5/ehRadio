@@ -578,60 +578,69 @@ void NetServer::processQueue() {
         getPlaylist(clientId); break;
       }
       case GETACTIVE: {
-          #define DBGWUI false // set true to debug WebUI
           String act = F("\"group_wifi\",");
           if (network.status == CONNECTED) {
                                                                 act += F("\"group_system\",");
-            if (config.store.dbcutauto || DBGWUI)             { act += F("\"hide_group_dbcutenable\",");
+                                                                act += F("\"group_locale\",");
+            if (config.store.dbcutauto)                       { act += F("\"hide_group_dbcutenable\",");
                                                                 act += F("\"group_dbcutauto\","); }
                                                          else { act += F("\"hide_group_dbcutauto\",");
                                                                 act += F("\"group_dbcutenable\","); }
-            if (battery.isInitialized() || DBGWUI)              act += F("\"group_battery\",");
-            if (DSP_MODEL != DSP_DUMMY || DBGWUI)               act += F("\"group_display\",");
-            #if defined(DSP_TFT) || DBGWUI
+            if (battery.isInitialized())                        act += F("\"group_battery\",");
+            if (DSP_MODEL != DSP_DUMMY)                         act += F("\"group_display\",");
+            #if defined(DSP_TFT)
                                                                 act += F("\"group_tft\",");
             #endif
-            #if (I2S_BCLK!=255 || (VS1053_CS != 255 && VS_PATCH_ENABLE == true) || DBGWUI)
+            #if (I2S_BCLK!=255 || (VS1053_CS != 255 && VS_PATCH_ENABLE == true))
                                                                 act += F("\"group_vu_ss\",");
-              if (presentOf(*vuConf_ptr) || DBGWUI)             act += F("\"group_vu\",");
+              if (presentOf(*vuConf_ptr))                       act += F("\"group_vu\",");
                                                            else act += F("\"hide_group_vu\",");
-              if (config.store.screensaverVU || DBGWUI)         act += F("\"group_vu_ss_style\",");
+              if (config.store.screensaverVU)                   act += F("\"group_vu_ss_style\",");
                                                            else act += F("\"hide_group_vu_ss_style\",");
             #endif
-            if (presentOf(*bufferbarConf_ptr) || DBGWUI)        act += F("\"group_buffer\",");
+            if (presentOf(*bufferbarConf_ptr))                  act += F("\"group_buffer\",");
                                                            else act += F("\"hide_group_buffer\",");
-            if (BRIGHTNESS_PIN != 255 || DBGWUI)                act += F("\"group_brightness\",");
-            if (DSP_DIMMING_ENABLED || DBGWUI)                  act += F("\"group_dimming\",");
-            if ((config.theme.clockbg != config.theme.background && activeLayout.clockConf.textsize != 0) || DBGWUI)
+            if (BRIGHTNESS_PIN != 255)                          act += F("\"group_brightness\",");
+            if (DSP_DIMMING_ENABLED)                            act += F("\"group_dimming\",");
+            if (config.theme.clockbg != config.theme.background && activeLayout.clockConf.textsize != 0)
                                                                 act += F("\"group_clockglow\",");
                                                            else act += F("\"hide_group_clockglow\",");
-            if ((config.theme.digitbg != config.theme.background && activeLayout.numConf.textsize != 0) || DBGWUI)
+            if (config.theme.digitbg != config.theme.background && activeLayout.numConf.textsize != 0)
                                                                 act += F("\"group_digitsglow\",");
                                                            else act += F("\"hide_group_digitsglow\",");
-            if (activeLayout.clockConf.textsize != 0 || DBGWUI) act += F("\"group_smaller\",");
+            if (activeLayout.clockConf.textsize != 0)            act += F("\"group_smaller\",");
                                                            else act += F("\"hide_group_smaller\",");
-            if (display.getLayoutCount() > 1 || DBGWUI)         act += F("\"group_layout\",");
-            #if defined(DSP_TFT) || DBGWUI
-              if (display.getThemeCount() > 1 || DBGWUI)        act += F("\"group_theme\",\"group_display_theme\",");
+            if (display.getLayoutCount() > 1)                   act += F("\"group_layout\",");
+            #if defined(DSP_TFT)
+              if (display.getThemeCount() > 1)                  act += F("\"group_theme\",\"group_display_theme\",");
             #else
                                                                 act += F("\"group_theme\",\"group_webui_theme\",");
             #endif
-            if (((activeLayout.fullClock || activeLayout.seconds) && activeLayout.clockConf.textsize != 0) || DBGWUI)
+            if ((activeLayout.fullClock || activeLayout.seconds) && activeLayout.clockConf.textsize != 0)
                                                                 act += F("\"group_full_time\",");
                                                            else act += F("\"hide_group_full_time\",");
-            #if (!defined(DEEP_SLEEP_DISABLE) || DBGWUI)
+            #if !defined(DEEP_SLEEP_DISABLE)
                                                                 act += F("\"group_deepsleep\",");
             #endif
-            if (TS_MODEL != TS_MODEL_UNDEFINED || DBGWUI)       { act += F("\"group_touch\","); }
-                                                                  act += F("\"group_locale\",");
-            if (presentOf(*weatherConf_ptr) || DBGWUI)          { act += F("\"group_weather\","); }
-                                                           else { act += F("\"hide_group_weather\","); }
-                                                                act += F("\"group_controls\",");
-            if ((DSP_MODEL != DSP_DUMMY && (BTN_NEXT != 255 || BTN_PREV != 255)) || DBGWUI)
+            if (TS_MODEL != TS_MODEL_UNDEFINED)                 act += F("\"group_touch\",");
+            if (presentOf(*weatherConf_ptr))                    act += F("\"group_weather\",");
+                                                           else act += F("\"hide_group_weather\",");
+            act += F("\"group_controls\",");
+            if (DSP_MODEL != DSP_DUMMY && (BTN_NEXT != 255 || BTN_PREV != 255))
                                                                 act += F("\"group_stnbuttons\",");
-            if (ENC_DT != 255 || ENC2_DT != 255 || DBGWUI)      act += F("\"group_encoder\",");
-            if (IR_PIN != 255 || DBGWUI)                        act += F("\"group_ir\",");
-            #if defined(UPDATEURL) || DBGWUI
+            if (ENC_DT != 255 || ENC2_DT != 255)                act += F("\"group_encoder\",");
+            if (IR_PIN != 255)                                  act += F("\"group_ir\",");
+            if (BTN_GOTO1!=255 || BTN_GOTO2!=255 || BTN_GOTO3!=255 || BTN_GOTO4!=255 || BTN_GOTO5!=255 || BTN_GOTO6!=255 || BTN_GOTO7!=255 || BTN_GOTO8!=255)
+                                                                act += F("\"group_gotos\",");
+            if (BTN_GOTO1!=255)                                 act += F("\"group_goto1\",");
+            if (BTN_GOTO2!=255)                                 act += F("\"group_goto2\",");
+            if (BTN_GOTO3!=255)                                 act += F("\"group_goto3\",");
+            if (BTN_GOTO4!=255)                                 act += F("\"group_goto4\",");
+            if (BTN_GOTO5!=255)                                 act += F("\"group_goto5\",");
+            if (BTN_GOTO6!=255)                                 act += F("\"group_goto6\",");
+            if (BTN_GOTO7!=255)                                 act += F("\"group_goto7\",");
+            if (BTN_GOTO8!=255)                                 act += F("\"group_goto8\",");
+            #if defined(UPDATEURL)
                                                                 act += F("\"group_update\",");
             #endif
           }
@@ -664,6 +673,26 @@ void NetServer::processQueue() {
                                   config.store.irtlp,
                                   VOLUME_SCALE);
                                   break;
+      // One frame per slot: eight 170-byte URLs do not fit the 512-byte wsbuf, and the tail send is blanked.
+      case GETGOTOS: {
+          char escaped[STATION_FIELD_LENGTH * 2];
+          for (uint8_t slot = 1; slot <= GOTO_COUNT; ++slot) {
+            const char* url = config.gotoUrl(slot);
+            utility.escapeQuotes(url == nullptr ? "" : url, escaped, sizeof(escaped));
+            snprintf(wsbuf, sizeof(wsbuf), "{\"goto%u\":\"%s\"}", (unsigned)slot, escaped);
+            if (clientId == 0) { websocket.textAll(wsbuf); } else { websocket.text(clientId, wsbuf); }
+          }
+          wsbuf[0] = '\0';
+          break;
+        }
+      // One slot only: another field on the options page may hold an edited value a full sweep would overwrite.
+      case GETGOTO: {
+          char escaped[STATION_FIELD_LENGTH * 2];
+          const char* url = config.gotoUrl(request.slot);
+          utility.escapeQuotes(url == nullptr ? "" : url, escaped, sizeof(escaped));
+          snprintf(wsbuf, sizeof(wsbuf), "{\"goto%u\":\"%s\"}", (unsigned)request.slot, escaped);
+          break;   // the tail send below delivers it
+        }
       case GETSCREEN:     snprintf(wsbuf, sizeof(wsbuf), "{\"flip\":%d,\"inv\":%d,\"nump\":%d,\"dspon\":%d,\"br\":%d,\"bufbar\":%d,\"vu\":%d,\"vupeak\":%d,\"vustyle\":%d,\"dim\":%d,\"dimto\":%d,\"dimbr\":%d,\"volpg\":%d,\"clock12\":%d,\"invtitle\":%d,\"layoutId\":%d,\"themeId\":%d,\"systemFontId\":%d,\"clockFontId\":%d,\"clockglow\":%d,\"digitsglow\":%d,\"plpaged\":%d,\"allcaps\":%d}",
                                   config.store.flipscreen,
                                   config.store.invertdisplay,
@@ -933,11 +962,12 @@ int NetServer::_readPlaylistLine(File &file, char * line, size_t size) {
   return bytesRead;
 }
 
-void NetServer::requestOnChange(requestType_e request, uint8_t clientId) {
+void NetServer::requestOnChange(requestType_e request, uint8_t clientId, uint8_t slot) {
   if (nsQueue==NULL) return;
   nsRequestParams_t nsrequest;
   nsrequest.type = request;
   nsrequest.clientId = clientId;
+  nsrequest.slot = slot;
   if (xQueueSend(nsQueue, &nsrequest, pdMS_TO_TICKS(NSQ_SEND_DELAY)) != pdTRUE) {
     FUNCTIONLOG("Queue", "nsQueue overflow, dropped req=%d", request);
   }

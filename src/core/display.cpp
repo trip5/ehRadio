@@ -46,25 +46,6 @@ extern const char batterytxtFmt[] PROGMEM;
   #define DSP_TASK_DELAY 10
 #endif
 
-// Audio-risk display limiter: the display task shares core 1 with the audio task, so while the ring is thin it
-// wakes a quarter as often - engaged below AUDIO_RISK_ENGAGE_MS, released above AUDIO_RISK_RELEASE_MS (options.h).
-// Measured in TIME, never bytes; until a rate exists a 32 KB floor stands in for it.
-static bool s_audioAtRisk = false;
-static bool audioRingAtRisk() {
-  const uint32_t bytes = player.inBufferFilled();
-  const uint32_t bps   = player.streamBytesPerSecond();
-  const uint32_t ms    = bps ? (uint32_t)(((uint64_t)bytes * 1000ULL) / bps)
-                             : (bytes < 32u * 1024u ? 0u : 1000u);
-  const bool risk = s_audioAtRisk ? (ms < AUDIO_RISK_RELEASE_MS) : (ms < AUDIO_RISK_ENGAGE_MS);
-  if (risk != s_audioAtRisk) {
-    s_audioAtRisk = risk;
-    #ifdef AUDIO_DEBUG
-      FUNCTIONLOG("Audio.risk", "%s: %u bytes = %u ms buffered at %u B/s",
-                  risk ? "engaged" : "released", (unsigned)bytes, (unsigned)ms, (unsigned)bps);
-    #endif
-  }
-  return s_audioAtRisk;
-}
 static constexpr uint32_t DSQ_SEND_DELAY = 200;  // ms; xQueueSend timeout in display.putRequest()
 static constexpr uint32_t DSQ_CRITICAL_WAIT = 2000;  // ms; how long SDINDEXSTART/SDINDEXDONE keep retrying a full queue
 // ms; how long the screensaver's info line stays blank after a track change starts.  The request that starts the
@@ -282,8 +263,7 @@ static void loopDspTask(void * pvParameters) {
     #endif
     // The task reports its own core, so the Core Monitor can never name the wrong core.
     cmCountDspLoop((uint8_t)xPortGetCoreID());
-    // A quarter of the wake rate while the audio ring cannot afford the display's slices.
-    vTaskDelay(pdMS_TO_TICKS(DSP_TASK_DELAY * (audioRingAtRisk() ? 4 : 1)));
+    vTaskDelay(pdMS_TO_TICKS(DSP_TASK_DELAY));
   }
   vTaskDelete(NULL);
 }
@@ -628,12 +608,13 @@ void Display::_buildPager() {
   
   pages[PG_DIALOG]->addPage(_footer);
   // Both playlist widgets go on the page always: playlistPages is a runtime option now, so the page cannot decide at
-  // boot.  Only the fade drawer updates them, and the paged painter fills the list area with the background on every
-  // draw, so a paged playlist simply paints over them.
+  // boot.  The background band belongs to the fade drawer only - the paged painter draws its own band per row - so it is
+  // locked there instead of being left for the rows to cover, which a short page never does.
   if (_plbackground) {
     pages[PG_PLAYLIST]->addWidget(_plbackground);
     _plbackground->setHeight(_plwidget->itemHeight());
     _plbackground->moveTo({0,(uint16_t)(_plwidget->currentTop()-playlistConf_ptr->widget.textsize*2), (int16_t)playlBGConf_ptr->width});
+    if (editorOpt(config.store.playlistPages)) _plbackground->lock(true);
   }
   pages[PG_PLAYLIST]->addWidget(_plcurrent);
   pages[PG_PLAYLIST]->addWidget(_plwidget);
@@ -890,6 +871,11 @@ void Display::_showNumbers(const char* header, int32_t value, const char* fmt, b
 void Display::_setReturnTicker(uint8_t time_s) {
   _returnTicker.detach();
   _returnTicker.once(time_s, returnPlayer);
+}
+
+void Display::_setReturnTickerMs(uint32_t ms) {
+  _returnTicker.detach();
+  _returnTicker.once_ms(ms, returnPlayer);
 }
 
 void Display::_switchMode(displayMode_e newmode) {
@@ -1196,7 +1182,7 @@ void Display::clearProgress() {
 // widget requests are dropped while one is up (drawsOverOwnScreen) and the clock and weather are hidden, because
 // nothing repaints them afterwards and their page no longer ticks.
 bool Display::_ownScreen() const {
-  if (_mode == SDCHANGE || _mode == NUMBERS || _mode == VALIDATING) return true;
+  if (_mode == SDCHANGE || _mode == NUMBERS || _mode == VALIDATING || _mode == GOTO) return true;
   if (_mode == VOL && editorOpt(config.store.volumepage)) return true;
   #ifdef USE_SD
     return filemanager.active();
@@ -1278,7 +1264,7 @@ void Display::_layoutChange(bool played) {
 // Requests that draw a player-page widget directly, which a page switch cannot stop: a page knows only its own
 // widgets.  Dropped while a screen the display owns is up; _switchMode(PLAYER) re-derives the state on the way out.
 bool Display::_drawsOverOwnScreen(displayRequestType_e type) const {
-  if (type == DRAWVOL) return !(_mode == VOL || _mode == NUMBERS);
+  if (type == DRAWVOL) return !(_mode == VOL || _mode == NUMBERS || _mode == GOTO);
   switch (type) {
     case PSTART: case PSTOP: case SHOWVUMETER: case SHOWWEATHER: case NEWWEATHER:
     case NEWTITLE: case NEWSTATION: case SHOWBUFFERBAR:
@@ -1384,6 +1370,14 @@ void Display::loop() {
         case NEXTSTATION: _drawNextStationNum(request.payload); break;
         case DRAWPLAYLIST: _drawPlaylist(); break;
         case DRAWVOL: _volume(); break;
+        // A go-to was stored: the same banner-and-number page as VOL, held for GOTO_SAVED_MS.  A second save while
+        // the page is up redraws it, because the mode it asks for is the one already showing.
+        case GOTOSAVED: {
+          if (_mode != GOTO) _switchMode(GOTO);
+          _showNumbers(l10n(L10N_LBL_GOTO), request.payload, "%d", true, GOTO_COUNT);
+          _setReturnTickerMs(GOTO_SAVED_MS);
+          break;
+        }
         case DBITRATE:
           if (_mode != PLAYER) break;  // skip draws when player page isn't visible (e.g., SD file list)
           _applyBitrate();
@@ -2139,12 +2133,16 @@ void Display::_reinitWidgets() {
   #endif
   _syncLineRule(_underline, underLineConf_ptr, true);
   _syncLineRule(_overline, overLineConf_ptr, false);
-  // The fade playlist's highlight is only fitted while the fade mode is in use; the paged one ignores it.
+  // The fade playlist's highlight is only fitted while the fade mode is in use; the paged painter draws its own band, so
+  // the fade one must be locked (and cleared) there - the rows only cover it where a station exists.
   if (!editorOpt(config.store.playlistPages)) {
     if (_plbackground) {
+      _plbackground->unlock();
       _plbackground->setHeight(_plwidget->itemHeight());
       _plbackground->moveTo({0,(uint16_t)(_plwidget->currentTop()-playlistConf_ptr->widget.textsize*2), (int16_t)playlBGConf_ptr->width});
     }
+  } else if (_plbackground) {
+    _plbackground->lock(true);
   }
 }
 

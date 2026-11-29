@@ -549,7 +549,6 @@ void Audio::setDefaults() {
     m_audioDataSize = 0;
     m_avr_bitrate = 0; 				// the same as m_bitRate if CBR, median if VBR
     m_bitRate = 0; 				// Bitrate still unknown
-    m_streamBytesSec = 0;           // a new stream has no measured rate yet
     h_bitRate = 0; 				// Bitrate from header still unknown
     m_bytesNotDecoded = 0; 			// counts all not decodable bytes
     m_chunkcount = 0;      			// for chunked streams
@@ -2658,7 +2657,8 @@ bool Audio::pauseResume() {
     if(m_dataMode == AUDIO_LOCALFILE || m_streamType == ST_WEBSTREAM || m_streamType == ST_WEBFILE) {
         m_f_running = !m_f_running;
         retVal = true;
-        if(!m_f_running) {
+        // A local pause keeps the decoded block: performAudioTask() does not touch it until resumed.
+        if(!m_f_running && m_dataMode != AUDIO_LOCALFILE) {
             memset(m_outBuff, 0, m_outbuffSize * sizeof(int16_t)); // Clear OutputBuffer
             m_validSamples = 0;
         }
@@ -2886,7 +2886,6 @@ i2swrite:
             // the whole segment in the next, which is what the badge used to show.  10 s averages the bursts away.
             if(m_sumBytesDecoded > sBrSum) {
                 const uint32_t br = (uint32_t)(((uint64_t)(m_sumBytesDecoded - sBrSum) * 8000ULL) / (uint64_t)span);
-                m_streamBytesSec = br / 8;               // for the display's audio-risk limiter
                 const uint32_t bucket = bitrateBucket(br);
                 // At most one publish per 10 s, and only when the badge would print something else.
                 if(bucket != sBrBucket &&
@@ -7640,6 +7639,7 @@ void Audio::performAudioTask() {
     if(m_codec == CODEC_NONE) return; // wait for codec is  set
     if(m_codec == CODEC_OGG)  return; // wait for FLAC, VORBIS or OPUS
     xSemaphoreTake(mutex_audioTask, 0.3 * configTICK_RATE_HZ);
+    if(!m_f_running) {xSemaphoreGive(mutex_audioTask); return;}  // a pause that arrived while waiting here
     while(m_validSamples) {vTaskDelay(20 / portTICK_PERIOD_MS); playChunk();} // I2S buffer full
     playAudioData();
     xSemaphoreGive(mutex_audioTask);

@@ -44,6 +44,7 @@
   "msg_account_in_use": "Konto jest już używane",
   "msg_account_error": "Wymagane uwierzytelnienie",
   "lbl_volume": "GŁOŚNOŚĆ",
+  "lbl_goto": "GO-TO",
   "lbl_lost": "BRAK POŁĄCZENIA",
   "lbl_update": "AKTUALIZACJA",
   "lbl_sdman": "SD MANAGER",

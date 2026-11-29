@@ -40,6 +40,8 @@ private:
   void irBlink();
   void irNumber(uint8_t num);
   void irLoop();
+  void playGoto(uint8_t slot);
+  void storeGoto(uint8_t slot);
   void onBtnLongPressStart(int id);
   void onBtnLongPressStop(int id);
   boolean checklpdelay(int m, unsigned long &tstamp);

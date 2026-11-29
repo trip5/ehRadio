@@ -5,17 +5,19 @@
 //
 // License: GNU GENERAL PUBLIC LICENSE V3, see LICENSE
 //
+// edited for ehRadio 2026.11.29
+//
 #include "../../core/options.h"
 #if DSP_MODEL==DSP_ILI9488 || DSP_MODEL==DSP_ILI9486
 
 #include <SPI.h>
 #include "ILI9486_SPI.h"
 
-#ifndef SPI_SPEED
-  #define SPI_SPEED 40000000UL
+#ifndef DEF_SPI_FREQ
+  #define DEF_SPI_FREQ 40000000UL // override in myoptions.h; 0 is NOT valid here (used directly in SPISettings)
 #endif
-//#define SPI_SPEED 20000000 // max reliable speed is 20Mhz for RPi SPI kludge
-//#define SPI_SPEED 4000000
+//#define DEF_SPI_FREQ 20000000 // max reliable speed is 20Mhz for RPi SPI kludge
+//#define DEF_SPI_FREQ 4000000
 
 #define ILI9486_SPI_CASET 0x2A
 #define ILI9486_SPI_PASET 0x2B
@@ -35,7 +37,7 @@
 //ILI9486_SPI::ILI9486_SPI(int8_t cs, int8_t dc, int8_t rst) : Adafruit_GFX(320, 480), _spi_settings(SPI_SPEED, MSBFIRST, SPI_MODE0)
 ILI9486_SPI::ILI9486_SPI(int8_t cs, int8_t dc, int8_t rst) : ILI9486_SPI(&SPI, cs, dc, rst) { }
 
-ILI9486_SPI::ILI9486_SPI(SPIClass *spiClass, int8_t cs, int8_t dc, int8_t rst) : Adafruit_GFX(320, 480), _spi_settings(SPI_SPEED, MSBFIRST, SPI_MODE0)
+ILI9486_SPI::ILI9486_SPI(SPIClass *spiClass, int8_t cs, int8_t dc, int8_t rst) : Adafruit_GFX(320, 480), _spi_settings(DEF_SPI_FREQ, MSBFIRST, SPI_MODE0)
 {
   _spi = spiClass;
   _spi16_mode = true;
@@ -265,7 +267,7 @@ void ILI9486_SPI::init(void)
 {
   digitalWrite(_cs, HIGH);
   _spi->begin();
-  _spi->beginTransaction( { SPI_SPEED, MSBFIRST, SPI_MODE0 } );
+  _spi->beginTransaction( { DEF_SPI_FREQ, MSBFIRST, SPI_MODE0 } );
   _spi->endTransaction();
   if (_rst >= 0)
   {

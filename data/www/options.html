@@ -1,6 +1,7 @@
     <div id="logo" class="ls">
     </div>
     <h2 class="pagetitle" data-i18n="ttl_settings">Settings</h2>
+    <!--// use /settings?debug=1 to unhide hidden groups //-->
     <div class="navigation group_system hidden" id="navigation">
       <div class="navitem group_controls hidden" data-target="group_controls" data-i18n="ttl_controls">Controls</div>
       <div class="navitem group_display hidden" data-target="group_display" data-i18n="ttl_screen">Screen</div>
@@ -55,6 +56,75 @@
           </div>
           <div class="flex-row group_ir last hidden">
             <div class="fb local" data-command="setupir" data-i18n="ttl_ir_recorder">IR Recorder</div>
+          </div>
+
+          <div class="row-title group_gotos hidden"><span data-i18n="ttl_gotos">Go-Tos</span></div>
+          <div class="flex-row group_goto1 hidden">
+            <div class="inputwrap numcell">
+              <span class="inputtitle">1</span>
+            </div>
+            <div class="inputwrap">
+              <input type="text" class="text" id="goto1" name="goto1" value="" maxlength="169" />
+            </div>
+          </div>
+          <div class="flex-row group_goto2 hidden">
+            <div class="inputwrap numcell">
+              <span class="inputtitle">2</span>
+            </div>
+            <div class="inputwrap">
+              <input type="text" class="text" id="goto2" name="goto2" value="" maxlength="169" />
+            </div>
+          </div>
+          <div class="flex-row group_goto3 hidden">
+            <div class="inputwrap numcell">
+              <span class="inputtitle">3</span>
+            </div>
+            <div class="inputwrap">
+              <input type="text" class="text" id="goto3" name="goto3" value="" maxlength="169" />
+            </div>
+          </div>
+          <div class="flex-row group_goto4 hidden">
+            <div class="inputwrap numcell">
+              <span class="inputtitle">4</span>
+            </div>
+            <div class="inputwrap">
+              <input type="text" class="text" id="goto4" name="goto4" value="" maxlength="169" />
+            </div>
+          </div>
+          <div class="flex-row group_goto5 hidden">
+            <div class="inputwrap numcell">
+              <span class="inputtitle">5</span>
+            </div>
+            <div class="inputwrap">
+              <input type="text" class="text" id="goto5" name="goto5" value="" maxlength="169" />
+            </div>
+          </div>
+          <div class="flex-row group_goto6 hidden">
+            <div class="inputwrap numcell">
+              <span class="inputtitle">6</span>
+            </div>
+            <div class="inputwrap">
+              <input type="text" class="text" id="goto6" name="goto6" value="" maxlength="169" />
+            </div>
+          </div>
+          <div class="flex-row group_goto7 hidden">
+            <div class="inputwrap numcell">
+              <span class="inputtitle">7</span>
+            </div>
+            <div class="inputwrap">
+              <input type="text" class="text" id="goto7" name="goto7" value="" maxlength="169" />
+            </div>
+          </div>
+          <div class="flex-row group_goto8 hidden">
+            <div class="inputwrap numcell">
+              <span class="inputtitle">8</span>
+            </div>
+            <div class="inputwrap">
+              <input type="text" class="text" id="goto8" name="goto8" value="" maxlength="169" />
+            </div>
+          </div>
+          <div class="flex-row last">
+            <div class="fb hold local" data-command="applygotos" data-i18n="btn_apply_changes">Apply Changes</div>
           </div>
         </section>
 

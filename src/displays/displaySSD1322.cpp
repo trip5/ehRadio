@@ -4,10 +4,10 @@
 #include "../core/config.h"
 
 #ifndef DEF_SPI_FREQ
-  #define DEF_SPI_FREQ        16000000UL      /*  set it to 0 for system default */
+  #define DEF_SPI_FREQ 16000000UL      /*  set it to 0 for system default */
 #endif
 
-  DspCore::DspCore(): Jamis_SSD1322(DSP_WIDTH, DSP_HEIGHT, &SPI, TFT_DC, TFT_RST, TFT_CS, DEF_SPI_FREQ) {}
+DspCore::DspCore(): Jamis_SSD1322(DSP_WIDTH, DSP_HEIGHT, &SPI, TFT_DC, TFT_RST, TFT_CS, DEF_SPI_FREQ) { }
 
 // handle lighter colors on the playlist when paged mode is on / shades when off
 // Declared before initDisplay()/clearDsp() — both call it, and C++ needs the
@@ -78,23 +78,20 @@ void DspCore::initDisplay() {
   setTextWrap(false);
 }
 
-void DspCore::clearDsp(bool black) {
-  playlistColors();
-  clearDisplay();
-}
-void DspCore::flip(){
-#if DSP_WIDTH==DSP_HEIGHT
-  if(ROTATE_90){
-    setRotation(config.store.flipscreen?3:1);
-  }else{
+void DspCore::clearDsp(bool black) { playlistColors(); clearDisplay(); }
+void DspCore::flip() {
+  #if DSP_WIDTH==DSP_HEIGHT
+    if(ROTATE_90){
+      setRotation(config.store.flipscreen?3:1);
+    } else {
+      setRotation(config.store.flipscreen?2:0);
+    }
+  #else
     setRotation(config.store.flipscreen?2:0);
-  }
-#else
-  setRotation(config.store.flipscreen?2:0);
-#endif
+  #endif
 }
-void DspCore::invert(){ invertDisplay(config.displayIsInverted != DSP_INVERT_QUIRK); }
-void DspCore::sleep(void){ oled_command(SSD1322_DISPLAYOFF); }
-void DspCore::wake(void){ oled_command(SSD1322_DISPLAYON); }
+void DspCore::invert() { invertDisplay(config.displayIsInverted != DSP_INVERT_QUIRK); }
+void DspCore::sleep(void) { oled_command(SSD1322_DISPLAYOFF); }
+void DspCore::wake(void) { oled_command(SSD1322_DISPLAYON); }
 
 #endif

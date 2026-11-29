@@ -34,10 +34,9 @@ bool CommandHandler::isBlockedForSource(const char *command, CommandSource sourc
   if (source != CommandSource::HttpUrl && source != CommandSource::Mqtt && source != CommandSource::Telnet) {
     return false;
   }
-
   return cmdIs(command,
     "getindex", "getactive",
-    "getsystem", "getscreen", "getscreensaver", "getlocale", "getcontrols", "getweather", "getmqtt", "getbattery", "getmute",
+    "getsystem", "getscreen", "getscreensaver", "getlocale", "getcontrols", "getgotos", "getweather", "getmqtt", "getbattery", "getmute",
     "curated_import", "loadindex", "loadplaylist",
     "newmode", "locale_webui", "plvalidate", "dBcut",
     "irbtn", "chkid", "irclr"
@@ -68,7 +67,7 @@ bool CommandHandler::exec(const char *command, const char *value, uint8_t cid, C
     return false;
 
   /* Websockets for Player */
-  if (cmdIs(command, "toggle"))      { network.cancelStreamRetry(); controls.screenSaverExit(); player.toggle(); return true; }
+  if (cmdIs(command, "pause", "toggle")) { network.cancelStreamRetry(); controls.screenSaverExit(); player.toggle(); return true; }
   if (cmdIs(command, "prev"))        { network.cancelStreamRetry(); controls.screenSaverExit(); player.prev(); return true; }
   if (cmdIs(command, "next"))        { network.cancelStreamRetry(); controls.screenSaverExit(); player.next(); return true; }
   if (cmdIs(command, "voldown", "volumedown", "volm", "vol-")) { player.stepVol(false); return true; }
@@ -86,7 +85,7 @@ bool CommandHandler::exec(const char *command, const char *value, uint8_t cid, C
   if (cmdIs(command, "burl", "playurl")) { network.cancelStreamRetry(); controls.screenSaverExit(); return player.queueResolvedUrl(value); }
   if (cmdIs(command, "sdpos")) {
     if (config.getMode()==PM_SDCARD) {
-      uint32_t sdval = static_cast<uint32_t>(atoi(value)); config.sdResumePos = 0;
+      uint32_t sdval = static_cast<uint32_t>(atoi(value));
       if (!player.isRunning()) { player.setResumeFilePos(sdval-player.sd_min); player.sendCommand({PR_PLAY, config.store.lastSdStation}); }
       else { player.setFilePos(sdval-player.sd_min); }
     }
@@ -137,32 +136,42 @@ bool CommandHandler::exec(const char *command, const char *value, uint8_t cid, C
   }
 
   /* Hidden Websockets */
-  if (cmdIs(command, "getindex"))    { netserver.requestOnChange(GETINDEX, cid); return true; }
-  if (cmdIs(command, "getactive"))   { netserver.requestOnChange(GETACTIVE, cid); return true; }
-  if (cmdIs(command, "clearfs"))     { utility.pruneLittleFS(); config.saveValue(&config.store.play_mode, static_cast<uint8_t>(PM_WEB)); return true; }
+  if (cmdIs(command, "getindex"))      { netserver.requestOnChange(GETINDEX, cid); return true; }
+  if (cmdIs(command, "getactive"))     { netserver.requestOnChange(GETACTIVE, cid); return true; }
+  if (cmdIs(command, "clearfs"))       { utility.pruneLittleFS(); config.saveValue(&config.store.play_mode, static_cast<uint8_t>(PM_WEB)); return true; }
   // Live, temporary, never persisted: Save/Undo own the file. Value is "<index>,<dB of cut>".
-  if (cmdIs(command, "dBcut"))       { unsigned idx = 0; int db = 0;
-                                       if (value && sscanf(value, "%u,%d", &idx, &db) == 2) player.setStationCut((uint16_t)idx, db);
-                                       return true; }
+  if (cmdIs(command, "dBcut"))         { unsigned idx = 0; int db = 0;
+                                         if (value && sscanf(value, "%u,%d", &idx, &db) == 2) player.setStationCut((uint16_t)idx, db);
+                                         return true; }
 
   /* Options: Load Settings */
-  if (cmdIs(command, "getcontrols"))    { netserver.requestOnChange(GETCONTROLS, cid); return true; }
-  if (cmdIs(command, "getscreen"))      { netserver.requestOnChange(GETSCREEN, cid); return true; }
-  if (cmdIs(command, "getscreensaver")) { netserver.requestOnChange(GETSCREENSAVER, cid); return true; }
-  if (cmdIs(command, "getlocale"))      { netserver.requestOnChange(GETLOCALE, cid); return true; }
-  if (cmdIs(command, "getweather"))  { netserver.requestOnChange(GETWEATHER, cid); return true; }
-  if (cmdIs(command, "getsystem"))   { netserver.requestOnChange(GETSYSTEM, cid); return true; }
-  if (cmdIs(command, "getmqtt"))     { netserver.requestOnChange(GETMQTT, cid); return true; }
-  if (cmdIs(command, "getbattery"))  { netserver.requestOnChange(GETBATTERY, cid); return true; }
-  if (cmdIs(command, "getmute"))     { netserver.requestOnChange(MUTESTATE, cid); return true; }
+  if (cmdIs(command, "getcontrols"))   { netserver.requestOnChange(GETCONTROLS, cid); return true; }
+  if (cmdIs(command, "getscreen"))     { netserver.requestOnChange(GETSCREEN, cid); return true; }
+  if (cmdIs(command, "getscreensaver")){ netserver.requestOnChange(GETSCREENSAVER, cid); return true; }
+  if (cmdIs(command, "getlocale"))     { netserver.requestOnChange(GETLOCALE, cid); return true; }
+  if (cmdIs(command, "getweather"))    { netserver.requestOnChange(GETWEATHER, cid); return true; }
+  if (cmdIs(command, "getsystem"))     { netserver.requestOnChange(GETSYSTEM, cid); return true; }
+  if (cmdIs(command, "getmqtt"))       { netserver.requestOnChange(GETMQTT, cid); return true; }
+  if (cmdIs(command, "getbattery"))    { netserver.requestOnChange(GETBATTERY, cid); return true; }
+  if (cmdIs(command, "getmute"))       { netserver.requestOnChange(MUTESTATE, cid); return true; }
+  if (cmdIs(command, "getgotos"))      { netserver.requestOnChange(GETGOTOS, cid); return true; }
 
   /* Options: Controls */
-  if (cmdIs(command, "smartstart"))     { config.saveValue(&config.store.smartstart, static_cast<bool>(atoi(value))); return true; }
-  if (cmdIs(command, "fliptouch"))      { config.saveValue(&config.store.fliptouch, static_cast<bool>(atoi(value))); controls.flipTS(); return true; }
-  if (cmdIs(command, "dbgtouch"))       { config.saveValue(&config.store.dbgtouch, static_cast<bool>(atoi(value))); return true; }
-  if (cmdIs(command, "encacc"))         { int e=atoi(value); controls.setEncAcceleration(static_cast<uint8_t>(e < 0 ? 0 : (e > 7 ? 7 : e))); return true; }
-  if (cmdIs(command, "oneclickswitch")) { config.saveValue(&config.store.oneclickswitch, static_cast<bool>(atoi(value))); return true; }
-  if (cmdIs(command, "irtlp"))          { controls.setIRTolerance(static_cast<uint8_t>(atoi(value))); return true; }
+  if (cmdIs(command, "smartstart"))    { config.saveValue(&config.store.smartstart, static_cast<bool>(atoi(value))); return true; }
+  if (cmdIs(command, "fliptouch"))     { config.saveValue(&config.store.fliptouch, static_cast<bool>(atoi(value))); controls.flipTS(); return true; }
+  if (cmdIs(command, "dbgtouch"))      { config.saveValue(&config.store.dbgtouch, static_cast<bool>(atoi(value))); return true; }
+  if (cmdIs(command, "encacc"))        { int e=atoi(value); controls.setEncAcceleration(static_cast<uint8_t>(e < 0 ? 0 : (e > 7 ? 7 : e))); return true; }
+  if (cmdIs(command, "oneclickswitch")){ config.saveValue(&config.store.oneclickswitch, static_cast<bool>(atoi(value))); return true; }
+  if (cmdIs(command, "irtlp"))         { controls.setIRTolerance(static_cast<uint8_t>(atoi(value))); return true; }
+  // Go-tos: an empty value clears the slot
+  if (cmdIs(command, "goto1"))         { return config.setGotoUrl(1, value); }
+  if (cmdIs(command, "goto2"))         { return config.setGotoUrl(2, value); }
+  if (cmdIs(command, "goto3"))         { return config.setGotoUrl(3, value); }
+  if (cmdIs(command, "goto4"))         { return config.setGotoUrl(4, value); }
+  if (cmdIs(command, "goto5"))         { return config.setGotoUrl(5, value); }
+  if (cmdIs(command, "goto6"))         { return config.setGotoUrl(6, value); }
+  if (cmdIs(command, "goto7"))         { return config.setGotoUrl(7, value); }
+  if (cmdIs(command, "goto8"))         { return config.setGotoUrl(8, value); }
 
   /* Options: Screen */
   if (cmdIs(command, "flipscreen"))    { config.saveValueButWait(&config.store.flipscreen, static_cast<bool>(atoi(value)), 5000); display.flip(); display.putRequest(NEWMODE, CLEAR); display.putRequest(NEWMODE, PLAYER); return true; }
@@ -260,7 +269,7 @@ bool CommandHandler::exec(const char *command, const char *value, uint8_t cid, C
     _activeLocale = l10n_findLocale(value);
     display.putRequest(CLOCK, true);
     if (config.store.showweather) network.buildWeatherString();
-    if (player.status() != PLAYING && display.mode() != UPDATING) {
+    if (player.status() != PLAYING && player.status() != PAUSED && display.mode() != UPDATING) {
       if (player.hasError()) {
         player.setError("");  // we don't remember the error so can not translate - so just clear and do "ready"
         config.setTitle(l10n(L10N_MSG_READY));

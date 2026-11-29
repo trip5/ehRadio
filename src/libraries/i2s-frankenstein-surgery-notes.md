@@ -1101,23 +1101,6 @@ numbers that explain it are the ones above; the fork's own notes carry the short
    and no longer fit a 2 MB board. No station in the list sends 32-bit FLAC, and the wall for the 24-bit one we do have
    is the input path, not the decoder - so refusing clearly is worth more than half-supporting it.
 
-10. **The display throttles itself while the audio ring is starving.** `loopDspTask()`'s `DSP_TASK_DELAY` is multiplied
-    by four while the ring holds less than **250 ms** of audio and released above **750 ms**. The evidence is the
-    24-bit station: with a live 480x320 TFT its ring sat at 10-28 KB and 20% of frames were never produced; with the
-    screensaver blanking the screen the same stream filled to **1.29-1.42 MB**, ran at 48,000 frames/s with `sil 0`, and
-    **did not fall back when the screen came on again** - so the cost is the fill phase, not drawing per se.
-
-    The threshold is TIME, not bytes - `bufferFilled() x 1000 / streamBytesPerSecond()` - because the same byte count is
-    a moment at 1.7 Mbit and tens of seconds at 128 kbit, and HLS stations legitimately run a shallow ring, so a byte
-    threshold would pin the limiter on for a stream that is healthy. Both forks grew a `streamBytesPerSecond()` under
-    the same name (measured consumption, 0 until known) so `display.cpp` needs no `#if`; until a rate exists - the first
-    seconds of a station, exactly when this matters - a 32 KB floor stands in for it. On the VS1053 path the ring
-    normally holds hundreds of KB against 128-320 kbit, so it never engages. Transitions log `Audio.risk engaged` /
-    `released` under AUDIO_DEBUG, so a soak can confirm it rather than assume it.
-
-    The older entry in this file saying "display load as the cause" was measured on a stream that was keeping up
-    (48,000 frames/s, nothing to lose), so it neither contradicts this nor tested it.
-
 **And one misreading worth recording, because the log invites it.** `feed ok: wrote 640 of 1600, DREQ low` is not
 starvation. The feeder loop breaks when DREQ goes low, so for a partial write that field is the *reason* it stopped: the
 chip's FIFO is full, i.e. we are ahead of it. Starvation reads `feed stalled: wrote 0 of …` and requires more than a
@@ -1164,7 +1147,7 @@ was written to scope the sweep from numbers rather than memory, and it stays in 
    only explanation of `m_resBuffSize` there is - the `SCI_MODE` bit-field table, and Wolle's API text. Paragraphs that
    were genuinely prose were rewritten to two or three lines: the de-ogger's four paragraphs, the cycle-counter note, the
    HLS and XML examples (13 and 11 lines), `computeLimit()`'s commented-out variants, `setPlaybackSpeed()`'s dead
-   reclock, and `display.cpp`'s limiter, MOVE, clock, numbering and font-switch notes.
+   reclock, and `display.cpp`'s MOVE, clock, numbering and font-switch notes.
 
 6. **The proof that nothing moved.** Both forks were built before the sweep and after: `firmware.bin` is
    **3,160,640** bytes for `ili9488_pcm_1button_full` and **2,566,592** for `sh1106_vs1053_3buttons`, both byte-for-byte
@@ -1181,8 +1164,8 @@ was written to scope the sweep from numbers rather than memory, and it stays in 
 **Files changed**: `src/libraries/I2S_Audio/Audio.cpp`, `src/core/audiohandlers.cpp`. Builds: `ili9488_pcm_1button_full`
 flash 3,155,411 (+132) and `sh1106_vs1053_3buttons` 2,561,356 (+16); RAM unchanged on both.
 
-**Partly superseded 2026.11.25**: items 2 and 6 divided the work between two windows by source class, which is what
-made an HLS stream publish from a 500 ms slice. There is one publisher again - see the next section.
+**Partly superseded 2026.11.25**: item 2 divided the work between two windows by source class, which is what made an
+HLS stream publish from a 500 ms slice. There is one publisher again - see the next section.
 
 1. **The regression was mine, and the comment that justified it was false.** Item 6 above removed the publish from
    `computeAudioTime()` because its guard "wants a local file or a ST_WEBFILE, and a stream is ST_WEBSTREAM". The first
@@ -1199,7 +1182,7 @@ made an HLS stream publish from a 500 ms slice. There is one publisher again - s
 3. **MP3 is measured now as well.** The `m_codec != CODEC_MP3` exclusion is gone from the `playChunk()` publisher. The
    frame header still gives MP3 its exact value at the start through `showCodecParams()`, and the measurement then
    corrects a VBR stream - but the exclusion's real cost was that for MP3 *nothing republished the badge after anything
-   cleared it*. It also gives the display's risk limiter an MP3 rate instead of leaving it on the 32 KB byte floor.
+   cleared it*.
 
 4. **`handleBitrate()` no longer accepts "N/A" or 0.** It was a blind `atoi()`, and `showCodecParams()` used to emit
    `BitRate: N/A` whenever the bitrate was not known yet - `atoi("N/A") == 0` - which set `config.station.bitrate` to 0
@@ -1210,11 +1193,6 @@ made an HLS stream publish from a 500 ms slice. There is one publisher again - s
    file-static in `Audio.cpp` that both windows call, so neither redraws for a value the three-character field would
    print identically. `showCodecParams()` now publishes one value - `h_bitRate` if the server sent `icy-br`, else the
    frame header - instead of up to three lines, one of which was the `N/A`.
-
-6. **A web file now has a rate for the display limiter too.** `computeAudioTime()` writes `m_streamBytesSec` from its
-   own measurement, but only when `m_streamType == ST_WEBFILE`: a `content-length` FLAC stream is the case the limiter
-   exists for, and until now it ran on the 32 KB byte floor. A local file is deliberately left out - its ring is filled
-   from the card, not the network, and a rate there would let the limiter throttle the VU for no reason.
 
 ## The Bitrate Badge: One Publisher, One Window (2026.11.25)
 
@@ -1242,9 +1220,19 @@ or `5`, and sometimes went **blank**.
    source and every codec - the `m_streamType == ST_WEBSTREAM` gate and the MP3 exclusion are both gone - with an
    explicit floor of one publish per 10 s on top of the rendered-value gate. `computeAudioTime()` keeps measuring, for
    the elapsed time and the file duration, and publishes nothing: its comment now says why, so the next person does not
-   restore it a third time. `m_streamBytesSec` comes from the same 10 s window for every source, which also stops the
-   display limiter reacting to a burst.
+   restore it a third time.
 
 5. **Why not a median.** Both forks already publish an *average*, not a sample: 10 s of input bytes here, an EMA over
    five 2 s windows on the VS1053. A median over several 10 s windows would need 30-50 s to show a real bitrate change
    and would still be built from the same averages - it buys nothing that the window does not already give.
+
+## Post-Graft Patch Fixes (2026.11.28)
+
+**File changed**: `src/libraries/I2S_Audio/Audio.cpp` (`pauseResume()`).
+
+`pauseResume()` cleared `m_outBuff` and `m_validSamples` when pausing. The core now pauses a local SD track in place
+and that clear dropped up to one decoded block (26 ms for MP3, up to 93 ms for FLAC) from the resume point. The clear
+is kept for web streams and skipped for `AUDIO_LOCALFILE`, so a paused local track resumes from the exact sample;
+`performAudioTask()` does not touch the held block while `m_f_running` is false. It also re-reads `m_f_running` after
+taking the audio mutex, so a chunk cannot be written after a pause that arrived while it was waiting for that mutex.
+

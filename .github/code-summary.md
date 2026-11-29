@@ -402,10 +402,11 @@ is defined. They share their defect classes, and the same bug has repeatedly app
   - It is a fixed byte count on purpose: the bar shows fill, not listening time, so it saturates at a different
     number of seconds on every bitrate. (An earlier entry here said `BUFFERBAR_VISUAL_FULL_PERCENT`, default 82 -
     that macro no longer exists.)
-- Audio-risk display limiter (`audioRingAtRisk()` in `display.cpp`): `DSP_TASK_DELAY` is multiplied by 4 while the
-  ring holds less than `AUDIO_RISK_ENGAGE_MS` of audio, released above `AUDIO_RISK_RELEASE_MS` (250 / 750 in
-  `options.h`, guarded by a `#error` if the two are inverted). Measured in time, not bytes; until a stream has
-  measured `streamBytesPerSecond()`, a 32 KB floor stands in.
+- **The audio-risk display limiter was removed on 2026.11.27.** It multiplied `DSP_TASK_DELAY` by 4 while the audio
+  ring was thin (`AUDIO_RISK_ENGAGE_MS` / `AUDIO_RISK_RELEASE_MS`, `audioRingAtRisk()`, and the
+  `streamBytesPerSecond()` rate that only it read). `DSP_TASK_PRIORITY 5` gives the display the slices it needed, so
+  the throttle had nothing left to win and made the VU and scroll visibly stutter. `loopDspTask()` sleeps plain
+  `DSP_TASK_DELAY` again. The boot-phase slowdown, which is a different mechanism, is untouched.
 
 ### `src/core/options_overrides.h` (the force-included config)
 - **Why it exists**: third-party libraries are their own translation units and never include `options.h`, so a value
@@ -480,6 +481,29 @@ depending on the selected PlatformIO environment and macro definitions.
   - **Removed enum values** (collapsed into resolution variants): DSP_ST7789_240, DSP_ST7789_76, DSP_SSD1306x32,
     DSP_SSD1305I2C, DSP_SSD1327_64. I2C variants detected by `I2C_SDA` and `I2C_SCL`.
   - ST7735 DTYPE still required for library; resolution auto-derived from DTYPE in displayST7735.h.
+  - **Display-driver file style** (`display*.cpp`): all `#define`s (`SCREEN_ADDRESS`, `I2CFREQ_HZ`, `DEF_SPI_FREQ`) sit at
+    the top outside any `#if`; the one `#if I2C_SDA!=255 && I2C_SCL!=255` / `#else` holds a COMPLETE constructor and a
+    COMPLETE `initDisplay()` on each side (no function straddles the boundary); `#if` bodies are indented like `if` bodies;
+    the shared post-begin tail (palette + cp437/flip/invert/setTextWrap) is a file-local `static void dspMonoTail(DspCore&)`
+    called from both branches. A tail that needs a protected driver call (SSD1327's `oled_command` brightness block) is
+    duplicated inside each branch instead, because a free function cannot reach a protected member.
+  - **I2C/SPI frequencies**: `I2CFREQ_HZ` defaults to 800000 — 2x the 400 kHz most modules guarantee and below the 1 MHz
+    I2C ceiling. The fontsize-2 meta line needs it (400 kHz dropped it to 23/28 px/s, 23 px behind). Every I2C OLED
+    constructor must PASS it as `clkDuring`; SH1107 and SSD1305 used to omit it and ran at the library's 400 kHz default.
+    `DEF_SPI_FREQ` must be a clean divisor of the 80 MHz SPI source (8/16/20/40 MHz); 24 and 60 are not `80/integer` and
+    silently fall back to the nearest achievable rate, so the declared number would lie.
+  - **How each SPI driver applies its speed** — three mechanisms, and the macro must be present in every file or a
+    myoptions.h override is dead:
+    - `Adafruit_SPITFT` family (GC9A01A, ST7735/89/96, NV3007, ILI9341): `begin(); if (DEF_SPI_FREQ > 0) setSPISpeed(DEF_SPI_FREQ);`
+      — a `0` default is valid here and means "keep the library default". ILI9341 was the last one wired this way.
+    - Constructor `bitrate`/`clkDuring` arg (SSD1306, SSD1305, SH1106/7, SSD1327, Jamis SSD1322): speed is set at
+      construction, so the default **must be a real value** (8 or 16 MHz) — `0` is not valid there.
+    - ILI9486_SPI (ILI9488): the macro is used directly in `SPISettings`; it was called `SPI_SPEED` and was renamed to
+      `DEF_SPI_FREQ` on 2026.11.29. The file is ours now, so its own `#ifndef DEF_SPI_FREQ` supplies the default.
+    - ILI9225: `Adafruit_ILI9225` exposes no `setSPISpeed()`/`begin(freq)`; speed is the library default and has no macro.
+  - **Slow-flush log**: `commongfx.h` defines `SLOW_FLUSH_MS` = 150 ms on I2C (a full 1-bit buffer is tens of ms over I2C
+    by nature) and reuses `SLOW_WRITE_MS` (30 ms) on SPI, so the OLED `loop()` flush report stops flagging every frame on
+    I2C while still catching a real SPI stall.
 - Network/update features:
   - some online update and service behavior is compiled out by feature flags.
 - Touch, RTC, SD, battery helper behavior:
@@ -601,6 +625,28 @@ All modules in `src/core/` follow the **class + global instance** pattern:
 - `SD_PATH_LENGTH` (256, defined in `sdmanager.h`) is used for SD filesystem path buffers where paths may exceed 170
   bytes.
 - `Config::keyMap` declaration controls Preferences key mapping.
+- **Go-tos** are eight optional GPIO buttons that store and replay a station URL: `char goto1..goto8[STATION_FIELD_LENGTH]`
+  in `config_t`, NVS keys `goto1`..`goto8` through `Config::keyMap`, and `GOTO_COUNT` (8) as the one number the control
+  ids, the netserver frames and the WebUI loop all read. `BTN_GOTO1_URL`..`BTN_GOTO8_URL` (`options.h`) are struct
+  initialisers, so a flashed default applies only while NVS holds no `gotoN` key. `Config::gotoUrl(slot)` is 1-based and
+  answers `nullptr` for an empty or out-of-range slot; `setGotoUrl()` clears on `""` and refuses anything that is not
+  HTTP(S) or is `STATION_FIELD_LENGTH` bytes or longer. Cost: 1360 bytes of static RAM and about nine NVS entries per
+  filled key (one blob index plus `ceil(169/24)` chunks). `GETGOTOS` answers **one frame per slot** because the shared
+  512-byte `wsbuf` cannot hold eight 170-byte URLs; each frame is `{"gotoN":"<url>"}` and `setupElement()` fills `#gotoN`
+  from it because the field is `type="text"`. The options page applies with a button rather than `data-command` on the
+  inputs, because that handler sends on every keystroke and each send is an NVS write.
+  A store pushes three things: the log line, `display.putRequest(GOTOSAVED, slot)` for the panel, and
+  `netserver.requestOnChange(GETGOTO, 0, slot)` so an open options page fills that one field. `nsRequestParams_t`
+  carries the `slot` for it (it used to be `{type, clientId}`), and the frame is a single `{"gotoN":"<url>"}` - the page
+  still needs no JavaScript, because `setupElement()` writes any text element whose id matches the key. A full
+  `GETGOTOS` sweep is deliberately not used here: the page may hold an edited-but-unapplied URL in another slot.
+  **Reset owns the slots, under the same rule as every other setting:** all eight are reset - `gotoDefault[]` in
+  `config.cpp` holds the `BTN_GOTOn_URL` macros, a non-empty macro is restored and an empty one **clears** the slot,
+  because a Reset means "back to what this build says", not "keep what I typed". Only the slots whose value actually
+  changed are pushed to the page, with `GETGOTO`. `Config::gotoField(slot)` is the single 1-based name-to-field map
+  behind `gotoUrl()`, `setGotoUrl()` and the reset. `setDefaults()` deliberately does **not** blank the fields: it also
+  runs on a magic-mismatch boot, where the struct initialisers are the flashed defaults and no section handler runs, so
+  a clear there would throw the flashed URLs away for the session.
 - IR remote codes use a separate named store: `struct irstore_t` with one `uint64_t[3]` field per button (`power`,
   `mute`, `up`, `down`, `prev`, `next`, `play`, `mode`, `hash`, `n0`…`n9`). It is persisted in its own NVS namespace
   (`ehradioir`) through a dedicated key map in `config.cpp`; buttons are addressed by name, never by array position. The
@@ -688,6 +734,11 @@ All modules in `src/core/` follow the **class + global instance** pattern:
   mode against ~590 ms settled - the NVS path itself costs ~412 ms and needs no optimisation. `bootStableMarker` is only
   set `BOOT_STABLE_TIME` after the WebUI comes up, so rebooting the device before that puts the next one into
   safe mode with that delay (worth knowing when timing boots).
+- **`bootInfo()` ends with an NVS free-space line, in KB.** `nvs_get_stats()` gives `used`, `free` and `total` entries -
+  they add up (340 + 290 = 630 on a provisioned radio) and each entry is 32 bytes, which is the `* 5 / 16`
+  tenths-of-a-KB arithmetic in the line. The per-namespace counts were dropped: `nvs_get_used_entry_count()` covers only
+  `ehradio` and `ehradioir`, about 181 of those 340, because the rest belongs to the SDK's WiFi namespaces (`phy` /
+  `cal_data` is ~1.5 KB on its own), so the figures could never reconcile with the totals and read as an error.
 - SD-specific behavior:
   - `_initHW()` configures `SD_CARD_DETECT_PIN` as `INPUT_PULLUP` when available
   - `initPlaylistMode()` short-circuits to `PM_WEB` without calling `sdman.start()` when `SD_CARD_DETECT_PIN` reports
@@ -1250,6 +1301,12 @@ thinks the radio forgot everything. The loader-side wait was not built.
   - interacts with radio-browser click reporting (clicks are gated on `!network.lostPlaying` so automatic retry
     reconnections do not fire clicks; only explicit user-initiated plays do)
   - calls `rgbled` and `backlightControls` directly during playback start/stop
+- **SD pause is a real pause since 2026.11.28.** `PR_PAUSE` -> `Player::_pauseLocal()` calls `pauseResume()` and holds
+  `InBuff`, `audiofile` and the decoded block; `_resumeLocal()` continues from the same sample. `PAUSED` is a third
+  `plStatus_e`, so `isRunning()` is false (VU, screensaver and MQTT see a stopped player) while the file is still open.
+  `Config::changeMode()`, `PR_CHECKSD` and `FileManager::enter()` treat `PAUSED` as active so the file is closed before
+  any card unmount; a false probe alarm does not auto-play it. There is no `sdResumePos`: only the SD slider sets
+  `_resumeFilePos` + `_seekPending`, and `_play()` consumes that one explicit seek.
 - **A silent audio stop is now recorded, because nothing else can report one.** `Player::loop()`'s
   `!isRunning() && _status==PLAYING` gate prints one `Player` line (pos, duration, InBuff fill, `autoAdvance`, mode,
   and the card's `ready`/strike pair) before it stops. That gate also fires on **every normal SD track change**,
@@ -1424,9 +1481,9 @@ thinks the radio forgot everything. The loader-side wait was not built.
   [`handleEofMp3()`](../src/core/audiohandlers.cpp:328). The WebUI has no handler of its own,
   so its transport commands (`toggle`, `prev`, `next`, `playstation`/`play`, `start`, `stop`, `burl`/`playurl`) now
   call `Controls::screenSaverExit()` from `CommandHandler::exec` as well. That was the pause gap: pause is
-  `player.toggle()` with `_status == PLAYING` -> `PR_STOP` -> `_stop()`, which queues only `DBITRATE`/`PSTOP` and so
-  never reached a mode change, leaving the screensaver up with a dead meter (next/prev/play exit only because they
-  reach `_play()`). Volume and mute deliberately do **not** wake - a level change is not a transport action - and
+  `player.toggle()`, and in SD mode it now queues `PR_PAUSE` for `_pauseLocal()`/`_resumeLocal()`; neither path
+  queues a mode change, so the WebUI's explicit `screenSaverExit()` is what leaves the screensaver. Volume and mute
+  deliberately do **not** wake - a level change is not a transport action - and
   the helper is a no-op once the mode is not a screensaver, so the panel paths that already ran it are unaffected.
 - **The screensaver's background is always black (0), never `config.theme.background`.** The clock, the info line
   and the meter all erase to black while `isScreensaver`; only their *ink* colours come from the theme
@@ -1526,6 +1583,16 @@ thinks the radio forgot everything. The loader-side wait was not built.
   where the player's volume row would paint over them. Dropping it for the volume page was a real regression: the
   number and the bar froze for as long as that page was up, because the only thing that refreshes them is that
   request. That is also why the predicate is a member function now - it has to know which screen is up.
+- **The go-to page is the fourth `_showNumbers` screen, and it is a MODE because the way back needs one.** `GOTOSAVED`
+  (the display request; the websocket event is `GETGOTO` - the two must not share a name, both enums being unscoped)
+  both switches to `GOTO` and draws - `_showNumbers(l10n(L10N_LBL_GOTO), slot, "%d", true, GOTO_COUNT)` - so a second
+  save while the page is already up redraws the number instead of being refused by `_switchMode`'s `newmode == _mode`
+  guard. The mode is not decoration: the page is left by the return ticker, which queues `NEWMODE PLAYER`, and that
+  request would be dropped if `_mode` were still `PLAYER` while a dialog page was up - leaving the number on screen for
+  good. `_setReturnTickerMs()` is the milliseconds sibling of the seconds-only `_setReturnTicker()` that `VOL` calls,
+  because `GOTO_SAVED_MS` is 2500. `_ownScreen()` includes `GOTO` (the only guard a non-SD build has, the whole
+  `_drawsOverOwnScreen()` path being `#ifdef USE_SD`), `DRAWVOL` passes while `GOTO` is up, and `_footerMask()` leaves it
+  out, so the page carries the banner and the number with no footer.
 - **A page switch does not stop a widget drawing itself.** `Pager::setPage()` fills the panel with the background and
   activates one page, which stops the *pager* drawing the others - but a widget asked to draw directly paints wherever
   it is, because nothing tells it that its page went inactive. The SD File Manager is the case that exposes it:
@@ -1676,8 +1743,15 @@ thinks the radio forgot everything. The loader-side wait was not built.
   - `fileCache.loadAll()` called in `begin()` before `webserver.begin()`
   - `invalidateCache()` public method exposed for `utility.cpp` runtime updates
   - `Cache-Control: max-age=60` for all cached static files (was 3600)
-  - `/settings.html`, `/update.html`, `/ir.html` no longer served via `index_html[]` — handled by PSRAM cache
-    fallthrough
+  - `/settings.html`, `/update.html` and `/ir.html` are answered with `index_html` (the shell) by `handleNotFound`; the
+    page's own fragment (`options.html`, `updform.html`, `irrecord.html`) comes from the PSRAM cache when `script.js`
+    injects it
+  - **the WebUI debug view is `/settings.html?debug=1`**, an unlinked URL. `script.js` sets `webuiDebugPage` from the
+    query; after every `GETACTIVE` frame and once at page init, `unhideAllGroups()` removes `hidden` from every element
+    carrying a class that begins `group_`. The `hide_group_*` tokens still run first and the sweep overrides them, so a
+    later `GETACTIVE` (dbcutauto, the screensaver composition commands, a theme or layout change) cannot re-hide a row.
+    Rows hidden by their own JS rule (the weather language/key rows, `mqttsettings`, the danger-zone confirmations) are
+    not touched, and the ordinary page is unchanged because the flag is absent
   - websocket command parsing and outbound updates
   - state request queue processing (`GETSYSTEM`, `GETSCREEN`, `GETLOCALE`, etc.)
   - IR websocket helpers: `irToWs()` (protocol + code) and `irValsToWs()` (the active button's 3 codes, read through
@@ -1726,7 +1800,7 @@ thinks the radio forgot everything. The loader-side wait was not built.
 - OTA note:
   - OTA start/end/error callbacks use `FUNCTIONLOG`.
   - OTA progress now uses `FUNCTIONLOG` (line-oriented output, no raw `\r` streaming path).
-- **`GETACTIVE` carries `group_tft` on the TFT class** (`#if defined(DSP_TFT) || DBGWUI`, the guard the theme routes
+- **`GETACTIVE` carries `group_tft` on the TFT class** (`#if defined(DSP_TFT)`, the guard the theme routes
   themselves use, because `DSP_TFT` is exactly the build where a theme can be edited). The options page's editor
   button carries it on the two label divs that make its wording, so the button reads "Theme Editor & Layout Editor"
   where it is emitted and "Layout Editor" alone on a mono build. The token is emitted inside the
@@ -1741,8 +1815,7 @@ thinks the radio forgot everything. The loader-side wait was not built.
   `display.applyTheme()` with `#if defined(DSP_TFT)` because OLED has no display palette (there the id is only the
   WebUI choice). That guard once sat in this file without the include, so it was silently false on a TFT too: the id
   was saved and the dropdown moved, but the panel kept its colours until the next full state apply - which is why a
-  font change appeared to "apply" a theme that had never been applied. `DBGWUI` is a local `#define` inside
-  `GETACTIVE` in `netserver.cpp` and is always 0 in any other file.
+  font change appeared to "apply" a theme that had never been applied.
 - The three screensaver-composition commands (`screensavertext`, `screensavervu`, `screensavervustyle`) are the
   only members of the screensaver family that also ask for `GETACTIVE` again, because they change which rows
   the Screen section shows. `GETACTIVE` sends `group_vu_ss` unconditionally inside the VU `#if` (the VU
@@ -2371,6 +2444,15 @@ thinks the radio forgot everything. The loader-side wait was not built.
   `setIRTolerance()`, `flipTS()`, `controlsEvent()`.
 - `extern Controls controls;` provides the global instance; callers use `controls.init()`, `controls.loop()`, etc.
 - All internal helpers (`onBtnClick`, `encodersLoop`, `irLoop`, etc.) are private class methods.
+- **Go-to buttons.** `BTN_GOTO1`..`BTN_GOTO8` (`options.h`) are the last eight entries of `button[]`, id'd by
+  `EVT_BTN_GOTO1=8`..`EVT_BTN_GOTO8=15`, which are **array slots, not go-to numbers**. `buttonPin[]` lists the same pins
+  in the same order and `btnUnused(i)` is the only "255 = no pin" test in the file. Only the go-to objects get
+  `setPressMs(BTN_GOTO_LONGPRESS_MS)` (2000); the other eight keep `BTN_PRESS_TICKS` (500). `BTN_LONGPRESS_LOOP_DELAY` is
+  the repeat period of the held up/down/prev/next actions and has nothing to do with this threshold. A click runs
+  `playGoto()` -> `player.queueResolvedUrl()`, so a URL that is in the playlist plays as that station and its dB cut
+  applies, while anything else plays raw; a hold runs `storeGoto()`, which saves `config.store.lastStationUrl` (never
+  `config.station.url`, which is stale after a browse play) and refuses a URL `STATION_FIELD_LENGTH` bytes or longer.
+  Both are web mode only, and neither sets `lpId`, so nothing repeats while the button is held.
 - Static trampoline methods (`_btnClickCb`, etc.) used for `OneButton` callbacks (function-pointer API; cannot capture
   `this`).
 - `readEncoderISR` / `readEncoder2ISR` remain free functions with `IRAM_ATTR` (ISR constraint; access file-scope
@@ -2758,20 +2840,19 @@ thinks the radio forgot everything. The loader-side wait was not built.
   nothing else - no stop, no display change, no `_active` - so the player keeps playing and the display stays put.
   `hEnterApi()` answers 409 `no_card` for that. The mount is attempted BEFORE the stop only on this path: an already
   mounted card must not be remounted until the player is stopped, because the step-down discards every handle.
-- **The mode hands playback back on exit, but only what it took.** `enter()` records `player.isRunning()` in
-  `_wasPlaying`, **on the transition into the mode only**, because SmartStart must not turn the user's own stop into
-  playback - the manager is not a play button. The transition-only part is not tidiness: loading the page more than
-  once (a reload, a second tab) calls `/sdman/enter` again, and doing the stop and the capture on every call broke the
-  resume twice over. That used to be guaranteed rather than merely possible - the page handed itself over to "/" on
-  load and called this again from there - and the page now keeps its own address instead, so the rule survives as the
-  guard for the reload case. The second capture read the player the first call had
-  already stopped, so `_wasPlaying` became false and `leave()` did nothing at all; and the second `PR_STOP` ran
-  `_stop()` again, which overwrote `config.sdResumePos` with the position of a stopped player. Everything else in
-  `enter()` (the on-demand mount and the clock refresh) stays idempotent on purpose.
+- **The mode hands playback back on exit, but only what it took.** `enter()` records
+  `player.isRunning() || player.isPaused()` in `_wasPlaying`, **on the transition into the mode only**, because
+  SmartStart must not turn the player's own stop into playback - the manager is not a play button, and a stopped player
+  is neither running nor paused. The transition-only part is not tidiness: loading the page more than once (a reload, a
+  second tab) calls `/sdman/enter` again, and doing the stop and the capture on every call broke the resume twice over.
+  That used to be guaranteed rather than merely possible - the page handed itself over to "/" on load and called this
+  again from there - and the page now keeps its own address instead, so the rule survives as the guard for the reload
+  case. The second capture read the player the first call had already stopped, so `_wasPlaying` became false and
+  `leave()` did nothing at all; and the second `PR_STOP` ran `_stop()` again. Everything else in `enter()` (the
+  on-demand mount and the clock refresh) stays idempotent on purpose.
   `leave()` then reissues `player.resumeLastWebSource()` for `PM_WEB` or `{PR_PLAY, config.lastStation()}` otherwise,
-  the same two branches as `stopStandby()` and the smartstart block in `setup()`. The card needs no extra state to
-  continue where it left off: `_stop()` saves the byte offset in `config.sdResumePos` and the play path consumes it, and
-  an offset that no longer lands after an edit is left to the player's self-healing (failed connect, index rebuild).
+  the same two branches as `stopStandby()` and the smartstart block in `setup()`. There is no byte offset to keep:
+  implicit SD resume was removed on 2026.11.28, so leaving the manager restarts the current track from the beginning.
   Done and the idle timeout both resume; only the card-gone exit calls `leave(false)`, because the media it would play
   from is what vanished.
 - **A changed card never resumes.** `_cardChanged`, set by every mutation through `markCardChanged()`, suppresses the
@@ -3878,6 +3959,29 @@ thinks the radio forgot everything. The loader-side wait was not built.
   the boot default, so an ILI9488 still starts paged and a build that defined `PRETEXT_ALLCAPS` still starts capped.
   Both playlist paths are compiled now and `PlayListWidget::_paged` (taken in `init()`, so APPLYSTATE re-takes it)
   chooses at draw time; `currentTop()` is one function with both shapes and the page carries both playlist widgets.
+  **Both painters now feed the same scrolling widget**: the paged painter places `_plcurrent` on the selected row with
+  `moveToQuiet()` (a loud `moveTo()` would erase at the row it leaves, over the painter's own repaint), hands it the
+  composed label, and stops printing that row's text itself. The band fill stays with the painter because it is a whole
+  `_plItemHeight` tall while the widget only owns its glyph height. `TextWidget::hasText()` exists for the one case
+  `setText()` cannot see - the row moved but the name did not - where it would otherwise paint nothing and leave the row
+  blank. Before this, paged mode printed every row with `dsp.print()` and never called `setText()`, so it never scrolled.
+  The composed label (the `numplaylist` number prefix plus the name) is built once per row and used by **both** the direct
+  print and the widget: the number belongs to every row, not just to the selection.
+  Every row now goes through `_printRowText()`, which clips the print to the selector's own box (`playlistConf_ptr->width`
+  from `TFT_BORDER`, the span `_plcurrent` is moved to) with the same `setClipping()`/`clearClipping()` pair the scrolling
+  line uses: a glyph at the edge is drawn and cut, never dropped - the string is not truncated. The rows used to run to
+  the panel edge while the widget clipped at the box, so a long name lost its last character, and could start scrolling,
+  the instant it was selected. The print itself is bounded at `width / charW + 1` characters: every later glyph is wholly
+  outside the box, so the pixels are identical while the SPI traffic stays proportional to the box, not to a 169-byte
+  name.
+- **The paged painter cannot assume the list area was cleared, and a slot-shaped clear is not enough.** `_plcurrent`
+  erases with its own `_bgcolor`, so the band it leaves is highlight-coloured and exactly as wide as the name it held,
+  and it can be painted *after* the page's own `clearDsp()`: on page activation the widget still sits on the row it held
+  and draws that old name, and the `setText("")` which follows erases it right there. A leftover bar therefore survives
+  any clear that is a rectangle derived from the slot grid. The full-page path now clears the **whole panel**, and
+  `_drawTail()` fills the background from the bottom of the last drawn row to the bottom of the screen on both paths.
+  `_plbackground` is also **locked in paged mode** (boot and APPLYSTATE) and unlocked for fade: it belongs to the fade
+  drawer, and the paged painter draws its own band per row.
   `preText()` tests the flag per codepoint, and the pretext cache key **folds the flag in** - it is keyed on the
   caller's codepoint, taken BEFORE the transform, so without that a toggle would keep serving the capped entry.
   The WebUI never case-transforms: the All Caps option (`config.store.pretextALLCAPS`) reaches only `preText()`,
@@ -4623,9 +4727,10 @@ thinks the radio forgot everything. The loader-side wait was not built.
     `_scrolldelay`, so the accumulator's stamp is never consumed by a delay test.
     **The design this replaced, and why it had to go.** The pitch used to be an interval (`pitch = ceil(1000 * step /
     speed)`) and the widget could only act on a display-task pass, so the DELIVERED interval was `ceil(pitch / pass) x
-    pass`. That is invisible at a fixed 10 ms pass, but `audioRingAtRisk()` sleeps `DSP_TASK_DELAY * 4` while the ring is
-    thin, so a 40 ms pass delivered half to a quarter of `SCROLLPX` - the reported "the scroll speed varies and
-    AUDIO_RISK changes it". Dropping frames now costs smoothness alone. The step dithers by one pixel (2, 3, 3, 2)
+    pass`. That is invisible at a fixed 10 ms pass, but the audio-risk limiter (since removed, 2026.11.27) slept
+    `DSP_TASK_DELAY * 4` while the ring was thin, so a 40 ms pass delivered half to a quarter of `SCROLLPX` - the
+    reported "the scroll speed varies and AUDIO_RISK changes it". Dropping frames now costs smoothness alone. The step
+    dithers by one pixel (2, 3, 3, 2)
     rather than alternating with zero; that dither is the one thing to judge on real panels. The older note that "a
     perfect scroll is impossible here, do not chase it" was about a constant step on a fixed pass and no longer applies.
     **The duty test mixes units and that is where it went wrong twice**: the cost is MICROseconds, so the shortest
@@ -4634,6 +4739,25 @@ thinks the radio forgot everything. The loader-side wait was not built.
     was a stray `/10000` where the scale `(textsize+8)^2` is ALREADY a percentage, so `60 * 81 / 10000` floored every
     size to 0 and the `: 1` guard made it 1 px/s - a one-pixel-per-second crawl, reported as "the weather is crawling".
     Three units meet in `_applyPace()` (px/s, ms, µs); each is named at the line it is used on for that reason.
+    **One pixel per paint, and no chasing.** `_acc` holds the owed distance and a paint moves exactly one pixel; a
+    pass that owes more means the display was busy, and the surplus is dropped rather than repaid. A marquee has no
+    external time reference - its wrap point is its own - so a stall that costs a little speed is invisible, while a
+    paint that jumps 4 px to catch up is exactly what reads as steppy. The sub-pixel fraction in `_acc` is kept, which
+    is what turns 10 ms passes owing 0.41 px into 41 px/s. The consequence to know: attainable speed is the paint rate
+    (~100/s at `DSP_TASK_DELAY` 10), far above the fastest shipped line (42 px/s), so only an extreme `SCROLLPX`
+    override would notice, and it would notice by the text running slower than asked rather than by jumping.
+    **Reading `Widgets.pace` when someone reports a steppy line.** One line per 5 s of MOVING time:
+    `role=0 41px/s of 41px/s, 205 paints (40.9/s), step 1..1 (0 late, 0px behind) age 49ms mean 1.0, floor 6ms`.
+    Delivered px/s beside the COMMANDED `_speedPxS` answers "is it behind?" on its own; `late` counts passes that were
+    owed more than a pixel and `Npx behind` totals the distance the display cost us. `step` can only ever be 1.
+    - delivered == commanded, `0 late`, and `floor` well below `1000 / paints/s`: the pacing did its job, so a steppy
+      line is the panel's push time or the panel, not this code.
+    - `Npx behind` climbing with `age` in the hundreds of ms: the display task is being held. On the ILI9488 that is
+      usually an SD transaction on the shared SPI bus, and `[Push] scroll slow ... addr N us` names the wait directly.
+    - delivered below commanded with `0 late`: impossible unless a stamp is stale on another path.
+    - `floor` close to `1000 / paints/s`: the duty budget is binding. With one-pixel steps it can no longer make a
+      step larger, only less frequent, so it costs speed instead of smoothness - `SCROLL_DUTY` is the knob.
+    - `paints/s x mean` disagreeing with delivered px/s: a stamp is stale on another path, not a pacing fault.
     **A scrolling line popped whole characters in at one edge - the window string was one character too short.**
     Reported as "fontsize 3 draws no partial glyphs, while 2 and 4 do", with the maple separator arriving "in two
     chunks". It was never a rendering fault, and four candidates were withdrawn by measurement before the arithmetic
@@ -5138,6 +5262,12 @@ default is that macro, now **172** = `STATION_FIELD_LENGTH` + 2, which is what a
 because a `ScrollWidget` keeps `_buffsize - 2` bytes), with the boot line passing `BOOTSTR_LEN` instead and the
 weather row and the screensaver's info line passing `COMPOSED_LINE_BUFF` (`WEATHER_STRING_L` + 2) for the 511-byte
 forecast. A widget's size is repeated at every `init()`, not just at construction: `init()` re-mallocs.
+No other name-sized buffer is allowed to be shorter than the field it carries: `PlayListWidget`'s two scratch arrays
+became one file-scope `_plNames[31][STATION_FIELD_LENGTH]` (the painters are dispatched exclusively and every row is
+copied by the widget that takes it, so the array never outlives a draw - and the two half-size arrays already cost the
+same 5,270 bytes), `Utility::fillPlaylistRange()`/`stationBuf`, the MQTT `statusNameSize`/`statusTitleSize` and the paged
+label are all `STATION_FIELD_LENGTH`, and the Playlist Editor's inputs say `maxlength="169"` instead of the retired 140.
+The whole sweep costs 232 bytes of static RAM on `es3c28p` (109,904 -> 110,136).
 `uppercase` never did anything at all - `PRETEXT_ALLCAPS` is the switch that works. `conf_tool.py` strips the old
 pair out of a conf file (`trim_scroll_conf()`).
 
@@ -6156,6 +6286,14 @@ unmeasured station is quiet rather than blasting while it learns.
   rewritten twice.
 - `formatPlaylistLine()` is the only writer, so the shape cannot fork again. `cleanPlaylist()`,
   `writeStationCut()` and the WebUI's Save/export all go through it.
+- the WebUI's importers are **the same rule, not a second one**: `parseAndAddCSV()` calls `parsePlaylistLine()` first and
+  only falls back to a loose shape (a URL token anywhere, a value token last, everything else is the name) for lines the
+  device would reject - url first, two columns, no value column. It used to take `tokens[0]` as the name whenever the URL
+  was not the first token, which cut every space-delimited name down to its first word, and it carried a `/\s{2,}/`
+  branch that the right-anchored rule already covered. Both are gone. `parseAndAddJSON()` reads `name`/`url`/`dBcut`
+  from the object, and a `dBcut` that is absent, `null` or unparsable means unmeasured (`readCut()`), never 0.
+- fields are trimmed at their edges in `splitPlaylistLine()`, so a padded TAB row (`Name \t url \t dB3`) reads the same
+  on the device and in the editor, and `cleanPlaylist()` writes the padded spaces away.
 - `Utility::writeStationCut(index, value)` persists one learned value with the TMP/rename/`indexPlaylist()` idiom,
   `PM_WEB` only, and only if that row's URL still matches `config.station.url`.
 

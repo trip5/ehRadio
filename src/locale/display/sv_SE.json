@@ -44,6 +44,7 @@
   "msg_account_in_use": "Kontot används redan",
   "msg_account_error": "Inloggning krävs",
   "lbl_volume": "VOLYM",
+  "lbl_goto": "GO-TO",
   "lbl_lost": "ANSLUTNING FÖRLORAD",
   "lbl_update": "UPPDATERAR",
   "lbl_sdman": "SD MANAGER",

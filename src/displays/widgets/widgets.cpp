@@ -298,8 +298,6 @@ void ScrollWidget::_applyPace() {
   if (dutyMin < 1)    dutyMin = 1;
   if (dutyMin > 1000) dutyMin = 1000;
   _paintFloorMs = (uint16_t)dutyMin;
-  // One paint never crosses more than a character cell, so a real stall is a pause rather than a jump.
-  _stepMax = _charWidth ? (uint16_t)_charWidth : 1;
   _startscrolldelay = scrollHoldFor(_role);
 }
 
@@ -649,10 +647,20 @@ bool ScrollWidget::_calcX() {
   #ifdef WIDGET_DEBUG
     _dbgWinMs += elapsed;
   #endif
+  // One pixel per paint, and NO chasing: a pass that owes more than a pixel means the display was busy, so the line
+  // takes one pixel and forgets the rest.  A marquee has no external time reference - its wrap point is its own - so
+  // losing a little speed is invisible, while a paint that jumps 4 px to catch up is exactly what reads as steppy.
+  // The fraction is kept either way, which is what turns 10 ms passes owing 0.41 px into 41 px/s.
   uint32_t d = _acc / 1000;
-  _acc -= d * 1000;
+  if (d > 1) {
+    #ifdef WIDGET_DEBUG
+      _dbgLate++; _dbgDroppedPx += (d - 1);   // pixels the display cost us, so "is it behind?" has a number
+    #endif
+    d = 1; _acc = 0;
+  } else {
+    _acc -= d * 1000;
+  }
   if (!d) return false;
-  if (d > _stepMax) { d = _stepMax; _acc = 0; }  // a stall is a pause, not a jump
   #ifdef WIDGET_DEBUG
     _dbgMoved += d; _dbgPaints++; _dbgStepSum += d;
     if (d < _dbgSeenMin) _dbgSeenMin = (uint16_t)d;
@@ -661,13 +669,18 @@ bool ScrollWidget::_calcX() {
       _dbgAgeMax = (uint16_t)(elapsed > 60000UL ? 60000UL : elapsed);
     }
     if (_dbgPaints && _dbgWinMs >= 5000) {
-      FUNCTIONLOG("Widgets.pace", "role=%u %lupx/s, %lu paints (%.1f/s), step %u..%u age %ums mean %.1f, floor %ums",
-                  (unsigned)_role, (unsigned long)(_dbgMoved * 1000UL / _dbgWinMs),
+      // Delivered vs COMMANDED px/s answers "is it behind?" on its own.  `late` counts passes that were owed more
+      // than a pixel and `Npx behind` is the distance the display cost us - the two figures that make a slow panel
+      // visible instead of a guess.  Step can only ever be 1 now, so a larger value would mean the rule was bypassed.
+      // paints/s x mean step must equal delivered px/s - if it does not, a stamp is stale somewhere else.
+      FUNCTIONLOG("Widgets.pace", "role=%u %lupx/s of %upx/s, %lu paints (%.1f/s), step %u..%u (%u late, %lupx behind) age %ums mean %.1f, floor %ums",
+                  (unsigned)_role, (unsigned long)(_dbgMoved * 1000UL / _dbgWinMs), (unsigned)_speedPxS,
                   (unsigned long)_dbgPaints, (float)_dbgPaints * 1000.0f / (float)_dbgWinMs,
-                  (unsigned)_dbgSeenMin, (unsigned)_dbgSeenMax, (unsigned)_dbgAgeMax,
-                  _dbgPaints ? (float)_dbgStepSum / (float)_dbgPaints : 0.0f, (unsigned)_paintFloorMs);
+                  (unsigned)_dbgSeenMin, (unsigned)_dbgSeenMax, (unsigned)_dbgLate, (unsigned long)_dbgDroppedPx,
+                  (unsigned)_dbgAgeMax, _dbgPaints ? (float)_dbgStepSum / (float)_dbgPaints : 0.0f,
+                  (unsigned)_paintFloorMs);
       _dbgWinMs = 0; _dbgMoved = 0; _dbgPaints = 0; _dbgStepSum = 0;
-      _dbgSeenMin = 0xFFFF; _dbgSeenMax = 0; _dbgAgeMax = 0;
+      _dbgSeenMin = 0xFFFF; _dbgSeenMax = 0; _dbgAgeMax = 0; _dbgLate = 0; _dbgDroppedPx = 0;
     }
   #endif
   _x -= (int16_t)d;
@@ -1598,12 +1611,17 @@ void BitrateWidget::init(BitrateConfig bconf, uint16_t fgcolor, uint16_t bgcolor
 }
 
 void BitrateWidget::setBitrate(uint16_t bitrate){
+  // A DBITRATE ticket sets BOTH fields and each setter that draws costs a clear plus a paint, so a request carrying
+  // the value already on screen must do nothing.  Without this a publisher that repeats its number flickers the badge
+  // on a TFT - an SD file republished its exact bitrate every 2 s for exactly that reason.
+  if (bitrate == _bitrate) return;
   _bitrate = bitrate;   // the raw kbit/s value: the three-character rendering happens in _draw(), so a 1.4 Mbit FLAC
                         // stream reads "1.4" instead of pinning at a 999 ceiling
   _draw();
 }
 
 void BitrateWidget::setFormat(BitrateFormat format){
+  if (format == _format) return;
   _format = format;
   _draw();
 }
@@ -1692,20 +1710,72 @@ void PlayListWidget::drawPlaylist(uint16_t currentItem) {
   else        _drawFade(currentItem);
 }
 
+// One scratch buffer for both painters: the modes are dispatched exclusively, every row handed out is copied by the
+// widget that takes it, and nothing outlives a single draw.
+static char _plNames[31][STATION_FIELD_LENGTH];
+
+// Where a paged row's text cursor sits.  The selection is handed to a scrolling widget, so both have to agree or the
+// selected row would sit a pixel or two off its neighbours.
+uint16_t PlayListWidget::_rowTextY(uint16_t rowTop) const {
+  const uint8_t charH = CHARHEIGHT * playlistConf_ptr->widget.textsize;
+  return (uint16_t)(rowTop + ((int16_t)_plItemHeight - (int16_t)charH) / 2 + playlistConf_ptr->widget.textsize);
+}
+
+// Put the scrolling widget on the selected row, quietly: the painter repaints the row the selection leaves, so an erase
+// here would stamp the old highlight band back over it.  Its width is the conf's, the same box the rows draw in.
+void PlayListWidget::_placeSelection(uint16_t rowTop) {
+  if (!_current) return;
+  _current->moveToQuiet({TFT_BORDER, _rowTextY(rowTop), (int16_t)playlistConf_ptr->width});
+}
+
+// Every row draws in the box the selector uses - playlistConf_ptr->width from TFT_BORDER, the span _plcurrent is moved
+// to.  Same clip the scrolling line uses: a glyph straddling the edge is drawn and cut, never dropped.
+void PlayListWidget::_printRowText(const char* txt, uint16_t y) {
+  if (!txt || txt[0] == '\0') return;
+  // Bound the DRAWING, not the visible text: past this many characters every glyph is wholly outside the clip, while the
+  // one that straddles the edge is still printed and cut, so the pixels are the same and the SPI traffic is not.
+  const uint16_t charW = playlistConf_ptr->widget.textsize * CHARWIDTH;
+  char buf[STATION_FIELD_LENGTH + 8];
+  strlcpy(buf, txt, sizeof(buf));
+  if (charW) {
+    const uint16_t reach = (uint16_t)(playlistConf_ptr->width / charW) + 1;
+    if (utf8_strlen(buf) > reach) {
+      char* cut = (char*)utf8_offset(buf, reach);
+      if (cut) *cut = '\0';
+    }
+  }
+  dsp.setCursor(TFT_BORDER, y);
+  dsp.setClipping({TFT_BORDER, y, playlistConf_ptr->width, (uint16_t)_plItemHeight});
+  dsp.resetUTF8();
+  dsp.print(buf);
+  dsp.clearClipping();
+}
+
+// Paint the background from the bottom of the last drawn row to the bottom of the screen.  The selection widget erases
+// with its own highlight colour and only as wide as its name, and this panel keeps that picture wherever a full clear
+// does not happen, so the tail is cleared by geometry the caller cannot get wrong.  One fill, no slot arithmetic.
+void PlayListWidget::_drawTail(uint16_t stationsCount, uint8_t safeCount) {
+  if (stationsCount < _plPageStart) stationsCount = _plPageStart;
+  uint16_t drawn = (uint16_t)(stationsCount - _plPageStart + 1);
+  if (drawn > safeCount) drawn = safeCount;
+  const uint16_t fromY = (uint16_t)(_plYStart + drawn * _plItemHeight);
+  if (fromY >= dsp.height()) return;
+  dsp.fillRect(0, fromY, dsp.width(), dsp.height() - fromY, config.theme.background);
+}
+
 // ==================== FADE MODE (original centered) ====================
 
 uint8_t PlayListWidget::_fillPlMenu(int from, uint8_t count) {
-  static char names[31][STATION_FIELD_LENGTH / 2];
   uint8_t safeCount = min(count, (uint8_t)31);
-  uint16_t stationsCount = utility.fillPlaylistRange(from, safeCount, names);
+  uint16_t stationsCount = utility.fillPlaylistRange(from, safeCount, _plNames);
   if (stationsCount == 0) return 0;
   for (uint8_t c = 0; c < safeCount; ++c) {
     int stationId = from + c;
     if (stationId < 1 || stationId > stationsCount) { _printPLitem(c, ""); continue; }
-    if (config.store.numplaylist && names[c][0] != '\0') {
-      String label = String(stationId) + " " + names[c];
+    if (config.store.numplaylist && _plNames[c][0] != '\0') {
+      String label = String(stationId) + " " + _plNames[c];
       _printPLitem(c, label.c_str());
-    } else { _printPLitem(c, names[c]); }
+    } else { _printPLitem(c, _plNames[c]); }
   }
   return safeCount;
 }
@@ -1724,9 +1794,8 @@ void PlayListWidget::_printPLitem(uint8_t pos, const char* item){
   } else {
     uint8_t plColor = (abs(pos - _plCurrentPos)-1)>4?4:abs(pos - _plCurrentPos)-1;
     dsp.setTextColor(config.theme.playlist[plColor], config.theme.background);
-    dsp.setCursor(TFT_BORDER, _plYStart + pos * _plItemHeight);
     dsp.fillRect(0, _plYStart + pos * _plItemHeight - 1, dsp.width(), _plItemHeight - 2, config.theme.background);
-    dsp.print(item);
+    _printRowText(item, _plYStart + pos * _plItemHeight);
   }
 }
 
@@ -1734,8 +1803,6 @@ void PlayListWidget::_printPLitem(uint8_t pos, const char* item){
 
 void PlayListWidget::_printPLitemPaged(uint16_t stationId, uint16_t y, bool selected, const char* name){
   dsp.setTextSize(playlistConf_ptr->widget.textsize);
-  uint8_t charH = CHARHEIGHT * playlistConf_ptr->widget.textsize;
-  int16_t textY = y + ((int16_t)_plItemHeight - (int16_t)charH) / 2 + playlistConf_ptr->widget.textsize;
   if (selected) {
     dsp.fillRect(0, y, dsp.width(), _plItemHeight, config.theme.plcurrentbg);
     dsp.fillRect(TFT_BORDER, y, MAX_WIDTH, _plItemHeight, config.theme.plcurrentbg);
@@ -1744,22 +1811,30 @@ void PlayListWidget::_printPLitemPaged(uint16_t stationId, uint16_t y, bool sele
     dsp.fillRect(0, y, dsp.width(), _plItemHeight, config.theme.background);
     dsp.setTextColor(config.theme.playlist[0], config.theme.background);
   }
-  dsp.setCursor(TFT_BORDER, textY);
+  // The number is part of every row, not just the selection: the row printed here and the row handed to the scrolling
+  // widget have to be the same string or selecting a station would change what it reads.
+  char label[STATION_FIELD_LENGTH + 8];
+  label[0] = '\0';
   if (name && name[0] != '\0') {
     if (config.store.numplaylist) {
-      // Clipping is deliberate - the number takes part of a narrow column - but it has to be spelled as a bounded
-      // append rather than left to snprintf, which GCC 14 at -O2 reports as -Wformat-truncation because it cannot know
-      // the truncation is intended.  Behaviour is the same: the tail is cut at sizeof(label).
-      char idbuf[8];
-      snprintf(idbuf, sizeof(idbuf), "%d ", stationId);
-      char label[STATION_FIELD_LENGTH / 2 + 6];
-      strlcpy(label, idbuf, sizeof(label));
+      snprintf(label, sizeof(label), "%u ", (unsigned)stationId);
       strlcat(label, name, sizeof(label));
-      dsp.print(label);
     } else {
-      dsp.print(name);
+      strlcpy(label, name, sizeof(label));
     }
   }
+
+  if (selected) {
+    // The selected row is the scrolling widget's: it holds the text, so the scroll survives the next repaint.  The band
+    // fill above stays here, because it is a whole row tall while the widget only owns its glyph height.
+    if (label[0] == '\0') { _current->setText(""); return; }   // an unreadable row must not keep the old name
+    const bool same = _current->hasText(label);
+    _current->setText(label);
+    if (same) _current->repaint();   // the row moved but the name did not: setText() issued nothing
+    return;
+  }
+
+  _printRowText(label, _rowTextY(y));
 }
 
 void PlayListWidget::_drawPaged(uint16_t currentItem) {
@@ -1770,33 +1845,39 @@ void PlayListWidget::_drawPaged(uint16_t currentItem) {
   uint8_t page = (currentItem - 1) / _plPageSize;
   uint16_t newPageStart = page * _plPageSize + 1;
   uint8_t safeCount = min(_plPageSize, (uint8_t)31);
-  static char names[31][STATION_FIELD_LENGTH / 2];
 
   // Same-page partial update: redraw just the two changed slots
   if (_plPrevItem != 0 && _plPageStart == newPageStart) {
-    utility.fillPlaylistRange(_plPageStart, safeCount, names);
+    uint16_t stationsCount = utility.fillPlaylistRange(_plPageStart, safeCount, _plNames);
     uint8_t prevSlot = (_plPrevItem - _plPageStart);
     uint8_t newSlot  = (currentItem - _plPageStart);
+    if (newSlot < safeCount) _placeSelection(_plYStart + newSlot * _plItemHeight);
     if (prevSlot < safeCount) {
-      _printPLitemPaged(_plPrevItem, _plYStart + prevSlot * _plItemHeight, false, names[prevSlot]);
+      _printPLitemPaged(_plPrevItem, _plYStart + prevSlot * _plItemHeight, false, _plNames[prevSlot]);
     }
     if (newSlot < safeCount) {
-      _printPLitemPaged(currentItem, _plYStart + newSlot * _plItemHeight, true, names[newSlot]);
+      _printPLitemPaged(currentItem, _plYStart + newSlot * _plItemHeight, true, _plNames[newSlot]);
     }
+    _drawTail(stationsCount, safeCount);   // the whole area is NOT repainted on this path
     _plPrevItem = currentItem;
     return;
   }
 
-  // Full page draw: clear area, draw all items, selector is just another item
+  // Full page draw: clear the whole panel, not a rectangle derived from the slot grid - the selection widget's own erase
+  // is name-wide and highlight-coloured, so it can sit outside anything the grid describes - then draw the items.
   _plPageStart = newPageStart;
   _plPrevItem = currentItem;
-  dsp.fillRect(0, _plPlaylistTop, dsp.width(), _plPlaylistBottom - _plPlaylistTop, config.theme.background);
-  uint16_t stationsCount = utility.fillPlaylistRange(_plPageStart, safeCount, names);
+  dsp.fillRect(0, 0, dsp.width(), dsp.height(), config.theme.background);
+  uint16_t stationsCount = utility.fillPlaylistRange(_plPageStart, safeCount, _plNames);
+  if (currentItem >= _plPageStart && (uint8_t)(currentItem - _plPageStart) < safeCount) {
+    _placeSelection(_plYStart + (currentItem - _plPageStart) * _plItemHeight);
+  }
   for (uint8_t i = 0; i < safeCount; i++) {
     uint16_t itemIndex = _plPageStart + i;
     if (itemIndex > stationsCount) break;
-    _printPLitemPaged(itemIndex, _plYStart + i * _plItemHeight, itemIndex == currentItem, names[i]);
+    _printPLitemPaged(itemIndex, _plYStart + i * _plItemHeight, itemIndex == currentItem, _plNames[i]);
   }
+  _drawTail(stationsCount, safeCount);
 }
 
 

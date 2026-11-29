@@ -44,6 +44,7 @@
   "msg_account_in_use": "Акаунтът вече се използва",
   "msg_account_error": "Необходима е автентификация",
   "lbl_volume": "ГЛАСНОСТ",
+  "lbl_goto": "GO-TO",
   "lbl_lost": "НЯМА ВРЪЗКА",
   "lbl_update": "АКТУАЛИЗАЦИЯ",
   "lbl_sdman": "SD MANAGER",

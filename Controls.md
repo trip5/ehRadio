@@ -24,33 +24,44 @@ Rotary Encoder 2
 | Double-click               | mute * *nothing if no display* | - |
 | Long-press                 | enter deep sleep               | - |
 
-### Buttons
+### Control Buttons
 
-Up to 6 buttons can be connected to the device. Three buttons are enough to control most functions
+Up to 6 buttons can be connected to control the device. Three buttons are enough to control most functions
 (`BTN_PLAY` and `BTN_DOWN` with `BTN_UP` or `BTN_NEXT` with `BTN_PREV`)
 and four will control all (add `BTN_MODE` for mute and deep sleep).
 
 Button Actions
 
-| Button   | Click                                                    | Double-click                   | Long-press |
-| -------- | -------------------------------------------------------- | ------------------------------ | ---------- |
-| BTN_PLAY | start/stop playing                                       | toggle stations/SD mode        | toggle between player and playlist |
-| BTN_DOWN | volume down                                              | previous station/track         | quick volume down |
-| BTN_UP   | volume up                                                | next station/track             | quick volume up |
-| BTN_NEXT | switch to playlist (if display) / next station/track     | instant next station/track     | quick next |
-| BTN_PREV | switch to playlist (if display) / previous station/track | instant previous station/track | quick previous |
-| BTN_MODE | toggle stations/SD mode                                  | mute * *nothing if no display* | enter deep sleep |
+| Button     | Click                                                    | Double-click                   | Long-press |
+| ---------- | -------------------------------------------------------- | ------------------------------ | ---------- |
+| `BTN_PLAY` | start/stop playing                                       | toggle stations/SD mode        | toggle between player and playlist |
+| `BTN_DOWN` | volume down                                              | previous station/track         | quick volume down |
+| `BTN_UP`   | volume up                                                | next station/track             | quick volume up |
+| `BTN_NEXT` | switch to playlist (if display) / next station/track     | instant next station/track     | quick next |
+| `BTN_PREV` | switch to playlist (if display) / previous station/track | instant previous station/track | quick previous |
+| `BTN_MODE` | toggle stations/SD mode                                  | mute * *nothing if no display* | enter deep sleep |
 
 Turning on `One-click Station Switching` in the WebUI or having no display modifies the next and previous buttons. Double-click has no effect.
 
-| Button   | Click                          | Long-press |
-| -------- | ------------------------------ | ---------- |
-| BTN_NEXT | instant next station/track     | quick volume up * *nothing if no display* |
-| BTN_PREV | instant previous station/track | quick volume down * *nothing if no display* |
+| Button     | Click                          | Long-press |
+| ---------- | ------------------------------ | ---------- |
+| `BTN_NEXT` | instant next station/track     | quick volume up * *nothing if no display* |
+| `BTN_PREV` | instant previous station/track | quick volume down * *nothing if no display* |
+
+### Go-To Buttons
+
+Up to 8 buttons can be connected as Go-To buttons: `BTN_GOTO1` to `BTN_GOTO8`.
+These make changing to favorite stations quick with a single button-press.
+The currently playing URL is saved by long-pressing the button.
+Because the URL is saved to NVS, it is unaffected by changes to the playlist.
+
+URLs may be pre-defined in `myoptions.h` with `BTN_GOTO1_URL` to `BTN_GOTO8_URL` but it is not recommended to do so.
 
 #### Exit Deep Sleep
 
-Exiting deep sleep requires a button be connected to RTC-capable pins.  Read more [here](Hardware.md#wake-from-deep-sleep).
+Exiting deep sleep requires a button be connected to RTC-capable pins.
+All GPIOs that can be used as wake will automatically be used.
+Read more [here](Hardware.md#wake-from-deep-sleep).
 
 ### IR Receiver
 

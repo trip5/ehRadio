@@ -74,6 +74,7 @@ extern uint32_t vuPsramBytes;
 #define EHDPNAME_LENGTH 32
 
 static constexpr size_t STATION_FIELD_LENGTH = 170; // Max length for station name, URL and title fields
+static constexpr uint8_t GOTO_COUNT = 8; // go-to buttons and their stored URL slots
 static constexpr size_t WEATHER_STRING_L = 512; // Weather string buffer
 static constexpr uint32_t NVS_SLOW_WRITE_MS = 50; // ms a single NVS commit may take before FUNCTIONLOG names the key
 
@@ -162,6 +163,16 @@ struct config_t // specify defaults here (and macros in options.h) (defaults are
   bool      dbgtouch = TOUCH_DEBUG;
   uint8_t   encacc = ROTARY_ACCEL;
   uint8_t   irtlp = IR_TOLERANCE;
+
+  // Go-tos
+  char      goto1[STATION_FIELD_LENGTH] = BTN_GOTO1_URL;
+  char      goto2[STATION_FIELD_LENGTH] = BTN_GOTO2_URL;
+  char      goto3[STATION_FIELD_LENGTH] = BTN_GOTO3_URL;
+  char      goto4[STATION_FIELD_LENGTH] = BTN_GOTO4_URL;
+  char      goto5[STATION_FIELD_LENGTH] = BTN_GOTO5_URL;
+  char      goto6[STATION_FIELD_LENGTH] = BTN_GOTO6_URL;
+  char      goto7[STATION_FIELD_LENGTH] = BTN_GOTO7_URL;
+  char      goto8[STATION_FIELD_LENGTH] = BTN_GOTO8_URL;
 
   // Screen
   bool      flipscreen = SCREEN_FLIP;
@@ -327,7 +338,6 @@ class Config {
     volatile BitrateFormat configFmt = BF_UNKNOWN;  // volatile: cross-core/task access
     neworkItem ssids[5];
     uint8_t ssidsCount = 0;
-    volatile uint32_t sdResumePos = 0;
     volatile bool     wwwFilesExist = false;
     volatile uint16_t vuThreshold = 0;
     uint32_t          _vuRefMs = 0;              // the reference's release clock; see vuRefTrack()
@@ -367,6 +377,8 @@ class Config {
     uint8_t setLastSSID(uint8_t val);
     void setTitle(const char* title);
     void setStation(const char* station);
+    const char* gotoUrl(uint8_t slot);
+    bool setGotoUrl(uint8_t slot, const char* url);
     void setBrightness(bool dosave=false);
     void setDspOn(bool dspon, bool updateState = true);
     void bootInfo();
@@ -537,6 +549,7 @@ class Config {
       }
     }
 
+    char* gotoField(uint8_t slot);
     void _initHW();
     void setDefaults();
 

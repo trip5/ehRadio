@@ -481,6 +481,29 @@ depending on the selected PlatformIO environment and macro definitions.
   - **Removed enum values** (collapsed into resolution variants): DSP_ST7789_240, DSP_ST7789_76, DSP_SSD1306x32,
     DSP_SSD1305I2C, DSP_SSD1327_64. I2C variants detected by `I2C_SDA` and `I2C_SCL`.
   - ST7735 DTYPE still required for library; resolution auto-derived from DTYPE in displayST7735.h.
+  - **Display-driver file style** (`display*.cpp`): all `#define`s (`SCREEN_ADDRESS`, `I2CFREQ_HZ`, `DEF_SPI_FREQ`) sit at
+    the top outside any `#if`; the one `#if I2C_SDA!=255 && I2C_SCL!=255` / `#else` holds a COMPLETE constructor and a
+    COMPLETE `initDisplay()` on each side (no function straddles the boundary); `#if` bodies are indented like `if` bodies;
+    the shared post-begin tail (palette + cp437/flip/invert/setTextWrap) is a file-local `static void dspMonoTail(DspCore&)`
+    called from both branches. A tail that needs a protected driver call (SSD1327's `oled_command` brightness block) is
+    duplicated inside each branch instead, because a free function cannot reach a protected member.
+  - **I2C/SPI frequencies**: `I2CFREQ_HZ` defaults to 800000 — 2x the 400 kHz most modules guarantee and below the 1 MHz
+    I2C ceiling. The fontsize-2 meta line needs it (400 kHz dropped it to 23/28 px/s, 23 px behind). Every I2C OLED
+    constructor must PASS it as `clkDuring`; SH1107 and SSD1305 used to omit it and ran at the library's 400 kHz default.
+    `DEF_SPI_FREQ` must be a clean divisor of the 80 MHz SPI source (8/16/20/40 MHz); 24 and 60 are not `80/integer` and
+    silently fall back to the nearest achievable rate, so the declared number would lie.
+  - **How each SPI driver applies its speed** — three mechanisms, and the macro must be present in every file or a
+    myoptions.h override is dead:
+    - `Adafruit_SPITFT` family (GC9A01A, ST7735/89/96, NV3007, ILI9341): `begin(); if (DEF_SPI_FREQ > 0) setSPISpeed(DEF_SPI_FREQ);`
+      — a `0` default is valid here and means "keep the library default". ILI9341 was the last one wired this way.
+    - Constructor `bitrate`/`clkDuring` arg (SSD1306, SSD1305, SH1106/7, SSD1327, Jamis SSD1322): speed is set at
+      construction, so the default **must be a real value** (8 or 16 MHz) — `0` is not valid there.
+    - ILI9486_SPI (ILI9488): the macro is used directly in `SPISettings`; it was called `SPI_SPEED` and was renamed to
+      `DEF_SPI_FREQ` on 2026.11.29. The file is ours now, so its own `#ifndef DEF_SPI_FREQ` supplies the default.
+    - ILI9225: `Adafruit_ILI9225` exposes no `setSPISpeed()`/`begin(freq)`; speed is the library default and has no macro.
+  - **Slow-flush log**: `commongfx.h` defines `SLOW_FLUSH_MS` = 150 ms on I2C (a full 1-bit buffer is tens of ms over I2C
+    by nature) and reuses `SLOW_WRITE_MS` (30 ms) on SPI, so the OLED `loop()` flush report stops flagging every frame on
+    I2C while still catching a real SPI stall.
 - Network/update features:
   - some online update and service behavior is compiled out by feature flags.
 - Touch, RTC, SD, battery helper behavior:

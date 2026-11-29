@@ -44,6 +44,7 @@
   "msg_account_in_use": "Цей обліковий запис уже використовується",
   "msg_account_error": "Потрібна автентифікація",
   "lbl_volume": "ГОЛОСНІСТЬ",
+  "lbl_goto": "GO-TO",
   "lbl_lost": "ВТРАТА З'ЄДНАННЯ",
   "lbl_update": "ОНОВЛЕННЯ",
   "lbl_sdman": "SD MANAGER",

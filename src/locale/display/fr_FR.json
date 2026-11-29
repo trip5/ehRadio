@@ -44,6 +44,7 @@
   "msg_account_in_use": "Ce compte est déjà utilisé",
   "msg_account_error": "Authentification requise",
   "lbl_volume": "VOLUME",
+  "lbl_goto": "GO-TO",
   "lbl_lost": "CONNEXION PERDUE",
   "lbl_update": "MISE À JOUR",
   "lbl_sdman": "SD MANAGER",

@@ -136,6 +136,7 @@ class Display {
     void _showDialog(const char *title);
     void _showNumbers(const char* header, int32_t value, const char* fmt, bool dialogPage, uint32_t fieldmax = 0);
     void _setReturnTicker(uint8_t time_s);
+    void _setReturnTickerMs(uint32_t ms);
     bool _ownScreen() const;
     bool _drawsOverOwnScreen(displayRequestType_e type) const;
     // The footer sub-page's widgets, in insertion order, one bit each.  A bitmask rather than six flags because

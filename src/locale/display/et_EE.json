@@ -44,6 +44,7 @@
   "msg_account_in_use": "Konto on juba kasutusel",
   "msg_account_error": "Vajalik autentimine",
   "lbl_volume": "HELITUVEGUS",
+  "lbl_goto": "GO-TO",
   "lbl_lost": "ÜHENDUS KATKENUD",
   "lbl_update": "UUENDAMINE",
   "lbl_sdman": "SD MANAGER",

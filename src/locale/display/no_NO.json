@@ -44,6 +44,7 @@
   "msg_account_in_use": "Kontoen er allerede i bruk",
   "msg_account_error": "Pålogging kreves",
   "lbl_volume": "VOLUM",
+  "lbl_goto": "GO-TO",
   "lbl_lost": "TAPT FORBINDELSE",
   "lbl_update": "OPPDATERER",
   "lbl_sdman": "SD MANAGER",

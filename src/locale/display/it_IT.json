@@ -44,6 +44,7 @@
   "msg_account_in_use": "Account già in uso",
   "msg_account_error": "Autenticazione richiesta",
   "lbl_volume": "VOLUME",
+  "lbl_goto": "GO-TO",
   "lbl_lost": "PERDUTO",
   "lbl_update": "AGGIORNAMENTO",
   "lbl_sdman": "GESTORE SD",

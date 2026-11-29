@@ -44,6 +44,7 @@
   "msg_account_in_use": "Kontoen er allerede i brug",
   "msg_account_error": "Krav om godkendelse",
   "lbl_volume": "LYDSTYRKE",
+  "lbl_goto": "GO-TO",
   "lbl_lost": "FORBINDELSE TABT",
   "lbl_update": "OPDATERER",
   "lbl_sdman": "SD MANAGER",

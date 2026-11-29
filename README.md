@@ -37,9 +37,10 @@ with more codec support and ability to play high-bitrate streams.
 ### Features For Users
 
   - Uses ёRadio input control architecture
-    - up to 2 rotaries and 6 buttons
+    - up to 2 rotaries and 6 control buttons
     - touchscreen control (basic swipes and taps)
     - IR remote control
+    - up to 8 Go-To buttons (favorites)
 
   - Display Options Changeable While Running
     - 37 locales available
@@ -61,7 +62,7 @@ with more codec support and ability to play high-bitrate streams.
     - WebUI themes match display themes
 
   - [Web flasher](https://trip5.github.io/ehRadio/flasher.html)
-    - updates will preserve your preferences and filesystem
+    - updates will preserve your NVS preferences and filesystem
 
   - Internet OTA updates
     - make getting a new version easy-peasy
@@ -256,11 +257,10 @@ An RTC module is required for the time to be displayed in this mode.
 Otherwise, the clock will not be shown.
 
 Most settings, as set in the WebUI, are preserved in this mode.
-
 These functions are disabled: Safe mode, Deep Sleep, Mode switch.
 
-SD Shuffle (which makes the "previous" button do nothing) will be read from preferences and changeable using Mode switch (the mode button or double-click of a rotary encoder).
-It is not saved to preferences in this mode.  All other buttons will have expected behaviour.
+SD Shuffle (which makes the "previous" button do nothing) will be read from NVS preferences and changeable using Mode switch (the mode button or double-click of a rotary encoder).
+It is not saved to NVS preferences in this mode.  All other buttons will have expected behaviour.
 
 Exit this mode (and reboot with network functionality) by powering off and powering on again.
 Your radio will boot into whatever mode it did before.
@@ -418,7 +418,7 @@ There are notes in the `libraries` folder regarding some of the "Frankenstein" o
 
 | Date       | Release Notes    |
 | ---------- | ---------------- |
-| 2026.11.28 `dev` | Fixes to: scrolling text, playlist, SD pause |
+| 2026.11.29 `dev` | Go-to buttons added, fixes to: scrolling text, playlist, SD pause, `DEEP_SLEEP_DISABLE` |
 | 2026.11.26 | Fixes to: WebUI, bug fixes to display issues (priority, scroll timing, bitrate) |
 | 2026.11.22 | Update to `espressif 8.0.0`, FLAC possible, decoding improvements (I2S and VS1053), dBcut replaces ovol (with Auto options) |
 | 2026.11.09 | ***Breaking changes*** LittleFS (not SPIFFS), SD File Manager (and fixes to SD Mode), SDMMC, Playlist Validator, major work on layouts & screen fonts & themes & VU (for all displays & changeable while running, theme/layout editor added), screensaver VU & info text, fixes to: SSD1322 & SSD1327 & NV3007 added (thanks kle7rx!), `ROTATE_90` for square displays, WebUI (options added, fixed for Firefox), IR (mute/power added), recovery from network stack crashes and Wi-fi and stream reconnects, library change: `elims/PsychicMqttClient` & MQTT/HA improved, LCD displays removed, HLS AAC streams fixed, icons prettier, many patches to the audio libraries, boot time shorter |

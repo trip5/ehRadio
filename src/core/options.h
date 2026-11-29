@@ -2,7 +2,7 @@
 #define options_h
 #pragma once
 
-#define RADIOVERSION "2026.11.26"
+#define RADIOVERSION "2026.11.29"
 
 /*******************************************************
  
@@ -603,6 +603,14 @@ or examine the examples in builds/trip5 and make your own!
   #define BTN_UP_PULLUP BTN_INTERNALPULLUP
   #define BTN_DOWN_PULLUP BTN_INTERNALPULLUP
   #define BTN_MODE_PULLUP BTN_INTERNALPULLUP
+  #define BTN_GOTO1_PULLUP BTN_INTERNALPULLUP
+  #define BTN_GOTO2_PULLUP BTN_INTERNALPULLUP
+  #define BTN_GOTO3_PULLUP BTN_INTERNALPULLUP
+  #define BTN_GOTO4_PULLUP BTN_INTERNALPULLUP
+  #define BTN_GOTO5_PULLUP BTN_INTERNALPULLUP
+  #define BTN_GOTO6_PULLUP BTN_INTERNALPULLUP
+  #define BTN_GOTO7_PULLUP BTN_INTERNALPULLUP
+  #define BTN_GOTO8_PULLUP BTN_INTERNALPULLUP
 #endif
 /* ehRadio Buttons */
 #ifndef BTN_DOWN
@@ -652,6 +660,85 @@ or examine the examples in builds/trip5 and make your own!
 #endif
 #if BTN_PRESS_TICKS <= BTN_CLICK_TICKS
   #error define error: BTN_PRESS_TICKS must be greater than BTN_CLICK_TICKS
+#endif
+#ifndef BTN_GOTO_LONGPRESS_MS
+  #define BTN_GOTO_LONGPRESS_MS 2000 // hold this long on a go-to button to store what is playing
+#endif
+#if BTN_GOTO_LONGPRESS_MS <= BTN_CLICK_TICKS
+  #error define error: BTN_GOTO_LONGPRESS_MS must be greater than BTN_CLICK_TICKS
+#endif
+/* Go-tos (Favorites). _URL is the flashed default, used only while NVS has no gotoN key. */
+#ifndef BTN_GOTO1
+  #define BTN_GOTO1 255
+#endif
+#ifndef BTN_GOTO1_PULLUP
+  #define BTN_GOTO1_PULLUP true
+#endif
+#ifndef BTN_GOTO1_URL
+  #define BTN_GOTO1_URL ""
+#endif
+#ifndef BTN_GOTO2
+  #define BTN_GOTO2 255
+#endif
+#ifndef BTN_GOTO2_PULLUP
+  #define BTN_GOTO2_PULLUP true
+#endif
+#ifndef BTN_GOTO2_URL
+  #define BTN_GOTO2_URL ""
+#endif
+#ifndef BTN_GOTO3
+  #define BTN_GOTO3 255
+#endif
+#ifndef BTN_GOTO3_PULLUP
+  #define BTN_GOTO3_PULLUP true
+#endif
+#ifndef BTN_GOTO3_URL
+  #define BTN_GOTO3_URL ""
+#endif
+#ifndef BTN_GOTO4
+  #define BTN_GOTO4 255
+#endif
+#ifndef BTN_GOTO4_PULLUP
+  #define BTN_GOTO4_PULLUP true
+#endif
+#ifndef BTN_GOTO4_URL
+  #define BTN_GOTO4_URL ""
+#endif
+#ifndef BTN_GOTO5
+  #define BTN_GOTO5 255
+#endif
+#ifndef BTN_GOTO5_PULLUP
+  #define BTN_GOTO5_PULLUP true
+#endif
+#ifndef BTN_GOTO5_URL
+  #define BTN_GOTO5_URL ""
+#endif
+#ifndef BTN_GOTO6
+  #define BTN_GOTO6 255
+#endif
+#ifndef BTN_GOTO6_PULLUP
+  #define BTN_GOTO6_PULLUP true
+#endif
+#ifndef BTN_GOTO6_URL
+  #define BTN_GOTO6_URL ""
+#endif
+#ifndef BTN_GOTO7
+  #define BTN_GOTO7 255
+#endif
+#ifndef BTN_GOTO7_PULLUP
+  #define BTN_GOTO7_PULLUP true
+#endif
+#ifndef BTN_GOTO7_URL
+  #define BTN_GOTO7_URL ""
+#endif
+#ifndef BTN_GOTO8
+  #define BTN_GOTO8 255
+#endif
+#ifndef BTN_GOTO8_PULLUP
+  #define BTN_GOTO8_PULLUP true
+#endif
+#ifndef BTN_GOTO8_URL
+  #define BTN_GOTO8_URL ""
 #endif
 
 /* --- TOUCH SCREEN --- */
@@ -956,6 +1043,9 @@ or examine the examples in builds/trip5 and make your own!
 // AsyncTCP priorities are in options_overrides.h
 
 /* --- VISUAL TWEAKS --- */
+#ifndef GOTO_SAVED_MS
+  #define GOTO_SAVED_MS 2000 // If using "Go-to" Buttons, how long to hold the "saved" screen
+#endif
 // Since the audio buffer can never technically fill up (most streams prevent reading-ahead excessively),
 // the visual buffer bar should look "full" when the buffer is near to maximum potential (250KB is ~6 seconds at 320kbps)
 #ifndef BUFFERBAR_VISUAL_FULL_KB

@@ -6,6 +6,7 @@
 #include <esp_log.h>
 #include <ESPFileUpdater.h>
 #include <nvs_flash.h>
+#include <nvs.h>
 #include <driver/rtc_io.h>
 #include "config.h"
 #include "backlightcontrols.h"
@@ -72,15 +73,15 @@ void Config::init() {
     }
   #endif
   #if defined(SPIA_SCK) && (SPIA_SCK != 255)
-    BOOTLOG("SPI A begin(SCK %d, MISO %d, MOSI %d) -> %d", SPIA_SCK, SPIA_MISO, SPIA_MOSI, (int)SPI.begin(SPIA_SCK, SPIA_MISO, SPIA_MOSI));
+    BOOTLOG("SPI A begin(SCK %d, MISO %d, MOSI %d): %s", SPIA_SCK, SPIA_MISO, SPIA_MOSI, (int)SPI.begin(SPIA_SCK, SPIA_MISO, SPIA_MOSI)?"ok":"error");
   #endif
   #if defined(SPIB_SCK) && (SPIB_SCK != 255)
-    BOOTLOG("SPI B begin(SCK %d, MISO %d, MOSI %d) -> %d", SPIB_SCK, SPIB_MISO, SPIB_MOSI, (int)SPIB.begin(SPIB_SCK, SPIB_MISO, SPIB_MOSI));
+    BOOTLOG("SPI B begin(SCK %d, MISO %d, MOSI %d): %s", SPIB_SCK, SPIB_MISO, SPIB_MOSI, (int)SPIB.begin(SPIB_SCK, SPIB_MISO, SPIB_MOSI)?"ok":"error");
   #endif
   // Bus A is restarted after bus B is started: starting the second host is what leaves the first one unable to transfer.
   #if defined(SPIA_SCK) && (SPIA_SCK != 255) && defined(SPIB_SCK) && (SPIB_SCK != 255)
     SPI.end();
-    BOOTLOG("SPI A restarted after bus B -> %d", (int)SPI.begin(SPIA_SCK, SPIA_MISO, SPIA_MOSI));
+    BOOTLOG("SPI A restarted after bus B: %s", (int)SPI.begin(SPIA_SCK, SPIA_MISO, SPIA_MOSI)?"ok":"error");
   #endif
   store.play_mode = store.play_mode & 0b11;
   if (store.play_mode>1) store.play_mode = PM_WEB;
@@ -462,6 +463,12 @@ void Config::loadLayout() {
   #endif
 }
 
+// Flashed defaults for the go-to slots; an empty string means "no default here", so a Reset leaves that slot alone.
+static const char* const gotoDefault[GOTO_COUNT] = {
+  BTN_GOTO1_URL, BTN_GOTO2_URL, BTN_GOTO3_URL, BTN_GOTO4_URL,
+  BTN_GOTO5_URL, BTN_GOTO6_URL, BTN_GOTO7_URL, BTN_GOTO8_URL,
+};
+
 void Config::defaultSettings(const char *val, uint8_t clientId) {
   if (strcmp(val, "controls") == 0) {
     saveValue(&store.smartstart, (bool)SMART_START);
@@ -471,6 +478,17 @@ void Config::defaultSettings(const char *val, uint8_t clientId) {
     saveValue(&store.dbgtouch, (bool)TOUCH_DEBUG);
     controls.setEncAcceleration(ROTARY_ACCEL);
     controls.setIRTolerance(IR_TOLERANCE);
+    // Every slot resets like any other setting: the macro value is restored, and no macro means empty, not "keep".
+    for (uint8_t i = 0; i < GOTO_COUNT; i++) {
+      char* field = gotoField((uint8_t)(i + 1));
+      if (field == nullptr) continue;
+      const bool changed = strcmp(field, gotoDefault[i]) != 0;
+      if (!setGotoUrl((uint8_t)(i + 1), gotoDefault[i])) {
+        WARNINGLOG("goto%u default is not an HTTP(S) URL", (unsigned)(i + 1));
+        continue;
+      }
+      if (changed) netserver.requestOnChange(GETGOTO, clientId, (uint8_t)(i + 1));
+    }
     netserver.requestOnChange(GETCONTROLS, clientId);
     return;
   }
@@ -836,7 +854,37 @@ void Config::setStation(const char* station) {
   strlcpy(config.station.name, station, STATION_FIELD_LENGTH);
   u8fix(config.station.name);
   utility.stripWhitespace(config.station.name);
-}  
+}
+
+// Slots are 1-based everywhere (button number, WebUI field, command): the eight names are mapped once, here.
+char* Config::gotoField(uint8_t slot) {
+  switch (slot) {
+    case 1: return store.goto1;
+    case 2: return store.goto2;
+    case 3: return store.goto3;
+    case 4: return store.goto4;
+    case 5: return store.goto5;
+    case 6: return store.goto6;
+    case 7: return store.goto7;
+    case 8: return store.goto8;
+    default: return nullptr;
+  }
+}
+
+const char* Config::gotoUrl(uint8_t slot) {
+  const char* url = gotoField(slot);
+  return (url == nullptr || url[0] == '\0') ? nullptr : url;
+}
+
+// An empty value clears the slot; anything else has to be a stream URL the player can open.
+bool Config::setGotoUrl(uint8_t slot, const char* url) {
+  if (url == nullptr) url = "";
+  char* field = gotoField(slot);
+  if (field == nullptr) return false;
+  if (url[0] != '\0' && (strlen(url) >= STATION_FIELD_LENGTH || !utility.isHttpUrl(url))) return false;
+  saveValue(field, url);
+  return true;
+}
 
 void Config::setBrightness(bool dosave) {
   #if BRIGHTNESS_PIN!=255
@@ -899,25 +947,6 @@ void Config::bootInfo() {
   BOOTLOG("%s:\trev: %d, Cores: %d, PSRAM: %uMB, ID: %u", ESP.getChipModel(), ESP.getChipRevision(), ESP.getChipCores(),
           (unsigned)((ESP.getPsramSize() + 524288) / 1048576),
           (unsigned)((((mac >> 40) & 0xFF) << 16) | (((mac >> 32) & 0xFF) << 8) | ((mac >> 24) & 0xFF)));
-  #if defined(ARDUINO_USB_CDC_ON_BOOT) && ARDUINO_USB_CDC_ON_BOOT
-    BOOTLOG("Serial:\tUSB CDC (ARDUINO_USB_CDC_ON_BOOT=%d), TX timeout %u ms", ARDUINO_USB_CDC_ON_BOOT, BOOTLOG_TX_TIMEOUT_MS);
-  #else
-    BOOTLOG("Serial:\tUART0 at 115200 (ARDUINO_USB_CDC_ON_BOOT is not defined)");
-  #endif
-  /* Platform probe.  Both clocks are only *reported*: ESP.getCpuFreqMHz() is what Arduino was told and
-     getCpuFrequencyMhz() is what the HAL holds, and both can be right while the silicon does less work per second.
-     The two probe figures are measured, so they are the evidence; 7.1.3 and 8.0.0 built from this same source make
-     the pair directly comparable.  A soft-float build shows up as an enormous int-to-float gap; a clock, flash-fetch
-     or cache problem scales both together. */
-  BOOTLOG("Clock:\t\tCPU %u MHz, HAL %u MHz, XTAL %u MHz, APB %u MHz",
-          (unsigned)ESP.getCpuFreqMHz(), (unsigned)getCpuFrequencyMhz(),
-          (unsigned)getXtalFrequencyMhz(), (unsigned)getApbFrequency() / 1000000U);
-  BOOTLOG("Perf probe:\tint %u, float %u kilo-ops per ms (%u ms each)",
-          (unsigned)perfKiloOps(PERF_PROBE_MS, false), (unsigned)perfKiloOps(PERF_PROBE_MS, true),
-          (unsigned)PERF_PROBE_MS);
-  BOOTLOG("Process: Core:\tMain: 1, Audio: %d, Network: %d, Display: %d", AUDIO_CORE, NETWORK_CORE, DSP_TASK_CORE_ID);
-  BOOTLOG("Stack Sizes:\tLoop: %dKB, Display: %dKB, Netserver: %dKB, Network: %dKB", LOOP_TASK_STACK_SIZE, DSP_TASK_STACK_SIZE, NETSERVER_TASK_STACK_SIZE, NETWORK_TASK_STACK_SIZE);
-  BOOTLOG("Task Priority:\tDisplay: %d, Netserver: %d, Playback: %d, Network: %d, Low: %d", DSP_TASK_PRIORITY, NETSERVER_TASK_PRIORITY, PLAYBACK_TASK_PRIORITY, NET_TASK_PRIORITY, LOW_TASK_PRIORITY);
   { const esp_reset_reason_t rr = esp_reset_reason();
     BOOTLOG("Reset Reason:\t%d (%s)", (int)rr,
             rr == ESP_RST_POWERON    ? "power-on" :
@@ -932,6 +961,25 @@ void Config::bootInfo() {
             rr == ESP_RST_SDIO       ? "SDIO" :
                                        "unknown");
   }
+  #if defined(ARDUINO_USB_CDC_ON_BOOT) && ARDUINO_USB_CDC_ON_BOOT
+    BOOTLOG("Serial:\t\tUSB CDC (ARDUINO_USB_CDC_ON_BOOT=%d), TX timeout %u ms", ARDUINO_USB_CDC_ON_BOOT, BOOTLOG_TX_TIMEOUT_MS);
+  #else
+    BOOTLOG("Serial:\t\tUART0 at 115200 (ARDUINO_USB_CDC_ON_BOOT is not defined)");
+  #endif
+  /* Platform probe.  Both clocks are only *reported*: ESP.getCpuFreqMHz() is what Arduino was told and
+     getCpuFrequencyMhz() is what the HAL holds, and both can be right while the silicon does less work per second.
+     The two probe figures are measured, so they are the evidence; 7.1.3 and 8.0.0 built from this same source make
+     the pair directly comparable.  A soft-float build shows up as an enormous int-to-float gap; a clock, flash-fetch
+     or cache problem scales both together. */
+  BOOTLOG("Clock:\t\tCPU %u MHz, HAL %u MHz, XTAL %u MHz, APB %u MHz",
+          (unsigned)ESP.getCpuFreqMHz(), (unsigned)getCpuFrequencyMhz(),
+          (unsigned)getXtalFrequencyMhz(), (unsigned)getApbFrequency() / 1000000U);
+  BOOTLOG("Perf probe:\tint %u, float %u kilo-ops per ms (%u ms each)",
+          (unsigned)perfKiloOps(PERF_PROBE_MS, false), (unsigned)perfKiloOps(PERF_PROBE_MS, true),
+          (unsigned)PERF_PROBE_MS);
+  BOOTLOG("Process: Core:\tMain: 1, Audio: %d, Display: %d, Network: %d, AsyncTCP: %d", AUDIO_CORE, DSP_TASK_CORE_ID, NETWORK_CORE, CONFIG_ASYNC_TCP_RUNNING_CORE);
+  BOOTLOG("Stack Sizes:\tLoop: %dKB, Display: %dKB, Netserver: %dKB, Network: %dKB", LOOP_TASK_STACK_SIZE, DSP_TASK_STACK_SIZE, NETSERVER_TASK_STACK_SIZE, NETWORK_TASK_STACK_SIZE);
+  BOOTLOG("Task Priority:\tDisplay: %d, Playback: %d, Netserver: %d, Network: %d, AsyncTCP: %d, Low: %d", DSP_TASK_PRIORITY, PLAYBACK_TASK_PRIORITY, NETSERVER_TASK_PRIORITY, NET_TASK_PRIORITY, CONFIG_ASYNC_TCP_PRIORITY, LOW_TASK_PRIORITY);
   #ifdef SPIA_SCK
     if (SPIA_SCK!=255) BOOTLOG("SPIA:\t\tSCK: %d, MISO: %d, MOSI: %d", SPIA_SCK, SPIA_MISO, SPIA_MOSI);
   #endif
@@ -972,43 +1020,67 @@ void Config::bootInfo() {
     SERIALLOGLF();
   #endif
   #if BTN_DOWN!=255
-    BOOTLOG("Button Down:\tPin: %d, Pullup: %s%s", BTN_DOWN, BTN_DOWN_PULLUP?"true":"false", _WBTN_DOWN ? ", Wake" : "");
+    BOOTLOG("Button Down:\tPin: %d, Pullup: %s%s", BTN_DOWN, BTN_DOWN_PULLUP?"true":"false", _WBTN_DOWN ? " [Wake]" : "");
   #endif
   #if BTN_PLAY!=255
-    BOOTLOG("Button Play:\tPin: %d, Pullup: %s%s", BTN_PLAY, BTN_PLAY_PULLUP?"true":"false", _WBTN_PLAY ? ", Wake" : "");
+    BOOTLOG("Button Play:\tPin: %d, Pullup: %s%s", BTN_PLAY, BTN_PLAY_PULLUP?"true":"false", _WBTN_PLAY ? " [Wake]" : "");
   #endif
   #if BTN_UP!=255
-    BOOTLOG("Button Up:\tPin: %d, Pullup: %s%s", BTN_UP, BTN_UP_PULLUP?"true":"false", _WBTN_UP ? ", Wake" : "");
+    BOOTLOG("Button Up:\tPin: %d, Pullup: %s%s", BTN_UP, BTN_UP_PULLUP?"true":"false", _WBTN_UP ? " [Wake]" : "");
   #endif
   #if BTN_PREV!=255
-    BOOTLOG("Button Prev:\tPin: %d, Pullup: %s%s", BTN_PREV, BTN_PREV_PULLUP?"true":"false", _WBTN_PREV ? ", Wake" : "");
+    BOOTLOG("Button Prev:\tPin: %d, Pullup: %s%s", BTN_PREV, BTN_PREV_PULLUP?"true":"false", _WBTN_PREV ? " [Wake]" : "");
   #endif
   #if BTN_NEXT!=255
-    BOOTLOG("Button Next:\tPin: %d, Pullup: %s%s", BTN_NEXT, BTN_NEXT_PULLUP?"true":"false", _WBTN_NEXT ? ", Wake" : "");
+    BOOTLOG("Button Next:\tPin: %d, Pullup: %s%s", BTN_NEXT, BTN_NEXT_PULLUP?"true":"false", _WBTN_NEXT ? " [Wake]" : "");
   #endif
   #if BTN_MODE!=255
-    BOOTLOG("Button Mode:\tPin: %d, Pullup: %s%s", BTN_MODE, BTN_MODE_PULLUP?"true":"false", _WBTN_MODE ? ", Wake" : "");
+    BOOTLOG("Button Mode:\tPin: %d, Pullup: %s%s", BTN_MODE, BTN_MODE_PULLUP?"true":"false", _WBTN_MODE ? " [Wake]" : "");
+  #endif
+  #if BTN_GOTO1!=255
+    BOOTLOG("Button Go-To 1:\tPin: %d, Pullup: %s%s", BTN_GOTO1, BTN_GOTO1_PULLUP?"true":"false", _WBTN_GOTO1 ? " [Wake]" : "");
+  #endif
+  #if BTN_GOTO2!=255
+    BOOTLOG("Button Go-To 2:\tPin: %d, Pullup: %s%s", BTN_GOTO2, BTN_GOTO2_PULLUP?"true":"false", _WBTN_GOTO2 ? " [Wake]" : "");
+  #endif
+  #if BTN_GOTO3!=255
+    BOOTLOG("Button Go-To 3:\tPin: %d, Pullup: %s%s", BTN_GOTO3, BTN_GOTO3_PULLUP?"true":"false", _WBTN_GOTO3 ? " [Wake]" : "");
+  #endif
+  #if BTN_GOTO4!=255
+    BOOTLOG("Button Go-To 4:\tPin: %d, Pullup: %s%s", BTN_GOTO4, BTN_GOTO4_PULLUP?"true":"false", _WBTN_GOTO4 ? " [Wake]" : "");
+  #endif
+  #if BTN_GOTO5!=255
+    BOOTLOG("Button Go-To 5:\tPin: %d, Pullup: %s%s", BTN_GOTO5, BTN_GOTO5_PULLUP?"true":"false", _WBTN_GOTO5 ? " [Wake]" : "");
+  #endif
+  #if BTN_GOTO6!=255
+    BOOTLOG("Button Go-To 6:\tPin: %d, Pullup: %s%s", BTN_GOTO6, BTN_GOTO6_PULLUP?"true":"false", _WBTN_GOTO6 ? " [Wake]" : "");
+  #endif
+  #if BTN_GOTO7!=255
+    BOOTLOG("Button Go-To 7:\tPin: %d, Pullup: %s%s", BTN_GOTO7, BTN_GOTO7_PULLUP?"true":"false", _WBTN_GOTO7 ? " [Wake]" : "");
+  #endif
+  #if BTN_GOTO8!=255
+    BOOTLOG("Button Go-To 8:\tPin: %d, Pullup: %s%s", BTN_GOTO8, BTN_GOTO8_PULLUP?"true":"false", _WBTN_GOTO8 ? " [Wake]" : "");
   #endif
   #if ENC_DT!=255
-    BOOTLOG("Encoder 1:\tDT: %d%s, CLK: %d%s, Pullup: %s, SW: %d%s (Pullup: %s), STEPS: %d",
-      ENC_DT, _WENC_DT ? " (wake)" : "",
-      ENC_CLK, _WENC_CLK ? " (wake)" : "",
+    BOOTLOG("Encoder 1:\tDT: %d%s, CLK: %d%s, Pullup: %s, STEPS: %d; SW: %d%s, Pullup: %s",
+      ENC_DT, _WENC_DT ? " [Wake]" : "",
+      ENC_CLK, _WENC_CLK ? " [Wake]" : "",
       ENC_PULLUP?"true":"false",
-      ENC_SW, _WENC_SW ? " (wake)" : "",
-      ENC_SW_PULLUP?"true":"false",
-      ENC_STEPS);
+      ENC_STEPS,
+      ENC_SW, _WENC_SW ? " [Wake]" : "",
+      ENC_SW_PULLUP?"true":"false");
   #endif
   #if ENC2_DT!=255
-    BOOTLOG("Encoder 2:\tDT: %d%s, CLK: %d%s, Pullup: %s, SW: %d%s (Pullup: %s), STEPS: %d",
-      ENC2_DT, _WENC2_DT ? " (wake)" : "",
-      ENC2_CLK, _WENC2_CLK ? " (wake)" : "",
+    BOOTLOG("Encoder 2:\tDT: %d%s, CLK: %d%s, Pullup: %s, STEPS: %d; SW: %d%s, Pullup: %s",
+      ENC2_DT, _WENC2_DT ? " [Wake]" : "",
+      ENC2_CLK, _WENC2_CLK ? " [Wake]" : "",
       ENC2_PULLUP?"true":"false",
-      ENC2_SW, _WENC2_SW ? " (wake)" : "",
-      ENC2_SW_PULLUP?"true":"false",
-      ENC2_STEPS);
+      ENC2_STEPS,
+      ENC2_SW, _WENC2_SW ? " [Wake]" : "",
+      ENC2_SW_PULLUP?"true":"false");
   #endif
   #if TS_INT!=255
-    BOOTLOG("Touch INT:\tPin: %d%s", TS_INT, _WTS_INT ? ", Wake" : "");
+    BOOTLOG("Touch INT:\tPin: %d%s", TS_INT, _WTS_INT ? " [Wake]" : "");
   #endif
   #ifndef DEEP_SLEEP_DISABLE
     BOOTLOG("Wake GPIOs:\t%llu (mask)", WAKE_GPIO_MASK);
@@ -1079,6 +1151,15 @@ void Config::bootInfo() {
   BOOTLOG("ehDP Enabled:\t%s", store.ehdp?"true":"false");
   BOOTLOG("mDNS Name:\t%s", store.mdnsname);
   BOOTLOG("MQTT Enabled:\t%s", store.mqttenable?"true":"false");
+  // Headroom in KB, because that is the question being asked: 32 bytes is what NVS allocates per entry.
+  nvs_stats_t nvsSt;
+  if (nvs_get_stats(nullptr, &nvsSt) == ESP_OK) {
+    const uint16_t kb10free  = (uint16_t)((uint32_t)nvsSt.free_entries  * 5u / 16u);
+    const uint16_t kb10total = (uint16_t)((uint32_t)nvsSt.total_entries * 5u / 16u);
+    BOOTLOG("NVS free:\t%u.%u KB of %u.%u KB (%u of %u entries)",
+            kb10free / 10, kb10free % 10, kb10total / 10, kb10total % 10,
+            (unsigned)nvsSt.free_entries, (unsigned)nvsSt.total_entries);
+  }
   BOOTLOG("------------------------------------------------");
 }
 
@@ -1105,6 +1186,15 @@ const configKeyMap Config::keyMap[] = {
   CONFIG_KEY_ENTRY(dbgtouch, "dbgtouch"),
   CONFIG_KEY_ENTRY(encacc, "encaccel"),
   CONFIG_KEY_ENTRY(irtlp, "irtlp"),
+  // Go-tos
+  CONFIG_KEY_ENTRY(goto1, "goto1"),
+  CONFIG_KEY_ENTRY(goto2, "goto2"),
+  CONFIG_KEY_ENTRY(goto3, "goto3"),
+  CONFIG_KEY_ENTRY(goto4, "goto4"),
+  CONFIG_KEY_ENTRY(goto5, "goto5"),
+  CONFIG_KEY_ENTRY(goto6, "goto6"),
+  CONFIG_KEY_ENTRY(goto7, "goto7"),
+  CONFIG_KEY_ENTRY(goto8, "goto8"),
   // Screen
   CONFIG_KEY_ENTRY(flipscreen, "flipscr"),
   CONFIG_KEY_ENTRY(invertdisplay, "invdisp"),

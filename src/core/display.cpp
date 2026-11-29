@@ -873,6 +873,11 @@ void Display::_setReturnTicker(uint8_t time_s) {
   _returnTicker.once(time_s, returnPlayer);
 }
 
+void Display::_setReturnTickerMs(uint32_t ms) {
+  _returnTicker.detach();
+  _returnTicker.once_ms(ms, returnPlayer);
+}
+
 void Display::_switchMode(displayMode_e newmode) {
   if (newmode == CLEAR) { dsp.fillScreen(config.theme.background); _mode = CLEAR; return; }
   if (newmode == VOL && !editorOpt(config.store.volumepage)) return;  // no overlay — skip VOL mode to avoid a needless page switch
@@ -1177,7 +1182,7 @@ void Display::clearProgress() {
 // widget requests are dropped while one is up (drawsOverOwnScreen) and the clock and weather are hidden, because
 // nothing repaints them afterwards and their page no longer ticks.
 bool Display::_ownScreen() const {
-  if (_mode == SDCHANGE || _mode == NUMBERS || _mode == VALIDATING) return true;
+  if (_mode == SDCHANGE || _mode == NUMBERS || _mode == VALIDATING || _mode == GOTO) return true;
   if (_mode == VOL && editorOpt(config.store.volumepage)) return true;
   #ifdef USE_SD
     return filemanager.active();
@@ -1259,7 +1264,7 @@ void Display::_layoutChange(bool played) {
 // Requests that draw a player-page widget directly, which a page switch cannot stop: a page knows only its own
 // widgets.  Dropped while a screen the display owns is up; _switchMode(PLAYER) re-derives the state on the way out.
 bool Display::_drawsOverOwnScreen(displayRequestType_e type) const {
-  if (type == DRAWVOL) return !(_mode == VOL || _mode == NUMBERS);
+  if (type == DRAWVOL) return !(_mode == VOL || _mode == NUMBERS || _mode == GOTO);
   switch (type) {
     case PSTART: case PSTOP: case SHOWVUMETER: case SHOWWEATHER: case NEWWEATHER:
     case NEWTITLE: case NEWSTATION: case SHOWBUFFERBAR:
@@ -1365,6 +1370,14 @@ void Display::loop() {
         case NEXTSTATION: _drawNextStationNum(request.payload); break;
         case DRAWPLAYLIST: _drawPlaylist(); break;
         case DRAWVOL: _volume(); break;
+        // A go-to was stored: the same banner-and-number page as VOL, held for GOTO_SAVED_MS.  A second save while
+        // the page is up redraws it, because the mode it asks for is the one already showing.
+        case GOTOSAVED: {
+          if (_mode != GOTO) _switchMode(GOTO);
+          _showNumbers(l10n(L10N_LBL_GOTO), request.payload, "%d", true, GOTO_COUNT);
+          _setReturnTickerMs(GOTO_SAVED_MS);
+          break;
+        }
         case DBITRATE:
           if (_mode != PLAYER) break;  // skip draws when player page isn't visible (e.g., SD file list)
           _applyBitrate();

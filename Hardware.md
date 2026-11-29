@@ -380,7 +380,7 @@ Information on how the controls function detailed are [here](Controls.md).
 ### Wake from Deep Sleep
 
 Wake from deep sleep is only possible on RTC-capable pins. On the ESP32, these are RTC GPIOs: `0`, `2`, `4`, `12-15`, `25-27`, `32-39`.
-ESP32-S3/C3 RTC GPIOs are: `0-21`.
+ESP32-S3 RTC GPIOs are: `0-21`.
 
 All inputs assigned to these pins will automatically be used for wake.
 If no inputs are available on these pins, deep sleep will be disabled.

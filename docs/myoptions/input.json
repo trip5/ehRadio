@@ -92,8 +92,72 @@
     "lib_deps": "${library.onebutton}"
   },
   {
+    "name": "Button: Go-To 1",
+    "pins": [ "BTN_GOTO1" ],
+    "defines": [
+      { "define": "BTN_GOTO1_PULLUP", "type": "boolean", "default": true, "comment": "use internal pullup on button (default true)" }
+    ],
+    "lib_deps": "${library.onebutton}"
+  },
+  {
+    "name": "Button: Go-To 2",
+    "pins": [ "BTN_GOTO2" ],
+    "defines": [
+      { "define": "BTN_GOTO2_PULLUP", "type": "boolean", "default": true, "comment": "use internal pullup on button (default true)" }
+    ],
+    "lib_deps": "${library.onebutton}"
+  },
+  {
+    "name": "Button: Go-To 3",
+    "pins": [ "BTN_GOTO3" ],
+    "defines": [
+      { "define": "BTN_GOTO3_PULLUP", "type": "boolean", "default": true, "comment": "use internal pullup on button (default true)" }
+    ],
+    "lib_deps": "${library.onebutton}"
+  },
+  {
+    "name": "Button: Go-To 4",
+    "pins": [ "BTN_GOTO4" ],
+    "defines": [
+      { "define": "BTN_GOTO4_PULLUP", "type": "boolean", "default": true, "comment": "use internal pullup on button (default true)" }
+    ],
+    "lib_deps": "${library.onebutton}"
+  },
+  {
+    "name": "Button: Go-To 5",
+    "pins": [ "BTN_GOTO5" ],
+    "defines": [
+      { "define": "BTN_GOTO5_PULLUP", "type": "boolean", "default": true, "comment": "use internal pullup on button (default true)" }
+    ],
+    "lib_deps": "${library.onebutton}"
+  },
+  {
+    "name": "Button: Go-To 6",
+    "pins": [ "BTN_GOTO6" ],
+    "defines": [
+      { "define": "BTN_GOTO6_PULLUP", "type": "boolean", "default": true, "comment": "use internal pullup on button (default true)" }
+    ],
+    "lib_deps": "${library.onebutton}"
+  },
+  {
+    "name": "Button: Go-To 7",
+    "pins": [ "BTN_GOTO7" ],
+    "defines": [
+      { "define": "BTN_GOTO7_PULLUP", "type": "boolean", "default": true, "comment": "use internal pullup on button (default true)" }
+    ],
+    "lib_deps": "${library.onebutton}"
+  },
+  {
+    "name": "Button: Go-To 8",
+    "pins": [ "BTN_GOTO8" ],
+    "defines": [
+      { "define": "BTN_GOTO8_PULLUP", "type": "boolean", "default": true, "comment": "use internal pullup on button (default true)" }
+    ],
+    "lib_deps": "${library.onebutton}"
+  },
+  {
     "name": "SD Offline Mode Button",
-    "info": "SD Offline Mode is normally activated by holding any defined Button or Rotary Encoder Switch at boot.\nUse this if your build does not include these or if using all 3 interferes with boot.\nIf this is defined, only 1 button can be used to boot this mode.\nUse 255 to deactivate this boot method completely.\nIf no SD card is defined, this mode is not available.",
+    "info": "SD Offline Mode is normally activated by holding any defined Button or Rotary Encoder Switch at boot.\nUse this if your build does not include these or if using all interferes with boot.\nIf this is defined, only 1 button can be used to boot this mode.\nUse 255 to deactivate this boot method completely.\nIf no SD card is defined, this mode is not available.",
     "defines": [
       { "define": "SDOFFLINE_BTN", "type": "enum", "options": ["255", "BTN_MODE", "ENC_SW", "ENC2_SW", "BTN_PLAY", "BTN_PREV", "BTN_NEXT", "BTN_UP", "BTN_DOWN", "TS_INT"], "optional": false, "comment": "button used to activate SD Offline Mode" }
     ]

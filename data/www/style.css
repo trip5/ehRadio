@@ -327,6 +327,8 @@ section .reset svg.fill{ fill: var(--panel-border); stroke: none; width: 22px; }
 .inputwrap.center { display: flex; flex-direction: column; align-items: center; }
 .inputwrap.center .inputtitle { text-align: center; }
 .inputtitle { display: inline-block; padding-bottom: 7px; }
+.inputwrap.numcell { flex: 0 0 auto; align-self: center; padding-right: 10px; margin-top: 4px; }
+.inputwrap.numcell .inputtitle { padding-bottom: 0; }
 .ssoption { padding: 0.5em 0em 0.5em 0em; }
 
 /* SEARCH */

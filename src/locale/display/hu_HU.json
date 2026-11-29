@@ -44,6 +44,7 @@
   "msg_account_in_use": "A fiók már használatban van",
   "msg_account_error": "Hitelesítés szükséges",
   "lbl_volume": "HANGERŐ",
+  "lbl_goto": "GO-TO",
   "lbl_lost": "KAPCSOLAT MEGSZAKADT",
   "lbl_update": "FRISSÍTÉS",
   "lbl_sdman": "SD MANAGER",

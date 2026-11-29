@@ -32,11 +32,20 @@
 #include "utility.h"
 
 
-#define ISPUSHBUTTONS BTN_DOWN!=255 || BTN_PLAY!=255 || BTN_UP!=255 || ENC_SW!=255 || BTN_PREV!=255 || BTN_NEXT!=255 || ENC2_SW!=255 || BTN_MODE!=255
+#define ISPUSHBUTTONS BTN_DOWN!=255 || BTN_PLAY!=255 || BTN_UP!=255 || ENC_SW!=255 || BTN_PREV!=255 || BTN_NEXT!=255 || ENC2_SW!=255 || BTN_MODE!=255 \
+  || BTN_GOTO1!=255 || BTN_GOTO2!=255 || BTN_GOTO3!=255 || BTN_GOTO4!=255 \
+  || BTN_GOTO5!=255 || BTN_GOTO6!=255 || BTN_GOTO7!=255 || BTN_GOTO8!=255
 #if ISPUSHBUTTONS
   #include <OneButton.h>
-  OneButton button[] {OneButton(BTN_DOWN, true, BTN_DOWN_PULLUP), OneButton(BTN_PLAY, true, BTN_PLAY_PULLUP), OneButton(BTN_UP, true, BTN_UP_PULLUP), OneButton(ENC_SW, true, ENC_SW_PULLUP), OneButton(BTN_PREV, true, BTN_PREV_PULLUP), OneButton(BTN_NEXT, true, BTN_NEXT_PULLUP), OneButton(ENC2_SW, true, ENC2_SW_PULLUP), OneButton(BTN_MODE, true, BTN_MODE_PULLUP)};
+  OneButton button[] {OneButton(BTN_DOWN, true, BTN_DOWN_PULLUP), OneButton(BTN_PLAY, true, BTN_PLAY_PULLUP), OneButton(BTN_UP, true, BTN_UP_PULLUP), OneButton(ENC_SW, true, ENC_SW_PULLUP), OneButton(BTN_PREV, true, BTN_PREV_PULLUP), OneButton(BTN_NEXT, true, BTN_NEXT_PULLUP), OneButton(ENC2_SW, true, ENC2_SW_PULLUP), OneButton(BTN_MODE, true, BTN_MODE_PULLUP),
+                     OneButton(BTN_GOTO1, true, BTN_GOTO1_PULLUP), OneButton(BTN_GOTO2, true, BTN_GOTO2_PULLUP), OneButton(BTN_GOTO3, true, BTN_GOTO3_PULLUP), OneButton(BTN_GOTO4, true, BTN_GOTO4_PULLUP),
+                     OneButton(BTN_GOTO5, true, BTN_GOTO5_PULLUP), OneButton(BTN_GOTO6, true, BTN_GOTO6_PULLUP), OneButton(BTN_GOTO7, true, BTN_GOTO7_PULLUP), OneButton(BTN_GOTO8, true, BTN_GOTO8_PULLUP)};
   constexpr uint8_t nrOfButtons = sizeof(button) / sizeof(button[0]);
+  static_assert(EVT_BTN_GOTO8 - EVT_BTN_GOTO1 + 1 == GOTO_COUNT, "controlEvt_e go-to ids must match GOTO_COUNT");
+  // Same order as button[]: 255 is "no pin here".
+  static const uint8_t buttonPin[nrOfButtons] = {BTN_DOWN, BTN_PLAY, BTN_UP, ENC_SW, BTN_PREV, BTN_NEXT, ENC2_SW, BTN_MODE,
+                                                 BTN_GOTO1, BTN_GOTO2, BTN_GOTO3, BTN_GOTO4, BTN_GOTO5, BTN_GOTO6, BTN_GOTO7, BTN_GOTO8};
+  static bool btnUnused(int i) { return (i < 0 || i >= nrOfButtons) || buttonPin[i] == 255; }
 #endif
 
 #if (ENC_DT!=255 && ENC_CLK!=255) || (ENC2_DT!=255 && ENC2_CLK!=255)
@@ -92,13 +101,14 @@ void Controls::init() {
 
   #if ISPUSHBUTTONS
     for (int i = 0; i < nrOfButtons; i++) {
-      if ((i == EVT_BTN_DOWN && BTN_DOWN == 255) || (i == EVT_BTN_PLAY && BTN_PLAY == 255) || (i == EVT_BTN_UP && BTN_UP == 255) || (i == EVT_ENC_SW && ENC_SW == 255) || (i == EVT_BTN_PREV && BTN_PREV == 255) || (i == EVT_BTN_NEXT && BTN_NEXT == 255) || (i == EVT_ENC2_SW && ENC2_SW == 255) || (i == EVT_BTN_MODE && BTN_MODE == 255)) continue;
+      if (btnUnused(i)) continue;
       button[i].attachClick(btnClickCb, (void*)i);
       button[i].attachDoubleClick(btnDoubleClickCb, (void*)i);
       button[i].attachLongPressStart(btnLongPressStartCb, (void*)i);
       button[i].attachLongPressStop(btnLongPressStopCb, (void*)i);
       button[i].setClickMs(BTN_CLICK_TICKS);
-      button[i].setPressMs(BTN_PRESS_TICKS);
+      // A go-to hold is a store gesture, not a repeat: its own threshold, so nothing happens at 500 ms.
+      button[i].setPressMs(i >= EVT_BTN_GOTO1 ? BTN_GOTO_LONGPRESS_MS : BTN_PRESS_TICKS);
     }
   #endif
 
@@ -128,7 +138,7 @@ void Controls::loop() {
   #endif
   #if ISPUSHBUTTONS
     for (unsigned i = 0; i < nrOfButtons; i++) {
-      if ((i == EVT_BTN_DOWN && BTN_DOWN == 255) || (i == EVT_BTN_PLAY && BTN_PLAY == 255) || (i == EVT_BTN_UP && BTN_UP == 255) || (i == EVT_ENC_SW && ENC_SW == 255) || (i == EVT_BTN_PREV && BTN_PREV == 255) || (i == EVT_BTN_NEXT && BTN_NEXT == 255) || (i == EVT_ENC2_SW && ENC2_SW == 255) || (i == EVT_BTN_MODE && BTN_MODE == 255)) continue;
+      if (btnUnused(i)) continue;
       button[i].tick();
       if (lpId >= 0) {
         if (DSP_MODEL == DSP_DUMMY && (lpId == EVT_BTN_PREV || lpId == EVT_BTN_NEXT)) continue;
@@ -371,6 +381,17 @@ void Controls::onBtnLongPressStart(int id) {
         #endif
         break;
       }
+    case EVT_BTN_GOTO1:
+    case EVT_BTN_GOTO2:
+    case EVT_BTN_GOTO3:
+    case EVT_BTN_GOTO4:
+    case EVT_BTN_GOTO5:
+    case EVT_BTN_GOTO6:
+    case EVT_BTN_GOTO7:
+    case EVT_BTN_GOTO8: {
+        storeGoto((uint8_t)(id - EVT_BTN_GOTO1 + 1));
+        break;
+      }
     default: break;
   }
 }
@@ -525,6 +546,9 @@ void Controls::onBtnClick(int id) {
         if (display.mode() == VOL) {
           display.putRequest(NEWMODE, PLAYER);
         }
+        if (display.mode() == GOTO) {
+          display.putRequest(NEWMODE, PLAYER);
+        }
         if (display.mode() == PLAYER) {
           player.toggle();
         }
@@ -585,6 +609,17 @@ void Controls::onBtnClick(int id) {
         #endif
         }
 
+    case EVT_BTN_GOTO1:
+    case EVT_BTN_GOTO2:
+    case EVT_BTN_GOTO3:
+    case EVT_BTN_GOTO4:
+    case EVT_BTN_GOTO5:
+    case EVT_BTN_GOTO6:
+    case EVT_BTN_GOTO7:
+    case EVT_BTN_GOTO8: {
+        playGoto((uint8_t)(id - EVT_BTN_GOTO1 + 1));
+        break;
+      }
     default: break;
   }
 }
@@ -635,6 +670,39 @@ void Controls::onBtnDoubleClick(int id) {
     default:
         break;
   }
+}
+
+// A go-to press takes the same path as a browsed URL: the playlist row wins, so its cut applies.
+void Controls::playGoto(uint8_t slot) {
+  if (config.getMode() != PM_WEB) return;
+  const char* url = config.gotoUrl(slot);
+  if (url == nullptr) {
+    FUNCTIONLOG("GoTo", "slot %u is empty", (unsigned)slot);
+    return;
+  }
+  network.cancelStreamRetry();
+  player.queueResolvedUrl(url);
+}
+
+// Store what is playing.  Web mode only, and only a URL the slot can hold whole.
+void Controls::storeGoto(uint8_t slot) {
+  if (config.getMode() != PM_WEB) return;
+  if (player.status() != PLAYING) {
+    FUNCTIONLOG("GoTo", "nothing playing to store in slot %u", (unsigned)slot);
+    return;
+  }
+  const char* url = config.store.lastStationUrl;
+  if (url[0] == '\0' || strlen(url) >= STATION_FIELD_LENGTH) {
+    FUNCTIONLOG("GoTo", "slot %u: the playing URL cannot be stored whole", (unsigned)slot);
+    return;
+  }
+  if (!config.setGotoUrl(slot, url)) {
+    FUNCTIONLOG("GoTo", "slot %u: refused '%s'", (unsigned)slot, url);
+    return;
+  }
+  FUNCTIONLOG("GoTo", "slot %u stored %s", (unsigned)slot, url);
+  netserver.requestOnChange(GETGOTO, 0, slot);     // the options page updates that one field in place
+  display.putRequest(GOTOSAVED, slot);             // and the panel shows the slot for GOTO_SAVED_MS
 }
 
 void Controls::setIRTolerance(uint8_t tl) {

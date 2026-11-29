@@ -4,6 +4,7 @@ var hostname = window.location.hostname;
 var modesd = false;
 const query = window.location.search;
 const params = new URLSearchParams(query);
+const webuiDebugPage = params.get('debug') === '1';   // /settings.html?debug=1 shows every group-gated row
 const Title = 'ehRadio';
 if(params.size>0){
   if(params.has('host')) hostname=params.get('host');
@@ -396,6 +397,7 @@ function onMessage(event) {
           if (showclass.startsWith('hide_')) classEach(showclass.slice(5), function(el) { el.classList.add("hidden"); });
           else classEach(showclass, function(el) { el.classList.remove("hidden"); });
         });
+        if (webuiDebugPage) unhideAllGroups();   // the hide_ tokens above still run first
         return;
       }
       // apply maxVol to volume slider
@@ -429,6 +431,12 @@ function getId(id,patent=document){
 }
 function classEach(classname, callback) {
   document.querySelectorAll(`.${classname}`).forEach((item, index) => callback(item, index));
+}
+// Debug page only: every group-gated row shows, whatever this build's GETACTIVE reports.
+function unhideAllGroups() {
+  document.querySelectorAll('[class*="group_"]').forEach(el => {
+    if (Array.from(el.classList).some(c => c.startsWith('group_'))) el.classList.remove('hidden');
+  });
 }
 function quoteattr(s) {
   return ('' + s)
@@ -1437,7 +1445,7 @@ function continueLoading(mode){
           }
           // this page request set, re-asked on open
           wsSetPageBurst(['getsystem=1','getscreen=1','getscreensaver=1','getlocale=1','getweather=1','getmqtt=1',
-                          'getcontrols=1','getactive=1','getbattery=1','getmute=1']);
+                          'getcontrols=1','getgotos=1','getactive=1','getbattery=1','getmute=1']);
           getWiFi(`http://${hostname}/data/wifi.csv`);
           wsRequestPageState();
           classEach("reset", function(el){ el.innerHTML='<svg viewBox="0 0 16 16" class="fill"><path d="M8 3v5a36.973 36.973 0 0 1-2.324-1.166A44.09 44.09 0 0 1 3.417 5.5a52.149 52.149 0 0 1 2.26-1.32A43.18 43.18 0 0 1 8 3z"/><path d="M7 5v1h4.5C12.894 6 14 7.106 14 8.5S12.894 11 11.5 11H1v1h10.5c1.93 0 3.5-1.57 3.5-3.5S13.43 5 11.5 5h-4z"/></svg>'; });
@@ -1530,6 +1538,7 @@ function continueLoading(mode){
           case "applytz": applyTZ(); break;
           case "applylocale": applyLocale(); break;
           case "applymqtt": applyMQTT(); break;
+          case "applygotos": applyGotos(); break;
           case "wifiexport": window.open(`http://${hostname}/data/wifi.csv`+"?"+new Date().getTime()); break;
           case "wifiupload": submitWiFi(); break;
           case "confirm-reboot": showDangerConfirm('dz_reboot'); break;

@@ -56,6 +56,7 @@ Order and sections match that file.
 | `getmqtt` | Request MQTT settings payload. Blocked in HTTP/MQTT/Telnet. |
 | `getbattery` | Request battery settings payload. Blocked in HTTP/MQTT/Telnet. |
 | `getmute` | Request mute state payload. Blocked in HTTP/MQTT/Telnet. |
+| `getgotos` | Request the go-to URLs, one payload per slot. Blocked in HTTP/MQTT/Telnet. |
 
 ## Options: Controls
 
@@ -67,6 +68,7 @@ Order and sections match that file.
 | `encacc` | Set encoder acceleration value. |
 | `oneclickswitch` | Toggle one-click playlist switching behavior. |
 | `irtlp` | Set IR tolerance value. |
+| `goto1` … `goto8` | Store a station URL in that go-to slot. An empty value clears the slot; a value that is not HTTP(S) is refused. |
 
 ## Options: Screen
 

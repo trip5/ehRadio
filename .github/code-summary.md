@@ -625,6 +625,28 @@ All modules in `src/core/` follow the **class + global instance** pattern:
 - `SD_PATH_LENGTH` (256, defined in `sdmanager.h`) is used for SD filesystem path buffers where paths may exceed 170
   bytes.
 - `Config::keyMap` declaration controls Preferences key mapping.
+- **Go-tos** are eight optional GPIO buttons that store and replay a station URL: `char goto1..goto8[STATION_FIELD_LENGTH]`
+  in `config_t`, NVS keys `goto1`..`goto8` through `Config::keyMap`, and `GOTO_COUNT` (8) as the one number the control
+  ids, the netserver frames and the WebUI loop all read. `BTN_GOTO1_URL`..`BTN_GOTO8_URL` (`options.h`) are struct
+  initialisers, so a flashed default applies only while NVS holds no `gotoN` key. `Config::gotoUrl(slot)` is 1-based and
+  answers `nullptr` for an empty or out-of-range slot; `setGotoUrl()` clears on `""` and refuses anything that is not
+  HTTP(S) or is `STATION_FIELD_LENGTH` bytes or longer. Cost: 1360 bytes of static RAM and about nine NVS entries per
+  filled key (one blob index plus `ceil(169/24)` chunks). `GETGOTOS` answers **one frame per slot** because the shared
+  512-byte `wsbuf` cannot hold eight 170-byte URLs; each frame is `{"gotoN":"<url>"}` and `setupElement()` fills `#gotoN`
+  from it because the field is `type="text"`. The options page applies with a button rather than `data-command` on the
+  inputs, because that handler sends on every keystroke and each send is an NVS write.
+  A store pushes three things: the log line, `display.putRequest(GOTOSAVED, slot)` for the panel, and
+  `netserver.requestOnChange(GETGOTO, 0, slot)` so an open options page fills that one field. `nsRequestParams_t`
+  carries the `slot` for it (it used to be `{type, clientId}`), and the frame is a single `{"gotoN":"<url>"}` - the page
+  still needs no JavaScript, because `setupElement()` writes any text element whose id matches the key. A full
+  `GETGOTOS` sweep is deliberately not used here: the page may hold an edited-but-unapplied URL in another slot.
+  **Reset owns the slots, under the same rule as every other setting:** all eight are reset - `gotoDefault[]` in
+  `config.cpp` holds the `BTN_GOTOn_URL` macros, a non-empty macro is restored and an empty one **clears** the slot,
+  because a Reset means "back to what this build says", not "keep what I typed". Only the slots whose value actually
+  changed are pushed to the page, with `GETGOTO`. `Config::gotoField(slot)` is the single 1-based name-to-field map
+  behind `gotoUrl()`, `setGotoUrl()` and the reset. `setDefaults()` deliberately does **not** blank the fields: it also
+  runs on a magic-mismatch boot, where the struct initialisers are the flashed defaults and no section handler runs, so
+  a clear there would throw the flashed URLs away for the session.
 - IR remote codes use a separate named store: `struct irstore_t` with one `uint64_t[3]` field per button (`power`,
   `mute`, `up`, `down`, `prev`, `next`, `play`, `mode`, `hash`, `n0`…`n9`). It is persisted in its own NVS namespace
   (`ehradioir`) through a dedicated key map in `config.cpp`; buttons are addressed by name, never by array position. The
@@ -712,6 +734,11 @@ All modules in `src/core/` follow the **class + global instance** pattern:
   mode against ~590 ms settled - the NVS path itself costs ~412 ms and needs no optimisation. `bootStableMarker` is only
   set `BOOT_STABLE_TIME` after the WebUI comes up, so rebooting the device before that puts the next one into
   safe mode with that delay (worth knowing when timing boots).
+- **`bootInfo()` ends with an NVS free-space line, in KB.** `nvs_get_stats()` gives `used`, `free` and `total` entries -
+  they add up (340 + 290 = 630 on a provisioned radio) and each entry is 32 bytes, which is the `* 5 / 16`
+  tenths-of-a-KB arithmetic in the line. The per-namespace counts were dropped: `nvs_get_used_entry_count()` covers only
+  `ehradio` and `ehradioir`, about 181 of those 340, because the rest belongs to the SDK's WiFi namespaces (`phy` /
+  `cal_data` is ~1.5 KB on its own), so the figures could never reconcile with the totals and read as an error.
 - SD-specific behavior:
   - `_initHW()` configures `SD_CARD_DETECT_PIN` as `INPUT_PULLUP` when available
   - `initPlaylistMode()` short-circuits to `PM_WEB` without calling `sdman.start()` when `SD_CARD_DETECT_PIN` reports
@@ -1556,6 +1583,16 @@ thinks the radio forgot everything. The loader-side wait was not built.
   where the player's volume row would paint over them. Dropping it for the volume page was a real regression: the
   number and the bar froze for as long as that page was up, because the only thing that refreshes them is that
   request. That is also why the predicate is a member function now - it has to know which screen is up.
+- **The go-to page is the fourth `_showNumbers` screen, and it is a MODE because the way back needs one.** `GOTOSAVED`
+  (the display request; the websocket event is `GETGOTO` - the two must not share a name, both enums being unscoped)
+  both switches to `GOTO` and draws - `_showNumbers(l10n(L10N_LBL_GOTO), slot, "%d", true, GOTO_COUNT)` - so a second
+  save while the page is already up redraws the number instead of being refused by `_switchMode`'s `newmode == _mode`
+  guard. The mode is not decoration: the page is left by the return ticker, which queues `NEWMODE PLAYER`, and that
+  request would be dropped if `_mode` were still `PLAYER` while a dialog page was up - leaving the number on screen for
+  good. `_setReturnTickerMs()` is the milliseconds sibling of the seconds-only `_setReturnTicker()` that `VOL` calls,
+  because `GOTO_SAVED_MS` is 2500. `_ownScreen()` includes `GOTO` (the only guard a non-SD build has, the whole
+  `_drawsOverOwnScreen()` path being `#ifdef USE_SD`), `DRAWVOL` passes while `GOTO` is up, and `_footerMask()` leaves it
+  out, so the page carries the banner and the number with no footer.
 - **A page switch does not stop a widget drawing itself.** `Pager::setPage()` fills the panel with the background and
   activates one page, which stops the *pager* drawing the others - but a widget asked to draw directly paints wherever
   it is, because nothing tells it that its page went inactive. The SD File Manager is the case that exposes it:
@@ -1706,8 +1743,15 @@ thinks the radio forgot everything. The loader-side wait was not built.
   - `fileCache.loadAll()` called in `begin()` before `webserver.begin()`
   - `invalidateCache()` public method exposed for `utility.cpp` runtime updates
   - `Cache-Control: max-age=60` for all cached static files (was 3600)
-  - `/settings.html`, `/update.html`, `/ir.html` no longer served via `index_html[]` — handled by PSRAM cache
-    fallthrough
+  - `/settings.html`, `/update.html` and `/ir.html` are answered with `index_html` (the shell) by `handleNotFound`; the
+    page's own fragment (`options.html`, `updform.html`, `irrecord.html`) comes from the PSRAM cache when `script.js`
+    injects it
+  - **the WebUI debug view is `/settings.html?debug=1`**, an unlinked URL. `script.js` sets `webuiDebugPage` from the
+    query; after every `GETACTIVE` frame and once at page init, `unhideAllGroups()` removes `hidden` from every element
+    carrying a class that begins `group_`. The `hide_group_*` tokens still run first and the sweep overrides them, so a
+    later `GETACTIVE` (dbcutauto, the screensaver composition commands, a theme or layout change) cannot re-hide a row.
+    Rows hidden by their own JS rule (the weather language/key rows, `mqttsettings`, the danger-zone confirmations) are
+    not touched, and the ordinary page is unchanged because the flag is absent
   - websocket command parsing and outbound updates
   - state request queue processing (`GETSYSTEM`, `GETSCREEN`, `GETLOCALE`, etc.)
   - IR websocket helpers: `irToWs()` (protocol + code) and `irValsToWs()` (the active button's 3 codes, read through
@@ -1756,7 +1800,7 @@ thinks the radio forgot everything. The loader-side wait was not built.
 - OTA note:
   - OTA start/end/error callbacks use `FUNCTIONLOG`.
   - OTA progress now uses `FUNCTIONLOG` (line-oriented output, no raw `\r` streaming path).
-- **`GETACTIVE` carries `group_tft` on the TFT class** (`#if defined(DSP_TFT) || DBGWUI`, the guard the theme routes
+- **`GETACTIVE` carries `group_tft` on the TFT class** (`#if defined(DSP_TFT)`, the guard the theme routes
   themselves use, because `DSP_TFT` is exactly the build where a theme can be edited). The options page's editor
   button carries it on the two label divs that make its wording, so the button reads "Theme Editor & Layout Editor"
   where it is emitted and "Layout Editor" alone on a mono build. The token is emitted inside the
@@ -1771,8 +1815,7 @@ thinks the radio forgot everything. The loader-side wait was not built.
   `display.applyTheme()` with `#if defined(DSP_TFT)` because OLED has no display palette (there the id is only the
   WebUI choice). That guard once sat in this file without the include, so it was silently false on a TFT too: the id
   was saved and the dropdown moved, but the panel kept its colours until the next full state apply - which is why a
-  font change appeared to "apply" a theme that had never been applied. `DBGWUI` is a local `#define` inside
-  `GETACTIVE` in `netserver.cpp` and is always 0 in any other file.
+  font change appeared to "apply" a theme that had never been applied.
 - The three screensaver-composition commands (`screensavertext`, `screensavervu`, `screensavervustyle`) are the
   only members of the screensaver family that also ask for `GETACTIVE` again, because they change which rows
   the Screen section shows. `GETACTIVE` sends `group_vu_ss` unconditionally inside the VU `#if` (the VU
@@ -2401,6 +2444,15 @@ thinks the radio forgot everything. The loader-side wait was not built.
   `setIRTolerance()`, `flipTS()`, `controlsEvent()`.
 - `extern Controls controls;` provides the global instance; callers use `controls.init()`, `controls.loop()`, etc.
 - All internal helpers (`onBtnClick`, `encodersLoop`, `irLoop`, etc.) are private class methods.
+- **Go-to buttons.** `BTN_GOTO1`..`BTN_GOTO8` (`options.h`) are the last eight entries of `button[]`, id'd by
+  `EVT_BTN_GOTO1=8`..`EVT_BTN_GOTO8=15`, which are **array slots, not go-to numbers**. `buttonPin[]` lists the same pins
+  in the same order and `btnUnused(i)` is the only "255 = no pin" test in the file. Only the go-to objects get
+  `setPressMs(BTN_GOTO_LONGPRESS_MS)` (2000); the other eight keep `BTN_PRESS_TICKS` (500). `BTN_LONGPRESS_LOOP_DELAY` is
+  the repeat period of the held up/down/prev/next actions and has nothing to do with this threshold. A click runs
+  `playGoto()` -> `player.queueResolvedUrl()`, so a URL that is in the playlist plays as that station and its dB cut
+  applies, while anything else plays raw; a hold runs `storeGoto()`, which saves `config.store.lastStationUrl` (never
+  `config.station.url`, which is stale after a browse play) and refuses a URL `STATION_FIELD_LENGTH` bytes or longer.
+  Both are web mode only, and neither sets `lpId`, so nothing repeats while the button is held.
 - Static trampoline methods (`_btnClickCb`, etc.) used for `OneButton` callbacks (function-pointer API; cannot capture
   `this`).
 - `readEncoderISR` / `readEncoder2ISR` remain free functions with `IRAM_ATTR` (ISR constraint; access file-scope

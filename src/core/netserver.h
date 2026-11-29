@@ -11,7 +11,7 @@
 
 // SDMANACTIVE is the file manager's own open/closed state, pushed so its page can follow the device without
 // polling; it is deliberately NOT the play mode (see the case in netserver.cpp).
-enum requestType_e : uint8_t  { PLAYLIST=1, STATION=2, STATIONNAME=3, ITEM=4, TITLE=5, VOLUME=6, NRSSI=7, BITRATE=8, MODE=9, EQUALIZER=10, BALANCE=11, PLAYLISTSAVED=12, GETINDEX=13, GETACTIVE=14, GETSYSTEM=15, GETSCREEN=16, GETLOCALE=17, GETWEATHER=18, GETCONTROLS=19, DSPON=20, SDPOS=21, SDLEN=22, SDSHUFFLE=23, SDINIT=24, GETPLAYERMODE=25, CHANGEMODE=26, SEARCH_DONE=27, SEARCH_FAILED=28, CURATED_INDEX_DONE=29, CURATED_PLAYLIST_DONE=30, CURATED_FAILED=31, GETMQTT=32, GETBATTERY=33, ARTWORK=34, PLAYLISTREADY=35, SDMANACTIVE=36, PLVALIDATE=37, GETSCREENSAVER=38, MUTESTATE=39 };
+enum requestType_e : uint8_t  { PLAYLIST=1, STATION=2, STATIONNAME=3, ITEM=4, TITLE=5, VOLUME=6, NRSSI=7, BITRATE=8, MODE=9, EQUALIZER=10, BALANCE=11, PLAYLISTSAVED=12, GETINDEX=13, GETACTIVE=14, GETSYSTEM=15, GETSCREEN=16, GETLOCALE=17, GETWEATHER=18, GETCONTROLS=19, DSPON=20, SDPOS=21, SDLEN=22, SDSHUFFLE=23, SDINIT=24, GETPLAYERMODE=25, CHANGEMODE=26, SEARCH_DONE=27, SEARCH_FAILED=28, CURATED_INDEX_DONE=29, CURATED_PLAYLIST_DONE=30, CURATED_FAILED=31, GETMQTT=32, GETBATTERY=33, ARTWORK=34, PLAYLISTREADY=35, SDMANACTIVE=36, PLVALIDATE=37, GETSCREENSAVER=38, MUTESTATE=39, GETGOTOS=40, GETGOTO=41 };
 
 // PSRAM-backed static file cache entry
 struct CachedFile {
@@ -163,6 +163,7 @@ struct nsRequestParams_t
 {
   requestType_e type;
   uint8_t clientId;
+  uint8_t slot;   // GETGOTO: which go-to changed, so the page is not swept
 };
 
 void mqttplaylistSend();
@@ -204,7 +205,7 @@ class NetServer {
     void irToWs(const char* protocol, uint64_t irvalue);
     void irValsToWs();
     void onWsMessage(void *arg, uint8_t *data, size_t len, uint8_t clientId);
-    void requestOnChange(requestType_e request, uint8_t clientId);
+    void requestOnChange(requestType_e request, uint8_t clientId, uint8_t slot = 0);
     void resetQueue();
     void setBootReady(bool val) { bootReady = val; }
     bool isBootReady() const { return bootReady; }

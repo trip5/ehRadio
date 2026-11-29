@@ -44,6 +44,7 @@
   "msg_account_in_use": "Ο λογαριασμός χρησιμοποιείται ήδη",
   "msg_account_error": "Απαιτείται πιστοποίηση",
   "lbl_volume": "ΕΝΤΑΣΗ",
+  "lbl_goto": "GO-TO",
   "lbl_lost": "ΧΩΡΙΣ ΣΥΝΔΕΣΗ",
   "lbl_update": "ΕΝΗΜΈΡΩΣΗ",
   "lbl_sdman": "SD MANAGER",

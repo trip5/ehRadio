@@ -19,8 +19,10 @@ bool systemLocalTime(struct tm& out);
    ANY interaction (button press release, rotary turn) wakes the device.
    If no pins are RTC-capable, deep sleep is disabled (no way to wake). */
 
-// Per-board RTC GPIO validator — true if pin 'p' is RTC-capable for the target chip
-#if defined(ARDUINO_ESP32_DEV)
+// Per-board RTC GPIO validator — true if pin 'p' is RTC-capable for the target chip (unless Deep Sleep is disabled)
+#if defined(DEEP_SLEEP_DISABLE)
+  #define _IS_RTC(p) (0)
+#elif defined(ARDUINO_ESP32_DEV)
   #define _IS_RTC(p) ((p)==0||(p)==2||(p)==4||((p)>=12&&(p)<=15)||((p)>=25&&(p)<=27)||((p)>=32&&(p)<=39))
 #elif defined(ARDUINO_ESP32S3_DEV)
   #define _IS_RTC(p) ((p)<=21)
@@ -87,6 +89,46 @@ bool systemLocalTime(struct tm& out);
 #else
   #define _WBTN_MODE   0ULL
 #endif
+#if _IS_RTC(BTN_GOTO1)
+  #define _WBTN_GOTO1  (1ULL << BTN_GOTO1)
+#else
+  #define _WBTN_GOTO1  0ULL
+#endif
+#if _IS_RTC(BTN_GOTO2)
+  #define _WBTN_GOTO2  (1ULL << BTN_GOTO2)
+#else
+  #define _WBTN_GOTO2  0ULL
+#endif
+#if _IS_RTC(BTN_GOTO3)
+  #define _WBTN_GOTO3  (1ULL << BTN_GOTO3)
+#else
+  #define _WBTN_GOTO3  0ULL
+#endif
+#if _IS_RTC(BTN_GOTO4)
+  #define _WBTN_GOTO4  (1ULL << BTN_GOTO4)
+#else
+  #define _WBTN_GOTO4  0ULL
+#endif
+#if _IS_RTC(BTN_GOTO5)
+  #define _WBTN_GOTO5  (1ULL << BTN_GOTO5)
+#else
+  #define _WBTN_GOTO5  0ULL
+#endif
+#if _IS_RTC(BTN_GOTO6)
+  #define _WBTN_GOTO6  (1ULL << BTN_GOTO6)
+#else
+  #define _WBTN_GOTO6  0ULL
+#endif
+#if _IS_RTC(BTN_GOTO7)
+  #define _WBTN_GOTO7  (1ULL << BTN_GOTO7)
+#else
+  #define _WBTN_GOTO7  0ULL
+#endif
+#if _IS_RTC(BTN_GOTO8)
+  #define _WBTN_GOTO8  (1ULL << BTN_GOTO8)
+#else
+  #define _WBTN_GOTO8  0ULL
+#endif
 #if _IS_RTC(TS_INT)
   #define _WTS_INT     (1ULL << TS_INT)
 #else
@@ -96,11 +138,15 @@ bool systemLocalTime(struct tm& out);
 // Final GPIO mask — OR of all valid wake pins
 #define WAKE_GPIO_MASK (_WENC_DT | _WENC_CLK | _WENC_SW | _WENC2_DT | _WENC2_CLK | _WENC2_SW | \
                         _WBTN_PREV | _WBTN_PLAY | _WBTN_NEXT | _WBTN_UP | _WBTN_DOWN | _WBTN_MODE | \
+                        _WBTN_GOTO1 | _WBTN_GOTO2 | _WBTN_GOTO3 | _WBTN_GOTO4 | \
+                        _WBTN_GOTO5 | _WBTN_GOTO6 | _WBTN_GOTO7 | _WBTN_GOTO8 | \
                         _WTS_INT)
 
 // Block deep sleep when no physical wake source exists
 #if WAKE_GPIO_MASK == 0
-  #define DEEP_SLEEP_DISABLE
+  #ifndef DEEP_SLEEP_DISABLE
+    #define DEEP_SLEEP_DISABLE
+  #endif
 #endif
 
 class Utility {

@@ -116,6 +116,7 @@ or examine the examples in builds/trip5 and make your own!
 // Displays whose constructor accepts dimensions have defaults below - override in myoptions.h for variants
 // Some displays have a constructor that does NOT accept dimensions - they have fixed values in their display*.h header (see notes above)
 // These values are consumed by dspconf.h (conf file) and dspfont.h (fonts/bootlogo).
+// OLEDs all support: 256x64, 128x128, 128x64, 128x32
 
 #if DSP_MODEL==DSP_SH1106 || DSP_MODEL==DSP_SH1107 || DSP_MODEL==DSP_SSD1305 || DSP_MODEL==DSP_SSD1306 || DSP_MODEL==DSP_SSD1327
   #ifndef DSP_WIDTH
@@ -297,8 +298,8 @@ or examine the examples in builds/trip5 and make your own!
 // May not work for all display drivers... the ILI9225 has no method to set SPI speed
 // Bigger is not better - too high speeds cause issues - if a lower speed works well, leave it alone
 // The ESP32/ESP32-S3 SPI peripheral runs from the 80 MHz APB clock with integer dividers only: 80, 40, 20, 16, 10, 8, 5, 4, 3, 2, 1 MHz... Trying 60 will round down to 40.
-// #define DEF_SPI_FREQ 8000000UL // defaults usually OK; may range from 8000000UL (8 MHz) to 80000000UL (80 MHz); check your datasheet before changing! Do not set to 0.
-// #define I2CFREQ_HZ   400000UL // OLED driver default is 1000000UL (1 MHz which is highest in I2C spec); lower e.g. to 800000UL (800 kHz) or 400000UL (400 kHz) if display is glitchy
+// #define DEF_SPI_FREQ 8000000UL // defaults usually OK; may range from 8000000UL (8 MHz) to 80000000UL (80 MHz); check your datasheet before changing!
+// #define I2CFREQ_HZ 400000UL // default is 800000UL (800 KHz which is double most specs); lower to 400000UL (400 kHz) if display is glitchy; 1000000UL (1 GHz) 
 // #define SCREEN_ADDRESS 0x3C // see datasheet for address or scan it https://create.arduino.cc/projecthub/abdularbi17/how-to-scan-i2c-address-in-arduino-eaadda
 
 

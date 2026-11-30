@@ -33,8 +33,7 @@
 
 
 #define ISPUSHBUTTONS BTN_DOWN!=255 || BTN_PLAY!=255 || BTN_UP!=255 || ENC_SW!=255 || BTN_PREV!=255 || BTN_NEXT!=255 || ENC2_SW!=255 || BTN_MODE!=255 \
-  || BTN_GOTO1!=255 || BTN_GOTO2!=255 || BTN_GOTO3!=255 || BTN_GOTO4!=255 \
-  || BTN_GOTO5!=255 || BTN_GOTO6!=255 || BTN_GOTO7!=255 || BTN_GOTO8!=255
+  || BTN_GOTO1!=255 || BTN_GOTO2!=255 || BTN_GOTO3!=255 || BTN_GOTO4!=255 || BTN_GOTO5!=255 || BTN_GOTO6!=255 || BTN_GOTO7!=255 || BTN_GOTO8!=255
 #if ISPUSHBUTTONS
   #include <OneButton.h>
   OneButton button[] {OneButton(BTN_DOWN, true, BTN_DOWN_PULLUP), OneButton(BTN_PLAY, true, BTN_PLAY_PULLUP), OneButton(BTN_UP, true, BTN_UP_PULLUP), OneButton(ENC_SW, true, ENC_SW_PULLUP), OneButton(BTN_PREV, true, BTN_PREV_PULLUP), OneButton(BTN_NEXT, true, BTN_NEXT_PULLUP), OneButton(ENC2_SW, true, ENC2_SW_PULLUP), OneButton(BTN_MODE, true, BTN_MODE_PULLUP),
@@ -45,6 +44,8 @@
   // Same order as button[]: 255 is "no pin here".
   static const uint8_t buttonPin[nrOfButtons] = {BTN_DOWN, BTN_PLAY, BTN_UP, ENC_SW, BTN_PREV, BTN_NEXT, ENC2_SW, BTN_MODE,
                                                  BTN_GOTO1, BTN_GOTO2, BTN_GOTO3, BTN_GOTO4, BTN_GOTO5, BTN_GOTO6, BTN_GOTO7, BTN_GOTO8};
+  static const bool buttonPullup[nrOfButtons] = {BTN_DOWN_PULLUP, BTN_PLAY_PULLUP, BTN_UP_PULLUP, ENC_SW_PULLUP, BTN_PREV_PULLUP, BTN_NEXT_PULLUP, ENC2_SW_PULLUP, BTN_MODE_PULLUP,
+                                                 BTN_GOTO1_PULLUP, BTN_GOTO2_PULLUP, BTN_GOTO3_PULLUP, BTN_GOTO4_PULLUP, BTN_GOTO5_PULLUP, BTN_GOTO6_PULLUP, BTN_GOTO7_PULLUP, BTN_GOTO8_PULLUP};
   static bool btnUnused(int i) { return (i < 0 || i >= nrOfButtons) || buttonPin[i] == 255; }
 #endif
 
@@ -742,68 +743,30 @@ void Controls::checkButtonsHeldOnBoot() {
   #if defined(USE_SD) && USE_SD_OFFLINE_MODE
     bool held = false;
     bool gpioheld = false;
-    #ifdef SDOFFLINE_BTN // use 1 button
-      #if SDOFFLINE_BTN == BTN_MODE && BTN_MODE != 255
-        pinMode(BTN_MODE, BTN_MODE_PULLUP ? INPUT_PULLUP : INPUT);
-        if (digitalRead(BTN_MODE) == LOW) held = true;
-      #elif SDOFFLINE_BTN == ENC_SW && ENC_SW != 255
-        pinMode(ENC_SW, ENC_SW_PULLUP ? INPUT_PULLUP : INPUT);
-        if (digitalRead(ENC_SW) == LOW) held = true;
-      #elif SDOFFLINE_BTN == ENC2_SW && ENC2_SW != 255
-        pinMode(ENC2_SW, ENC2_SW_PULLUP ? INPUT_PULLUP : INPUT);
-        if (digitalRead(ENC2_SW) == LOW) held = true;
-      #elif SDOFFLINE_BTN == BTN_PLAY && BTN_PLAY != 255
-        pinMode(BTN_PLAY, BTN_PLAY_PULLUP ? INPUT_PULLUP : INPUT);
-        if (digitalRead(BTN_PLAY) == LOW) held = true;
-      #elif SDOFFLINE_BTN == BTN_PREV && BTN_PREV != 255
-        pinMode(BTN_PREV, BTN_PREV_PULLUP ? INPUT_PULLUP : INPUT);
-        if (digitalRead(BTN_PREV) == LOW) held = true;
-      #elif SDOFFLINE_BTN == BTN_NEXT && BTN_NEXT != 255
-        pinMode(BTN_NEXT, BTN_NEXT_PULLUP ? INPUT_PULLUP : INPUT);
-        if (digitalRead(BTN_NEXT) == LOW) held = true;
-      #elif SDOFFLINE_BTN == BTN_UP && BTN_UP != 255
-        pinMode(BTN_UP, BTN_UP_PULLUP ? INPUT_PULLUP : INPUT);
-        if (digitalRead(BTN_UP) == LOW) held = true;
-      #elif SDOFFLINE_BTN == BTN_DOWN && BTN_DOWN != 255
-        pinMode(BTN_DOWN, BTN_DOWN_PULLUP ? INPUT_PULLUP : INPUT);
-        if (digitalRead(BTN_DOWN) == LOW) held = true;
-      #else
-        pinMode(SDOFFLINE_BTN, SDOFFLINE_BTN_PULLUP ? INPUT_PULLUP : INPUT);
-        bool state = digitalRead(SDOFFLINE_BTN);
-        if (SDOFFLINE_BTN_ACTIVE_LOW ? (state == LOW) : (state == HIGH)) gpioheld = true;
-      #endif
-    #else // use all buttons
-      #if ENC_SW != 255
-        pinMode(ENC_SW, ENC_SW_PULLUP ? INPUT_PULLUP : INPUT);
-        if (digitalRead(ENC_SW) == LOW) held = true;
-      #endif
-      #if ENC2_SW != 255
-        pinMode(ENC2_SW, ENC2_SW_PULLUP ? INPUT_PULLUP : INPUT);
-        if (digitalRead(ENC2_SW) == LOW) held = true;
-      #endif
-      #if BTN_MODE != 255
-        pinMode(BTN_MODE, BTN_MODE_PULLUP ? INPUT_PULLUP : INPUT);
-        if (digitalRead(BTN_MODE) == LOW) held = true;
-      #endif
-      #if BTN_PLAY != 255
-        pinMode(BTN_PLAY, BTN_PLAY_PULLUP ? INPUT_PULLUP : INPUT);
-        if (digitalRead(BTN_PLAY) == LOW) held = true;
-      #endif
-      #if BTN_PREV != 255
-        pinMode(BTN_PREV, BTN_PREV_PULLUP ? INPUT_PULLUP : INPUT);
-        if (digitalRead(BTN_PREV) == LOW) held = true;
-      #endif
-      #if BTN_NEXT != 255
-        pinMode(BTN_NEXT, BTN_NEXT_PULLUP ? INPUT_PULLUP : INPUT);
-        if (digitalRead(BTN_NEXT) == LOW) held = true;
-      #endif
-      #if BTN_UP != 255
-        pinMode(BTN_UP, BTN_UP_PULLUP ? INPUT_PULLUP : INPUT);
-        if (digitalRead(BTN_UP) == LOW) held = true;
-      #endif
-      #if BTN_DOWN != 255
-        pinMode(BTN_DOWN, BTN_DOWN_PULLUP ? INPUT_PULLUP : INPUT);
-        if (digitalRead(BTN_DOWN) == LOW) held = true;
+    #ifdef SDOFFLINE_BTN // use 1 button: a configured pin takes its pullup from the table, a bare GPIO uses SDOFFLINE_BTN_*
+      if (SDOFFLINE_BTN != 255) {
+        bool isButton = false;
+        bool pull = SDOFFLINE_BTN_PULLUP;
+        #if ISPUSHBUTTONS
+          for (uint8_t i = 0; i < nrOfButtons; i++) {
+            if (buttonPin[i] != (uint8_t)SDOFFLINE_BTN) continue;
+            pull = buttonPullup[i];
+            isButton = true;
+            break;
+          }
+        #endif
+        pinMode(SDOFFLINE_BTN, pull ? INPUT_PULLUP : INPUT);
+        const bool low = digitalRead(SDOFFLINE_BTN) == LOW;
+        if (isButton) held = low;                                          // a named button is active low
+        else if (SDOFFLINE_BTN_ACTIVE_LOW ? low : !low) gpioheld = true;   // ...a bare GPIO may be either
+      }
+    #else // use all buttons: walked from the same tables button[] is built from, so nothing here can be forgotten
+      #if ISPUSHBUTTONS
+        for (uint8_t i = 0; i < nrOfButtons; i++) {
+          if (btnUnused(i)) continue;
+          pinMode(buttonPin[i], buttonPullup[i] ? INPUT_PULLUP : INPUT);
+          if (digitalRead(buttonPin[i]) == LOW) held = true;
+        }
       #endif
     #endif
     if (held || gpioheld) {

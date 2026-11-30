@@ -751,6 +751,12 @@ All modules in `src/core/` follow the **class + global instance** pattern:
     AP/LOST switch in `changeMode()`, the centre button on that screen) writes `playmode` to NVS any more, so the next
     normal boot returns to the stored mode. Boot code must read `getMode()`, never `store.play_mode` - the two differ
     for exactly that session.
+  - **A held button is an offline-mode trigger, found from the button tables rather than a second list.**
+    `checkButtonsHeldOnBoot()` has no per-button code left: the all-buttons branch walks `buttonPin[]`/`buttonPullup[]`
+    (the tables `button[]` is built from), and `SDOFFLINE_BTN` is looked up in those same tables, so a named button
+    keeps its own pullup while a bare GPIO falls back to `SDOFFLINE_BTN_ACTIVE_LOW`/`SDOFFLINE_BTN_PULLUP`. Both are
+    defaulted in `options.h`, which is what lets one expression serve the named-button and raw-GPIO cases. The raw-GPIO
+    case is the only one that raises `gpioheld`, for its distinct log line; everything else counts as `held`.
 - Key interaction:
   - almost every module reads/writes through `config`.
 - Theme loading note:

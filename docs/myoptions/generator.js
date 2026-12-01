@@ -50,7 +50,7 @@ var gData = {
 };
 
 var gPioIni = '';  // platformio.ini template text
-var gVersion = '2026.05';
+var gVersion = '2026.11';   // bump with any behaviour change; generator.html carries it as ?v=
 
 // ============================================================
 // Bootstrap: fetch all JSON files in sequence
@@ -182,11 +182,13 @@ function buildPage() {
   spiDiv.id = 'spi-sections';
   root.appendChild(spiDiv);
 
-  // 5. Display section
+  // 5. Display section — render now, before any state is applied
   root.appendChild(buildSingleSelectSection(gData.display, 'display-section', 'dsp-sel', onDisplayChange));
+  onDisplayChange();
 
   // 6. Audio section
   root.appendChild(buildSingleSelectSection(gData.audio, 'audio-section', 'aud-sel', onAudioChange));
+  onAudioChange();
 
   // 7. Input section
   root.appendChild(buildCheckboxGroupSection(gData.input, 'input-section'));
@@ -575,17 +577,15 @@ function applyDefaultSelectString(str) {
     return;
   }
 
-  // Input item (matches by item.define or item.name)
-  var inpItems = gData.input.slice(1);
-  var inpIdx = inpItems.findIndex(function(item) { return item.define === str || item.name === str; });
+  // Input item (define, pins signature, then name)
+  var inpIdx = findItemIndex(gData.input.slice(1), str);
   if (inpIdx >= 0) {
     revealCheckItem('input-section-item-' + inpIdx);
     return;
   }
 
-  // Peripheral item (matches by item.define or item.name)
-  var perItems = gData.peripherals.slice(1);
-  var perIdx = perItems.findIndex(function(item) { return item.define === str || item.name === str; });
+  // Peripheral item (define, pins signature, then name)
+  var perIdx = findItemIndex(gData.peripherals.slice(1), str);
   if (perIdx >= 0) {
     revealCheckItem('peripherals-section-item-' + perIdx);
     return;
@@ -829,6 +829,7 @@ function makeSpiSelect(defName, defObj, scopeId) {
   sel.dataset.define = defName;
   sel.dataset.type = 'spi';
   sel.dataset.scope = scopeId || '';
+  sel.dataset.defaultVal = defaultBus;
   buses.forEach(function(b) {
     var opt = document.createElement('option');
     opt.value = b;
@@ -889,9 +890,6 @@ function buildSingleSelectSection(dataArr, secId, selId, onChangeFn) {
   var detailDiv = document.createElement('div');
   detailDiv.id = secId + '-detail';
   sec.appendChild(detailDiv);
-
-  // Render initial selection
-  setTimeout(onChangeFn, 0);
 
   return sec;
 }
@@ -1146,6 +1144,7 @@ function makeControl(def, scopeId) {
     inp2.dataset.define = def.define;
     inp2.dataset.type = 'numeric';
     inp2.dataset.scope = scopeId || '';
+    inp2.dataset.defaultVal = String(inp2.value);   // JSON default, restored by clearStateQuiet
     return inp2;
 
   } else if (type === 'text') {
@@ -1156,6 +1155,7 @@ function makeControl(def, scopeId) {
     inp3.dataset.define = def.define;
     inp3.dataset.type = 'text';
     inp3.dataset.scope = scopeId || '';
+    inp3.dataset.defaultVal = String(inp3.value);
     return inp3;
 
   } else if (type === 'boolean') {
@@ -1174,6 +1174,7 @@ function makeControl(def, scopeId) {
     sel.dataset.define = def.define;
     sel.dataset.type = type;
     sel.dataset.scope = scopeId || '';
+    sel.dataset.defaultVal = String(sel.value);
     return sel;
 
   } else if (type === 'spi') {
@@ -1226,6 +1227,7 @@ function makeBooleanControl(def, scopeId) {
     rad.dataset.define = def.define;
     rad.dataset.type = 'boolean';
     rad.dataset.scope = scopeId || '';
+    rad.dataset.defaultVal = defStr;
     if (v === defStr) rad.checked = true;
     lbl.appendChild(rad);
     lbl.appendChild(document.createTextNode(' ' + v + (v === defStr ? ' (default)' : '')));
@@ -1783,6 +1785,20 @@ function resetPins() {
   resetToBoardDefaults(false);
 }
 
+// Blank baseline for a state from the URL: no board defaults, so nothing the
+// link omits is invented.
+function clearStateQuiet() {
+  clearAllSections();
+  document.querySelectorAll('[data-default-val]').forEach(function(el) {
+    var defVal = el.dataset.defaultVal;
+    if (el.type === 'radio') { el.checked = (el.value === defVal); return; }
+    el.value = defVal;   // '' for a bare board pin, JSON default for a define pin
+  });
+  var xTxt = document.getElementById('extra-defines-text');
+  if (xTxt) xTxt.value = '';
+  validateAllPins();
+}
+
 // ============================================================
 // Pin Configuration Preview (live, debounced 2 s)
 // ============================================================
@@ -1821,8 +1837,8 @@ function buildPreviewText() {
 
 function updatePreview() {
   var el = document.getElementById('preview-text');
-  if (!el) return;
-  el.textContent = buildPreviewText();
+  if (el) el.textContent = buildPreviewText();
+  updateJsonDebug();   // same debounce as the pin preview
 }
 
 function schedulePreviewUpdate() {
@@ -2643,6 +2659,213 @@ function buildShareUrl() {
   return window.location.href.split('#')[0] + '#' + encodeURIComponent(compressed);
 }
 
+var _checkUrlOnNext = false;   // set when a link is opened; the next panel update reports it
+var _urlProblem = false;       // sticky until the page matches the payload again
+var _urlRecovered = null;      // payload salvaged from a cut-short link, kept per page load
+
+var URL_WARNING_TEXT = 'The URL has a problem. Check the decoded JSON at the bottom of this page before making edits!';
+var URL_INCOMPLETE_TEXT = 'The URL was incomplete so some elements are missing.';
+
+// ============================================================
+// Reveal JSON debug panel: the payload in the URL bar, and how the page differs
+// ============================================================
+function toggleJsonDebug() {
+  var sec = document.getElementById('json-section');
+  if (!sec) return;
+  var opening = sec.classList.contains('hidden');
+  setJsonDebugOpen(opening);
+  if (opening) updateJsonDebug();
+}
+
+function setJsonDebugOpen(open) {
+  var sec = document.getElementById('json-section');
+  if (!sec) return;
+  sec.classList.toggle('hidden', !open);
+  var btn = document.getElementById('json-toggle');
+  if (btn) btn.textContent = open ? 'Hide JSON' : 'Reveal JSON';
+}
+
+function setUrlWarning(on, text) {
+  var el = document.getElementById('url-warning');
+  if (!el) return;
+  if (on && text) el.textContent = text;
+  el.classList.toggle('hidden', !on);
+}
+
+// The payload currently in the URL bar, or null when there is none
+function stateFromHash() {
+  var hash = window.location.hash;
+  if (!hash || hash.length < 2) return null;
+  try {
+    return JSON.parse(LZString.decompressFromBase64(decodeURIComponent(hash.substring(1))));
+  } catch (e) {
+    return null;
+  }
+}
+
+// Bytes to text, backing off a cut inside a multi-byte character
+function utf8Prefix(bin) {
+  for (var cut = 0; cut < 4 && bin.length - cut > 0; cut++) {
+    try {
+      return decodeURIComponent(escape(bin.substring(0, bin.length - cut)));
+    } catch (e) { /* one byte shorter */ }
+  }
+  return '';
+}
+
+// Close a truncated JSON text at the last point that still parses
+function repairJsonPrefix(text) {
+  var stack = [], cuts = [], inStr = false, esc = false, i, c;
+  for (i = 0; i < text.length; i++) {
+    c = text.charAt(i);
+    if (inStr) {
+      if (esc) esc = false;
+      else if (c === '\\') esc = true;
+      else if (c === '"') { inStr = false; cuts.push({ pos: i + 1, stack: stack.slice() }); }
+      continue;
+    }
+    if (c === '"') { inStr = true; continue; }
+    if (c === '{' || c === '[') { stack.push(c === '{' ? '}' : ']'); continue; }
+    if (c === '}' || c === ']') { stack.pop(); cuts.push({ pos: i + 1, stack: stack.slice() }); continue; }
+    if (c === ',') cuts.push({ pos: i, stack: stack.slice() });
+  }
+
+  // Longest candidate first: end of text when the last character can end a value, then each cut
+  var tries = [];
+  if (text.length && /["\}\]0-9el]/.test(text.charAt(text.length - 1))) {
+    tries.push({ pos: text.length, stack: stack.slice() });
+  }
+  for (i = cuts.length - 1; i >= 0 && i >= cuts.length - 60; i--) tries.push(cuts[i]);
+
+  for (i = 0; i < tries.length; i++) {
+    var closers = tries[i].stack.slice().reverse().join('');
+    var attempt = text.substring(0, tries[i].pos) + closers;
+    try {
+      var payload = JSON.parse(attempt);
+      if (payload && typeof payload === 'object' && !Array.isArray(payload) && Object.keys(payload).length) {
+        return { payload: payload, repaired: attempt };
+      }
+    } catch (e) { /* next candidate */ }
+  }
+  return null;
+}
+
+// Best effort from a cut-short fragment; null when nothing usable survives
+function recoverStateFromHash() {
+  var hash = window.location.hash;
+  if (!hash || hash.length < 2) return null;
+  var raw, keep = 0;
+  try { raw = decodeURIComponent(hash.substring(1)); } catch (e) { return null; }
+
+  while (keep < raw.length && /[A-Za-z0-9+/=]/.test(raw.charAt(keep))) keep++;
+  var b64 = raw.substring(0, keep).replace(/=+$/, '');
+  // Only whole 4-character groups: the partial tail carries bytes we cannot trust
+  var whole = Math.floor(b64.length / 4) * 4;
+  if (whole < 8) return null;
+
+  var bin;
+  try { bin = atob(b64.substring(0, whole)); } catch (e) { return null; }
+  var text = utf8Prefix(bin);
+  if (!text) return null;
+  return repairJsonPrefix(text);
+}
+
+// Keys whose value differs, descending into the pin and value maps
+function stateDiffKeys(a, b) {
+  var out = [];
+  function walk(prefix, x, y) {
+    var both = (Object.prototype.toString.call(x) === '[object Object]' &&
+                Object.prototype.toString.call(y) === '[object Object]');
+    if (both) {
+      var seen = {};
+      Object.keys(x).forEach(function(k) { seen[k] = true; });
+      Object.keys(y).forEach(function(k) { seen[k] = true; });
+      Object.keys(seen).forEach(function(k) { walk(prefix ? prefix + '.' + k : k, x[k], y[k]); });
+      return;
+    }
+    // An empty value and an absent key both mean "nothing set"
+    var sx = (x === undefined || x === '') ? '\u0000empty' : JSON.stringify(x);
+    var sy = (y === undefined || y === '') ? '\u0000empty' : JSON.stringify(y);
+    if (sx !== sy) out.push(prefix || '(root)');
+  }
+  walk('', a, b);
+  return out;
+}
+
+function updateJsonDebug() {
+  var el = document.getElementById('json-text');
+  if (!el) return;
+  var verdict = document.getElementById('json-verdict');
+  var hash = window.location.hash;
+  var hasHash = !!(hash && hash.length > 1);
+  var payload = stateFromHash();
+  var salvaged = false;
+  if (!payload && _urlRecovered) { payload = _urlRecovered; salvaged = true; }
+  var current = serializeState();
+  var loadCheck = _checkUrlOnNext;   // one shot, set when a link is opened
+  _checkUrlOnNext = false;
+
+  // A link that will not decode and had nothing worth salvaging
+  if (hasHash && !payload) {
+    _urlProblem = true;
+    if (loadCheck) setJsonDebugOpen(true);
+    el.textContent = '(the URL could not be decoded)';
+    if (verdict) {
+      verdict.textContent = 'URL payload is not readable';
+      verdict.className = 'json-verdict bad big';
+    }
+    setUrlWarning(true, URL_WARNING_TEXT);
+    return;
+  }
+
+  if (!payload) {
+    _urlProblem = false;
+    el.textContent = JSON.stringify(current, null, 2);
+    if (verdict) {
+      verdict.textContent = 'no state in the URL yet - this is what a button would write';
+      verdict.className = 'json-verdict';
+    }
+    setUrlWarning(false);
+    return;
+  }
+
+  el.textContent = JSON.stringify(payload, null, 2);
+  var diff = stateDiffKeys(payload, current);
+  var shown = diff.slice(0, 8).join(', ') + (diff.length > 8 ? ' +' + (diff.length - 8) + ' more' : '');
+
+  // A cut-short link: what survived is applied, the rest is gone
+  if (salvaged) {
+    _urlProblem = true;
+    if (loadCheck) setJsonDebugOpen(true);
+    if (verdict) {
+      verdict.textContent = 'URL was incomplete - the end of the link was lost'
+        + (diff.length ? ' - errors: ' + shown : '');
+      verdict.className = 'json-verdict bad big';
+    }
+    setUrlWarning(true, URL_INCOMPLETE_TEXT);
+    return;
+  }
+
+  if (!diff.length) {
+    _urlProblem = false;
+    if (verdict) {
+      verdict.textContent = 'URL payload matches the page';
+      verdict.className = 'json-verdict ok';
+    }
+    setUrlWarning(false);
+    return;
+  }
+
+  // A link that decoded but did not land raises the banner; later edits do not
+  if (loadCheck) _urlProblem = true;
+  if (loadCheck) setJsonDebugOpen(true);
+  if (verdict) {
+    verdict.textContent = (_urlProblem ? 'URL payload errors: ' : 'URL payload vs page: ') + shown;
+    verdict.className = 'json-verdict bad' + (_urlProblem ? ' big' : '');
+  }
+  setUrlWarning(_urlProblem, URL_WARNING_TEXT);
+}
+
 function copyLink() {
   var url = buildShareUrl();
 
@@ -2662,10 +2885,53 @@ function copyLink() {
 }
 
 // ============================================================
+// Stable item identity: define first, then the pins that name the hardware,
+// then the display name (legacy links only).
+// ============================================================
+function pinsSignature(item) {
+  if (!item || !item.pins) return '';
+  var pins = (typeof item.pins === 'string') ? [item.pins] : item.pins;
+  return pins.join('/');
+}
+
+function itemKey(item) {
+  if (item.define) return item.define;
+  var sig = pinsSignature(item);
+  if (sig) return sig;
+  return item.name || '';
+}
+
+function findItemIndex(items, key) {
+  if (!key) return -1;
+  var idx = items.findIndex(function(item) { return item.define && item.define === key; });
+  if (idx < 0) idx = items.findIndex(function(item) { return pinsSignature(item) === key; });
+  if (idx < 0) idx = items.findIndex(function(item) { return item.name === key; });
+  return idx;
+}
+
+// { pinName: true } for every pin the state gives a non-empty value
+function pinValuesByName(p) {
+  var out = {};
+  if (!p) return out;
+  Object.keys(p).forEach(function(key) {
+    if (String(p[key]).trim() === '') return;
+    var bar = key.indexOf('|');
+    out[bar >= 0 ? key.substring(bar + 1) : key] = true;
+  });
+  return out;
+}
+
+function itemHasPinValue(item, pinValues) {
+  if (!item.pins) return false;
+  var pins = (typeof item.pins === 'string') ? [item.pins] : item.pins;
+  return pins.some(function(name) { return pinValues[name] === true; });
+}
+
+// ============================================================
 // State serialization / deserialization
 // ============================================================
 function serializeState() {
-  var state = {};
+  var state = { sv: 2 };
 
   // Board: name only (no positional index)
   var boardSel = document.getElementById('board-sel');
@@ -2696,11 +2962,11 @@ function serializeState() {
     }
   }
 
-  // Checked input items — identified by item.define (or item.name as fallback)
+  // Checked input items — define, else pins signature, else name
   var ci = [];
   gData.input.slice(1).forEach(function(item, idx) {
     var chk = document.getElementById('input-section-item-' + idx + '-chk');
-    if (chk && chk.checked) ci.push(item.define || item.name);
+    if (chk && chk.checked) ci.push(itemKey(item));
   });
   if (ci.length) state.ci = ci;
 
@@ -2708,7 +2974,7 @@ function serializeState() {
   var cp = [];
   gData.peripherals.slice(1).forEach(function(item, idx) {
     var chk = document.getElementById('peripherals-section-item-' + idx + '-chk');
-    if (chk && chk.checked) cp.push(item.define || item.name);
+    if (chk && chk.checked) cp.push(itemKey(item));
   });
   if (cp.length) state.cp = cp;
 
@@ -2733,12 +2999,20 @@ function serializeState() {
   });
   if (cd.length) state.cd = cd;
 
-  // All visible pin values
-  var p = {};
+  // Pin values by define, blanks included so decode can clear a pin
+  var pinEntries = [];
   document.querySelectorAll('input[data-type="pin"]').forEach(function(el) {
-    if (isElementVisible(el) && el.value !== '') {
-      p[el.dataset.define || el.dataset.pin] = el.value;
-    }
+    if (!isElementVisible(el)) return;
+    var pinKey = el.dataset.define || el.dataset.pin;
+    if (!pinKey) return;
+    pinEntries.push({ key: pinKey, scope: el.dataset.scope || '', value: el.value });
+  });
+  var pinCount = {};
+  pinEntries.forEach(function(e) { pinCount[e.key] = (pinCount[e.key] || 0) + 1; });
+  var p = {};
+  pinEntries.forEach(function(e) {
+    // A define held by one input needs no scope; a repeated one is stored per scope
+    p[pinCount[e.key] > 1 ? e.scope + '|' + e.key : e.key] = e.value;
   });
   if (Object.keys(p).length) state.p = p;
 
@@ -2772,6 +3046,7 @@ var _stateGen = 0;
 
 function loadStateFromHash() {
   var gen = ++_stateGen;
+  _urlRecovered = null;
   var hash = window.location.hash;
   if (!hash || hash.length < 2) {
     // No state - trigger initial board load
@@ -2782,10 +3057,21 @@ function loadStateFromHash() {
     var compressed = decodeURIComponent(hash.substring(1));
     var json = LZString.decompressFromBase64(compressed);
     var state = JSON.parse(json);
-    // Clear the previous state so fields absent from this link do not linger.
-    if (gData.boardData) resetToBoardDefaults(true);
+    // Blank baseline: nothing the link omits may be filled in from board defaults.
+    clearStateQuiet();
+    _checkUrlOnNext = true;
     applyState(state, gen);
   } catch (e) {
+    // A cut-short link still carries a prefix worth applying
+    var salvaged = recoverStateFromHash();
+    _checkUrlOnNext = true;
+    if (salvaged) {
+      console.warn('State in the URL hash was incomplete; recovered what survived.', e);
+      _urlRecovered = salvaged.payload;
+      clearStateQuiet();
+      applyState(salvaged.payload, gen);
+      return;
+    }
     console.warn('Could not load state from URL hash:', e);
     onBoardChange(false);
   }
@@ -2877,22 +3163,29 @@ function applyStateNew(state) {
     }
   }
 
-  // 1. Check input items by define/name
+  // 0b. An item without a define is identified by its pins, so a pin value implies the item
+  var pinValues = pinValuesByName(state.p);
+  gData.input.slice(1).forEach(function(item, idx) {
+    if (item.define) return;   // identified by state.ci
+    if (itemHasPinValue(item, pinValues)) revealItem('input-section-item-' + idx);
+  });
+  gData.peripherals.slice(1).forEach(function(item, idx) {
+    if (item.define) return;   // identified by state.cp
+    if (itemHasPinValue(item, pinValues)) revealItem('peripherals-section-item-' + idx);
+  });
+
+  // 1. Check input items by define, pins signature or legacy name
   if (state.ci) {
     state.ci.forEach(function(key) {
-      var idx = gData.input.slice(1).findIndex(function(item) {
-        return (item.define || item.name) === key;
-      });
+      var idx = findItemIndex(gData.input.slice(1), key);
       if (idx >= 0) revealItem('input-section-item-' + idx);
     });
   }
 
-  // 2. Check peripheral items by define/name
+  // 2. Check peripheral items by define, pins signature or legacy name
   if (state.cp) {
     state.cp.forEach(function(key) {
-      var idx = gData.peripherals.slice(1).findIndex(function(item) {
-        return (item.define || item.name) === key;
-      });
+      var idx = findItemIndex(gData.peripherals.slice(1), key);
       if (idx >= 0) revealItem('peripherals-section-item-' + idx);
     });
   }
@@ -2902,7 +3195,8 @@ function applyStateNew(state) {
     state.co.forEach(function(defName) {
       document.querySelectorAll('input[type="checkbox"][data-opt-for="' + defName + '"]').forEach(function(chk) {
         chk.checked = true;
-        var ctrlDiv = chk.closest('.ctrl-cell').querySelector('div[id]');
+        var cell = chk.closest('.ctrl-cell');
+        var ctrlDiv = cell ? cell.querySelector('div[id]') : null;
         var lbl = chk.closest('.opt-label');
         if (ctrlDiv) ctrlDiv.classList.remove('hidden');
         if (lbl) lbl.classList.add('checked');
@@ -2916,30 +3210,42 @@ function applyStateNew(state) {
       var chk = document.querySelector('input[type="checkbox"][data-def-item="' + defName + '"]');
       if (!chk) return;
       chk.checked = true;
-      var ctrlDiv = chk.closest('.default-item').querySelector('.default-item-ctrl');
+      var defItem = chk.closest('.default-item');
+      var ctrlDiv = defItem ? defItem.querySelector('.default-item-ctrl') : null;
       if (ctrlDiv) ctrlDiv.classList.remove('hidden');
       var lbl = chk.nextElementSibling;
       if (lbl) lbl.style.color = '#fff';
     });
   }
 
-  // 5. Apply pin values
+  // 5. Apply pin values - plain define key, or scope|define when the define repeats
   if (state.p) {
-    Object.keys(state.p).forEach(function(pinName) {
-      document.querySelectorAll('input[data-pin="' + pinName + '"], input[data-define="' + pinName + '"][data-type="pin"]')
-        .forEach(function(el) { el.value = state.p[pinName]; });
+    var pinEls = Array.prototype.slice.call(document.querySelectorAll('input[data-type="pin"]'));
+    Object.keys(state.p).forEach(function(rawKey) {
+      var bar = rawKey.indexOf('|');
+      var scope = bar >= 0 ? rawKey.substring(0, bar) : '';
+      var pinName = bar >= 0 ? rawKey.substring(bar + 1) : rawKey;
+      pinEls.forEach(function(el) {
+        if ((el.dataset.define || el.dataset.pin) !== pinName) return;
+        if (scope !== '' && (el.dataset.scope || '') !== scope) return;
+        el.value = state.p[rawKey];
+      });
     });
   }
 
   // 6. Apply non-pin values (selects, radios, text/number inputs)
   if (state.v) {
     Object.keys(state.v).forEach(function(defName) {
-      var val = state.v[defName];
+      var val = String(state.v[defName]);
       document.querySelectorAll('select[data-define="' + defName + '"]')
-        .forEach(function(sel) { sel.value = val; });
+        .forEach(function(sel) {
+          // An option dropped from a JSON must not leave the control lying about its value
+          var has = Array.prototype.some.call(sel.options, function(o) { return o.value === val; });
+          if (has) sel.value = val;
+        });
       document.querySelectorAll('input[type="radio"][data-define="' + defName + '"]')
-        .forEach(function(rad) { rad.checked = (rad.value === String(val)); });
-      document.querySelectorAll('input[data-define="' + defName + '"]:not([type="radio"]):not([type="checkbox"])')
+        .forEach(function(rad) { rad.checked = (rad.value === val); });
+      document.querySelectorAll('input[data-define="' + defName + '"]:not([type="radio"]):not([type="checkbox"]):not([data-type="pin"])')
         .forEach(function(inp) { inp.value = val; });
     });
   }

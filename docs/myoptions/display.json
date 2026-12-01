@@ -283,6 +283,7 @@
     "defines": [
       { "define": "DTYPE", "type": "enum", "options": ["INITR_BLACKTAB", "INITR_GREENTAB", "INITR_REDTAB", "INITR_144GREENTAB", "INITR_MINI160x80"], "default": "INITR_BLACKTAB" },
       { "define": "TFT_CS", "type": "pin", "default": 255, "optional": false, "comment": "pin CS is attached to (255 = tied to GND)" },
+      { "define": "TFT_RST", "type": "pin", "default": -1, "optional": true, "comment": "pin RST is attached to (-1 = EN pin)" },
       { "define": "BRIGHTNESS_PIN", "type": "pin", "default": 255, "optional": true, "comment": "pin that controls brightness / backlight (255 = unused)" },
       { "define": "DSP_DIMMING_ENABLED", "type": "boolean", "default": true, "comment": "enable screen dimming (depends on brightness pin)"},
       { "define": "DSP_INVERT_QUIRK", "type": "boolean", "default": false, "optional": true, "comment": "fixes display inversion quirk (very common)" },

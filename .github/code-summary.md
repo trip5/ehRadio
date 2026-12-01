@@ -914,6 +914,15 @@ All modules in `src/core/` follow the **class + global instance** pattern:
       The only cost is that intact assets get re-fetched on that one boot. The third trigger is self-limiting for the
       same reason: prune rewrites the marker with the same version, the files come back, and the next boot verifies
       clean.
+    - **An open descriptor blocks `unlink`, so a directory walk cannot delete the entry it is holding.** esp_littlefs
+      refuses the unlink and `File::remove` returns `false`; `openNextFile()` hands back a real open handle for each
+      entry. `pruneLittleFS()` therefore closes the entry, removes it, and **restarts the listing after every
+      successful removal** — a readdir cursor does not survive a removal, and a per-directory budget of 64 stops the
+      restarting if a filesystem ever reports success without deleting. Until this was fixed every `/data` removal
+      failed while the log still printed `Removed:`, which is how a stale `/data/new_ver.txt` outlived the firmware
+      change that was supposed to clear it and kept the autoupdate armed. `verifyLittleFS()`'s duplicate removal runs
+      after its listing is closed and removes a path no handle refers to, so it was never affected; its result is now
+      logged instead of assumed.
     - **LittleFS has no fsck and needs none, and its one maintenance knob is unreachable.** Consistency is resolved
       atomically at mount (the force-consistency step inside `LittleFS.begin()`), and reclamation is continuous, so
       there is no repair or defrag pass to schedule — which is precisely why `begin(false)` falling back to
@@ -935,7 +944,18 @@ All modules in `src/core/` follow the **class + global instance** pattern:
     priority:
     - starts immediately once the card is free (there is no pre-delay any more - see `BOOT_STABLE_TIME`'s note in `options.h`)
     - verifies WebUI locale JSON file; downloads if missing
-    - checks for new firmware version via `new_ver.txt`; triggers OTA if `autoupdate` is enabled
+    - checks for new firmware version via `new_ver.txt`; triggers OTA if `autoupdate` is enabled and not in safe mode.
+      The check is a cached download gated by `CHECKUPDATEURL_TIME` (`"6 hours"`), and that gate is a wall-clock time
+      stored in the `new_ver.txt!` sidecar, so **it survives reboots** — only an absent file forces an immediate
+      re-fetch. `newVersionAvailable` stays an inequality (`remote != RADIOVERSION`), so a locally built firmware
+      newer than the latest release is offered that release; that is accepted, not a downgrade path to protect.
+    - the automatic update is capped at `NEWVER_ATTEMPTS_MAX` (2) attempts per target: `config.store.newVerAttempts`
+      is counted **before** the attempt (a success restarts the device inside the call) and belongs to the version in
+      `config.store.newVerUpdate`. A different target, or a target that has become the running version, starts the
+      budget over; toggling `autoupdate` clears it too, which is the user's retry. Past the cap the check still
+      reports the version so the WebUI offers a manual update, and `FUNCTIONLOG("Update", …)` says why it stopped.
+    - a successful OTA deletes `/data/new_ver.txt` and its `!` sidecar and sets `bootStableMarker` before restarting:
+      the next boot then re-fetches the version (so the budget resets) and does not land in safe mode.
     - downloads default `playlist.csv` from `PLAYLIST_DEFAULT_URL` if file is missing
     - updates `timezones.json.gz` and `rb_srvrs.json` from online sources
     - cleans stale search results older than 24 hours

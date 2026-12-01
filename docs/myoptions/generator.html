@@ -30,10 +30,17 @@
     }
     #topinfo {
       margin: 10px 0 40px 0;
-      color: #ccf;
+      color: #c0c0ff;
       font-weight: normal;
       text-align: center;
       font-size: 1.1rem;
+    }
+    #url-warning {
+      text-align: center;
+      color: #ffc0c0;
+      font-weight: bold;
+      font-size: 1.05rem;
+      margin: -24px 0 24px 0;
     }
     #content {
       width: 100%;
@@ -245,7 +252,7 @@
 
     /* Select dropdowns */
     select {
-      background-color: #003DA5;
+      background-color: #115fff;
       color: #fff;
       padding: 4px 8px;
       border: none;
@@ -465,7 +472,7 @@
       margin-top: 12px;
     }
     .gen-btn {
-      background-color: #003DA5;
+      background-color: #115fff;
       color: #fff;
       border: none;
       border-radius: 6px;
@@ -475,10 +482,14 @@
       cursor: pointer;
       transition: background 0.15s;
     }
-    .gen-btn:hover { background-color: #0050d0; }
-    .gen-btn:active { background-color: #002a7a; }
+    .gen-btn:hover { background-color: #3d82ff; }
+    .gen-btn:active { background-color: #0a4bd6; }
     .gen-btn.red { background-color: #8a0000; }
     .gen-btn.red:hover { background-color: #b00000; }
+    .gen-btn.small { padding: 6px 12px; font-size: 0.8rem; }
+    .gen-btn.json { background-color: #f81c00; }
+    .gen-btn.json:hover { background-color: #ff4a33; }
+    .gen-btn.json:active { background-color: #c81400; }
 
     /* Alert */
     #alert-bar {
@@ -527,7 +538,7 @@
     #help-close {
       display: block;
       margin: 0 auto;
-      background: #003DA5;
+      background: #115fff;
       color: #fff;
       border: none;
       border-radius: 6px;
@@ -535,7 +546,7 @@
       font-size: 1rem;
       cursor: pointer;
     }
-    #help-close:hover { background: #0050d0; }
+    #help-close:hover { background: #3d82ff; }
 
     /* Select wide row */
     .select-row {
@@ -556,6 +567,38 @@
       overflow-x: auto;
       white-space: pre;
       line-height: 1.4;
+    }
+
+    /* Decoded state debug console — deliberately smaller than the preview */
+    .json-text {
+      background: #000;
+      color: #ffff88;
+      font-family: 'Courier New', monospace;
+      font-size: 0.8rem;
+      padding: 10px;
+      border-radius: 8px;
+      margin: 0;
+      overflow: auto;
+      max-height: 420px;
+      white-space: pre;
+      line-height: 1.3;
+    }
+    .json-verdict {
+      text-align: center;
+      font-family: 'Courier New', monospace;
+      font-size: 0.8rem;
+      margin-bottom: 8px;
+    }
+    .json-verdict.ok { color: #c0c0ff; }
+    .json-verdict.bad { color: #ffc0c0; }
+    .json-verdict.big { font-size: 0.95rem; font-weight: bold; }
+    .json-legend {
+      text-align: center;
+      font-family: 'Courier New', monospace;
+      font-size: 0.7rem;
+      color: #777;
+      line-height: 1.6;
+      margin-bottom: 8px;
     }
   </style>
 </head>
@@ -578,9 +621,11 @@
 <!-- Alert bar -->
 <div id="alert-bar" class="hidden"></div>
 
+
 <div id="content">
   <h1>ehRadio - myoptions Generator</h1>
-  <div id="topinfo">Any button updates the URL with your current configuration; reload to undo changes made</div>
+ <div id="topinfo">Any button updates the URL with your current configuration; reload the page to undo changes made.</div>
+  <div id="url-warning" class="hidden">The URL has a problem. Check the decoded JSON at the bottom of this page before making edits!</div>
 
   <!-- All sections rendered here by JS -->
   <div id="gen-root"></div>
@@ -599,8 +644,19 @@
     <div class="gen-section-title"><span>Pin Configuration Preview</span></div>
     <pre id="preview-text"></pre>
   </div>
+
+  <!-- Debug: the state the URL holds -->
+  <div class="buttons-row-small">
+    <button class="gen-btn small json" id="json-toggle" onclick="toggleJsonDebug()">Reveal JSON</button>
+  </div>
+  <div class="gen-section hidden" id="json-section">
+    <div class="gen-section-title"><span>Decoded URL State</span></div>
+    <div id="json-verdict" class="json-verdict"></div>
+    <div class="json-legend">sv format version &middot; bn board &middot; dd/dn display &middot; ad/an audio &middot; ci inputs &middot; cp peripherals &middot; cs SPI buses &middot; co optional defines &middot; cd defaults &middot; p pins &middot; v values &middot; xe/xd extras</div>
+    <pre id="json-text" class="json-text"></pre>
+  </div>
 </div>
 
-<script src="generator.js"></script>
+<script src="generator.js?v=2026.11"></script>
 </body>
 </html>

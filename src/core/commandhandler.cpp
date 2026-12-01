@@ -307,7 +307,8 @@ bool CommandHandler::exec(const char *command, const char *value, uint8_t cid, C
 
   /* Options: System */
   if (cmdIs(command, "wifiscan"))    { config.saveValue(&config.store.wifiscanbest, static_cast<bool>(atoi(value))); return true; }
-  if (cmdIs(command, "autoupdate"))  { config.saveValue(&config.store.autoupdate, static_cast<bool>(atoi(value))); return true; }
+  if (cmdIs(command, "autoupdate"))  { config.saveValue(&config.store.autoupdate, static_cast<bool>(atoi(value)));
+                                       config.saveValue(&config.store.newVerAttempts, static_cast<uint8_t>(0)); return true; }  // toggling it is the user's retry
   if (cmdIs(command, "dbcutauto"))   {
     config.saveValue(&config.store.dbcutauto, static_cast<bool>(atoi(value)));
     netserver.requestOnChange(GETACTIVE, cid);   // "Auto Always" only means anything while "Auto" is on

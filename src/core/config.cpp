@@ -1263,6 +1263,8 @@ const configKeyMap Config::keyMap[] = {
   CONFIG_KEY_ENTRY(dbcutenable, "dbcutenable"),
   CONFIG_KEY_ENTRY(wifiscanbest, "wifiscan"),
   CONFIG_KEY_ENTRY(autoupdate, "autoupdate"),
+  CONFIG_KEY_ENTRY(newVerAttempts, "newverattempt"),
+  CONFIG_KEY_ENTRY(newVerUpdate, "newverupdate"),
   CONFIG_KEY_ENTRY(ehdp, "ehdp"),
   CONFIG_KEY_ENTRY(ehdpname, "ehdpname"),
   CONFIG_KEY_ENTRY(mdnsname, "mdnsname"),

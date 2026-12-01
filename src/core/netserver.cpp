@@ -1748,6 +1748,9 @@ void startOnlineUpdate() {
           if (Update.end(true)) { // end(true) will finish and commit the update
             FUNCTIONLOG("Online Update", "Update successful! Rebooting.");
             utility.deleteMainwwwFile();
+            if (LittleFS.exists(NEWVER_PATH)) LittleFS.remove(NEWVER_PATH);
+            if (LittleFS.exists(NEWVER_META_PATH)) LittleFS.remove(NEWVER_META_PATH);
+            config.saveValue(&config.store.bootStableMarker, true);
             websocket.textAll("{\"onlineupdatestatus\": \"Update successful, rebooting...\"}");
             delay(1000);
             ESP.restart();

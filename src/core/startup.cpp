@@ -23,6 +23,7 @@
 Startup startup;
 
 static bool cardInUse(); // the card parks the services - defined with them, below
+static constexpr uint8_t NEWVER_ATTEMPTS_MAX = 2;  // automatic update attempts spent per target version
 
 void Startup::checkSafeMode() {
   if (!config.store.bootStableMarker) {
@@ -450,10 +451,9 @@ void Startup::getRequiredFiles() {
 
 void Startup::checkNewVersionFile() {
   #ifdef UPDATEURL
-    const char* newVERSION_PATH = "/data/new_ver.txt";
     netserver.newVersion = String(RADIOVERSION);
-    if (LittleFS.exists(newVERSION_PATH)) {
-      File newVerFile = LittleFS.open(newVERSION_PATH, "r");
+    if (LittleFS.exists(NEWVER_PATH)) {
+      File newVerFile = LittleFS.open(NEWVER_PATH, "r");
       if (newVerFile) {
         String line = newVerFile.readStringUntil('\n');
         line.trim();
@@ -469,6 +469,20 @@ void Startup::checkNewVersionFile() {
       }
     }
     netserver.newVersionAvailable = netserver.newVersion != String(RADIOVERSION);
+
+    // The attempt budget belongs to one target: the target becoming the running version means the update landed
+    // (or was flashed by hand), and a different target starts a fresh budget.
+    if (!netserver.newVersionAvailable) {
+      if (config.store.newVerAttempts != 0 || config.store.newVerUpdate[0] != '\0') {
+        config.saveValue(&config.store.newVerAttempts, static_cast<uint8_t>(0));
+        config.saveValue(config.store.newVerUpdate, "");
+        FUNCTIONLOG("Update", "%s is running - update attempt budget cleared", RADIOVERSION);
+      }
+    } else if (strcmp(config.store.newVerUpdate, netserver.newVersion.c_str()) != 0) {
+      config.saveValue(config.store.newVerUpdate, netserver.newVersion.c_str());
+      config.saveValue(&config.store.newVerAttempts, static_cast<uint8_t>(0));
+      FUNCTIONLOG("Update", "Update target is %s (running %s)", netserver.newVersion.c_str(), RADIOVERSION);
+    }
   #endif
 }
 
@@ -494,11 +508,20 @@ void Startup::startupServicesAsync(void* param) {
   // hold a TLS session each on the network core and the audio stream is usually up by the second one.
   startup._servicesBusy = true;
   #ifdef UPDATEURL
-    utility.updateFile(param, "/data/new_ver.txt", CHECKUPDATEURL, CHECKUPDATEURL_TIME, "New version check");
+    utility.updateFile(param, NEWVER_PATH, CHECKUPDATEURL, CHECKUPDATEURL_TIME, "New version check");
     startup.checkNewVersionFile();
     if (!startup.safeMode() && config.store.autoupdate && netserver.newVersionAvailable) {
-      FUNCTIONLOG("AutoUpdate", "New version detected - starting online update");
-      startOnlineUpdate();
+      if (config.store.newVerAttempts >= NEWVER_ATTEMPTS_MAX) {
+        FUNCTIONLOG("Update", "Autoupdate of %s stopped after %u attempts - update manually",
+                    netserver.newVersion.c_str(), (unsigned)config.store.newVerAttempts);
+      } else {
+        // Counted before the attempt: a successful update restarts the device inside that call.
+        const uint8_t attempt = static_cast<uint8_t>(config.store.newVerAttempts + 1);
+        config.saveValue(&config.store.newVerAttempts, attempt);
+        FUNCTIONLOG("Update", "Autoupdate %s - attempt %u/%u", netserver.newVersion.c_str(),
+                    (unsigned)attempt, (unsigned)NEWVER_ATTEMPTS_MAX);
+        startOnlineUpdate();
+      }
     }
   #endif
   utility.updateFile(param, "/www/timezones.json.gz", TIMEZONES_JSON_URL, TIMEZONES_JSON_CHECKTIME, "Timezones database file");

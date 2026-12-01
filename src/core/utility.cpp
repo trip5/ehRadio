@@ -951,14 +951,15 @@ bool Utility::verifyLittleFS() {
     root.close();
   }
 
-  // Both forms of one file is a leftover from an update that switched to the compressed copy
+  // Both forms of one file is a leftover from an update that switched to the compressed copy.  This runs after the
+  // listing is closed, so nothing holds an open descriptor and the unlink can succeed.
   const uint64_t bothSeen = plainSeen & gzSeen;
   for (size_t i = 0; i < n; i++) {
     if (bothSeen & (1ULL << i)) {
       char fullPath[64];
       snprintf(fullPath, sizeof(fullPath), "/www/%s", Config::wwwFiles[i]);
-      LittleFS.remove(fullPath);
-      FUNCTIONLOG("Cleanup", "Removed duplicate (compressed version exists): %s", fullPath);
+      if (LittleFS.remove(fullPath)) FUNCTIONLOG("Cleanup", "Removed duplicate (compressed version exists): %s", fullPath);
+      else                           FUNCTIONLOG("Cleanup", "Could not remove: %s", fullPath);
     }
   }
 
@@ -989,6 +990,40 @@ bool Utility::verifyLittleFS() {
   return ok;
 }
 
+// Keeps an entry under /www or /data.  A plain www file whose compressed copy exists is a leftover of an update that
+// switched form, so it is not kept: the file server prefers the .gz and the pair only wastes the partition.
+static bool pruneKeep(const char* dir, const String& name, bool isWww, bool& duplicate) {
+  duplicate = false;
+  bool keep = false;
+  if (isWww) {
+    char currentLocaleGz[64] = {0};
+    char currentLocale[64] = {0};
+    #ifdef UPDATEURL
+      snprintf(currentLocaleGz, sizeof(currentLocaleGz), "%s.json.gz", config.store.locale_webui);
+      snprintf(currentLocale, sizeof(currentLocale), "%s.json", config.store.locale_webui);
+    #else
+      snprintf(currentLocaleGz, sizeof(currentLocaleGz), "%s.json.gz", WEBUI_LOCALE);
+      snprintf(currentLocale, sizeof(currentLocale), "%s.json", WEBUI_LOCALE);
+    #endif
+    if (name == currentLocaleGz || name == currentLocale) {
+      keep = true;
+    } else {
+      for (size_t i = 0; i < Config::wwwFilesCount; i++) {
+        if (name == String(Config::wwwFiles[i]) || name == String(Config::wwwFiles[i]) + ".gz") {
+          keep = true;
+          break;
+        }
+      }
+    }
+    if (keep && !name.endsWith(".gz") && LittleFS.exists(String(dir) + "/" + name + ".gz")) duplicate = true;
+    return keep && !duplicate;
+  }
+  for (size_t i = 0; i < Config::dataFilesCount; i++) {
+    if (name == String(Config::dataFiles[i])) return true;
+  }
+  return false;
+}
+
 void Utility::pruneLittleFS() {
   FUNCTIONLOG("Cleanup", "Scanning LittleFS for unwanted files...");
 
@@ -998,66 +1033,46 @@ void Utility::pruneLittleFS() {
   // would delete them.
   static const char* const dirs[] = {"/www", "/data"};
   for (const char* dir : dirs) {
-    File root = LittleFS.open(dir);
-    if (!root || !root.isDirectory()) continue;
-
     const bool isWww = (strcmp(dir, "/www") == 0);
-    File file = root.openNextFile();
-    while (file) {
-      if (file.isDirectory()) {
+    // LittleFS refuses to unlink a file that still has an open descriptor, and openNextFile() holds one for the entry
+    // it returned - so the handle is closed first.  A removal also leaves the listing cursor stale, so a successful
+    // delete abandons the listing and starts it again; the budget bounds that against a filesystem that lies.
+    constexpr uint8_t PRUNE_REMOVALS_MAX = 64;
+    uint8_t removals = 0;
+    bool rescan = true;
+    while (rescan && removals < PRUNE_REMOVALS_MAX) {
+      rescan = false;
+      File root = LittleFS.open(dir);
+      if (!root || !root.isDirectory()) break;
+
+      File file = root.openNextFile();
+      while (file) {
+        if (file.isDirectory()) {
+          file = root.openNextFile();
+          continue;
+        }
+
+        const String path = file.path();
+        const String name = path.substring(path.lastIndexOf('/') + 1);
+        bool duplicate = false;
+        if (pruneKeep(dir, name, isWww, duplicate)) {
+          file = root.openNextFile();
+          continue;
+        }
+
+        file.close();
+        if (LittleFS.remove(path)) {
+          removals++;
+          rescan = true;
+          if (duplicate) FUNCTIONLOG("Cleanup", "Removed duplicate (compressed version exists): %s", path.c_str());
+          else           FUNCTIONLOG("Cleanup", "Removed: %s", path.c_str());
+          break;   // the listing is stale from here, so it is restarted rather than resumed
+        }
+        FUNCTIONLOG("Cleanup", "Could not remove: %s", path.c_str());
         file = root.openNextFile();
-        continue;
       }
-
-      const String path = file.path();
-      const String name = path.substring(path.lastIndexOf('/') + 1);
-      bool keep = false;
-
-      if (isWww) {
-        char currentLocaleGz[64] = {0};
-        char currentLocale[64] = {0};
-        #ifdef UPDATEURL
-          snprintf(currentLocaleGz, sizeof(currentLocaleGz), "%s.json.gz", config.store.locale_webui);
-          snprintf(currentLocale, sizeof(currentLocale), "%s.json", config.store.locale_webui);
-        #else
-          snprintf(currentLocaleGz, sizeof(currentLocaleGz), "%s.json.gz", WEBUI_LOCALE);
-          snprintf(currentLocale, sizeof(currentLocale), "%s.json", WEBUI_LOCALE);
-        #endif
-        if (name == currentLocaleGz || name == currentLocale) {
-          keep = true;
-        } else {
-          for (size_t i = 0; i < Config::wwwFilesCount; i++) {
-            if (name == String(Config::wwwFiles[i]) || name == String(Config::wwwFiles[i]) + ".gz") {
-              keep = true;
-              break;
-            }
-          }
-        }
-        if (keep && !name.endsWith(".gz")) {
-          const String gzPath = String(dir) + "/" + name + ".gz";
-          if (LittleFS.exists(gzPath)) {
-            LittleFS.remove(path);
-            FUNCTIONLOG("Cleanup", "Removed duplicate (compressed version exists): %s", path.c_str());
-            file = root.openNextFile();
-            continue;
-          }
-        }
-      } else {
-        for (size_t i = 0; i < Config::dataFilesCount; i++) {
-          if (name == String(Config::dataFiles[i])) {
-            keep = true;
-            break;
-          }
-        }
-      }
-
-      if (!keep) {
-        LittleFS.remove(path);
-        FUNCTIONLOG("Cleanup", "Removed: %s", path.c_str());
-      }
-      file = root.openNextFile();
     }
-    root.close();
+    if (removals >= PRUNE_REMOVALS_MAX) FUNCTIONLOG("Cleanup", "Stopped after %u removals in %s", (unsigned)removals, dir);
   }
 
   FUNCTIONLOG("Cleanup", "All unnecessary files purged");

@@ -23,12 +23,16 @@ extern uint32_t vuPsramBytes;
 #define INDEX_FILE           "index.dat"
 #define PLAYLIST_SD_FILE     "playlistsd.csv"
 #define INDEX_SD_FILE        "indexsd.dat"
+#define NEWVER_FILE          "new_ver.txt"
 
-#define PLAYLIST_PATH        "/data/" PLAYLIST_FILE
-#define SSIDS_PATH           "/data/" SSIDS_FILE
-#define VERSION_PATH         "/data/" VERSION_FILE
-#define TMP_PATH             "/data/" TMP_FILE
-#define INDEX_PATH           "/data/" INDEX_FILE
+#define FS_DATA_DIR          "/data"
+#define PLAYLIST_PATH        FS_DATA_DIR "/" PLAYLIST_FILE
+#define SSIDS_PATH           FS_DATA_DIR "/" SSIDS_FILE
+#define VERSION_PATH         FS_DATA_DIR "/" VERSION_FILE
+#define TMP_PATH             FS_DATA_DIR "/" TMP_FILE
+#define INDEX_PATH           FS_DATA_DIR "/" INDEX_FILE
+#define NEWVER_PATH          FS_DATA_DIR "/" NEWVER_FILE
+#define NEWVER_META_PATH     NEWVER_PATH "!"
 
 #define SD_DATA_DIR          "/ehradio.data"
 #define PLAYLIST_SD_PATH     SD_DATA_DIR "/" PLAYLIST_SD_FILE
@@ -247,6 +251,8 @@ struct config_t // specify defaults here (and macros in options.h) (defaults are
   bool      dbcutenable = DBCUT_ENABLE;
   bool      wifiscanbest = WIFI_SCAN_BEST_RSSI;
   bool      autoupdate = false;
+  uint8_t   newVerAttempts = 0;                // automatic update attempts spent at newVerUpdate
+  char      newVerUpdate[16] = "";             // the target version those attempts belong to
   bool      ehdp = EHDP;
   char      ehdpname[EHDPNAME_LENGTH] = "";
   char      mdnsname[MDNS_LENGTH] = "";

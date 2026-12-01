@@ -2,7 +2,7 @@
 #define options_h
 #pragma once
 
-#define RADIOVERSION "2026.11.29"
+#define RADIOVERSION "2026.12.01"
 
 /*******************************************************
  
@@ -1138,7 +1138,7 @@ or examine the examples in builds/trip5 and make your own!
     // Trip5 Note: changed from "ehRadio Version" to "ehRadio Version" as part of SPIFFS to LittleFS
   #endif
   #ifndef CHECKUPDATEURL_TIME
-    #define CHECKUPDATEURL_TIME "1 day"
+    #define CHECKUPDATEURL_TIME "6 hours"
   #endif
 #else
   #undef FILESURL

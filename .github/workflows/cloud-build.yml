@@ -1,0 +1,336 @@
+name: Cloud Build
+
+# An issue carries two attachments and a workflow builds them. Nothing is committed: the firmware
+# lands in the user-builds release and the issue gets one comment with a flasher link.
+#
+# Trigger is deliberately narrow - opened issues and new comments only. Reopening an issue is not an
+# event here, and the finished comment carries a marker this workflow checks, so a second comment,
+# a reopen or a re-run cannot rebuild by accident.
+
+on:
+  issues:
+    types: [opened]
+  issue_comment:
+    types: [created]
+
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+  SENTINEL_TAG: user-builds
+  RETENTION_DAYS: '90'
+  DAILY_LIMIT: '3'
+  PAGES_BASE: https://trip5.github.io/ehRadio/
+
+permissions:
+  contents: write   # upload the firmware to the user-builds release
+  issues: write     # label, comment and close the issue
+
+concurrency:
+  group: cloud-build-${{ github.event.issue.number }}
+  cancel-in-progress: false
+
+jobs:
+  request:
+    name: Check the request
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      proceed: ${{ steps.scan.outputs.proceed }}
+      options_url: ${{ steps.scan.outputs.options_url }}
+      ini_url: ${{ steps.scan.outputs.ini_url }}
+    steps:
+      - name: Read the issue and its attachments
+        id: scan
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          EVENT_NAME: ${{ github.event_name }}
+          TITLE: ${{ github.event.issue.title }}
+          STATE: ${{ github.event.issue.state }}
+          NUMBER: ${{ github.event.issue.number }}
+          ACTOR: ${{ github.event.comment.user.login || github.event.issue.user.login }}
+          BODY: ${{ github.event.comment.body || github.event.issue.body }}
+          IS_PR: ${{ github.event.issue.pull_request != null }}
+          COMMENT_BOT: ${{ github.event.comment.user.type == 'Bot' }}
+          SENTINEL_LABEL: 'firmware request'
+        run: |
+          set -euo pipefail
+          # Base64 per line so a comment body with newlines survives, and --paginate so the marker
+          # check covers an issue with more than one page of comments.
+          gh api --paginate "repos/${GH_REPO}/issues/${NUMBER}/comments?per_page=100" \
+            -q '.[].body | @base64' > /tmp/bodies.b64l
+          python3 - <<'PY'
+          import base64, os, re, subprocess, sys
+          from datetime import datetime, timedelta, timezone
+
+          def out(key, value):
+              with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as handle:
+                  handle.write(f"{key}={value}\n")
+
+          def stop(reason):
+              print(f"::notice title=Cloud build not started::{reason}")
+              out("proceed", "false")
+              sys.exit(0)
+
+          def comment(text):
+              subprocess.run(["gh", "issue", "comment", os.environ["NUMBER"], "--body", text],
+                             check=False)
+
+          title = os.environ.get("TITLE", "") or ""
+          state = os.environ.get("STATE", "") or ""
+          body = os.environ.get("BODY", "") or ""
+          actor = os.environ.get("ACTOR", "") or ""
+          number = os.environ.get("NUMBER", "") or ""
+          event = os.environ.get("EVENT_NAME", "") or ""
+          repo = os.environ["GH_REPO"]
+
+          if os.environ.get("IS_PR") == "true":
+              stop("this is a pull request, not an issue")
+          if event == "issue_comment" and os.environ.get("COMMENT_BOT") == "true":
+              stop("the comment was posted by a bot")
+          if state != "open":
+              stop("the issue is not open")
+          if "firmware" not in title.lower():
+              stop("the title does not contain the word firmware")
+
+          bodies = []
+          try:
+              with open("/tmp/bodies.b64l", encoding="utf-8") as handle:
+                  for line in handle:
+                      line = line.strip()
+                      if line:
+                          bodies.append(base64.b64decode(line).decode("utf-8", "replace"))
+          except Exception:
+              bodies = []
+          if any("<!-- firmware-build:" in text for text in bodies):
+              stop("this issue already has a finished build")
+          # The in-progress comment is written before the compile starts, so a second request that
+          # arrives while the first is still running stops here instead of racing it.
+          if any("<!-- firmware-build-start -->" in text for text in bodies):
+              stop("a build is already running on this issue")
+          if any("<!-- build-limit -->" in text for text in bodies):
+              stop("the daily limit was already reported on this issue")
+
+          # An attachment only counts when its file name can be read: the /files/ form keeps the
+          # name, and the link text is the fallback for the anonymous /assets/ form.
+          links = {}
+          for match in re.finditer(r"\[([^\]]*)\]\((https://github\.com/user-attachments/[^)\s]+)\)", body):
+              text, url = (match.group(1) or "").strip(), match.group(2)
+              name = url.rsplit("/", 1)[-1]
+              if name not in ("myoptions.h", "platformio.ini"):
+                  name = text
+              links[name] = url
+          for url in re.findall(r"https://github\.com/user-attachments/[^\s)\]]+", body):
+              name = url.rsplit("/", 1)[-1]
+              if name in ("myoptions.h", "platformio.ini"):
+                  links.setdefault(name, url)
+
+          missing = [name for name in ("myoptions.h", "platformio.ini") if name not in links]
+          if missing:
+              if event == "issues" and "user-attachments" in body \
+                      and not any("<!-- build-help -->" in text for text in bodies):
+                  comment("To build a firmware I need both files attached to this issue, with "
+                          "these exact names:\n\n- `myoptions.h`\n- `platformio.ini`\n\n"
+                          "Missing: " + ", ".join(missing) + "\n\n"
+                          "The generator produces both: "
+                          "https://trip5.github.io/ehRadio/myoptions/generator.html\n\n"
+                          "<!-- build-help -->")
+              stop("missing " + ", ".join(missing))
+
+          since = (datetime.now(timezone.utc) - timedelta(days=1)).strftime("%Y-%m-%dT%H:%M:%SZ")
+          query = (f'repo:{repo} label:"{os.environ["SENTINEL_LABEL"]}" '
+                   f'author:{actor} created:>={since}')
+          try:
+              result = subprocess.run(
+                  ["gh", "api", "-X", "GET", "search/issues", "-f", f"q={query}",
+                   "--jq", ".total_count"],
+                  capture_output=True, text=True, check=False)
+              used = int((result.stdout or "0").strip() or 0)
+          except Exception:
+              used = 0
+          if used >= int(os.environ.get("DAILY_LIMIT", "3")):
+              comment(f"{actor} has already started {used} builds in the last 24 hours; "
+                      f"the limit is {os.environ.get('DAILY_LIMIT', '3')}. Try again tomorrow.\n\n"
+                      f"<!-- build-limit -->")
+              stop("daily limit reached for this author")
+
+          out("proceed", "true")
+          out("options_url", links["myoptions.h"])
+          out("ini_url", links["platformio.ini"])
+          print(f"::notice title=Cloud build queued::{links['myoptions.h']} {links['platformio.ini']}")
+          PY
+
+  build:
+    name: Build the firmware
+    needs: request
+    if: needs.request.outputs.proceed == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Resolve the current release
+        id: release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          TAG=$(gh release view --json tagName -q .tagName)
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "Building from release $TAG"
+
+      # The release tag, not the default branch: a request must produce what the site and the
+      # updater already talk about, and a half-finished branch must never reach a user artifact.
+      - name: Check out the release
+        uses: actions/checkout@v4
+        with:
+          ref: refs/tags/${{ steps.release.outputs.tag }}
+          fetch-depth: 1
+
+      # The tag predates the change that added the validator, and the validator must not be taken
+      # from the tag anyway: its allowlist is part of the trust boundary. The tree being built is
+      # still the tag's - only this tool comes from the default branch.
+      - name: Check out the validator
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          path: tools
+          fetch-depth: 1
+
+      - name: Claim the issue
+        id: claim
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          NUMBER: ${{ github.event.issue.number }}
+          TAG: ${{ steps.release.outputs.tag }}
+        run: |
+          gh label create "firmware request" --color 0e8a16 \
+            --description "Cloud firmware build" --force >/dev/null 2>&1 || true
+          gh issue edit "$NUMBER" --add-label "firmware request" >/dev/null
+          BODY="Building from release ${TAG}."$'\n\n'"This comment is updated when the build finishes."$'\n\n'"<!-- firmware-build-start -->"
+          ID=$(gh api "repos/${GH_REPO}/issues/${NUMBER}/comments" -f body="$BODY" --jq .id)
+          echo "comment_id=$ID" >> "$GITHUB_OUTPUT"
+
+      - name: Download the attachments
+        env:
+          OPTIONS_URL: ${{ needs.request.outputs.options_url }}
+          INI_URL: ${{ needs.request.outputs.ini_url }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/in"
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/in/myoptions.h" "$OPTIONS_URL"
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/in/platformio.ini" "$INI_URL"
+          wc -c "$RUNNER_TEMP/in/myoptions.h" "$RUNNER_TEMP/in/platformio.ini"
+
+      - name: Set up Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: '3.x'
+
+      - name: Cache the PlatformIO toolchain
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.platformio/packages
+            ~/.platformio/platforms
+          key: pio-${{ steps.release.outputs.tag }}-6.2.0
+
+      - name: Install PlatformIO
+        run: pip install platformio==6.2.0
+
+      - name: Validate the configuration
+        id: config
+        continue-on-error: true
+        env:
+          ACTOR: ${{ github.event.comment.user.login || github.event.issue.user.login }}
+          NUMBER: ${{ github.event.issue.number }}
+        run: |
+          set -o pipefail
+          python3 tools/builds/cloud_build.py \
+            --root . \
+            --ini "$RUNNER_TEMP/in/platformio.ini" \
+            --options "$RUNNER_TEMP/in/myoptions.h" \
+            --user "$ACTOR" --suffix "$NUMBER" \
+            --out . --github-output "$GITHUB_OUTPUT" 2>&1 | tee /tmp/config.log
+
+      - name: Compile
+        id: pio
+        if: steps.config.outcome == 'success'
+        continue-on-error: true
+        run: |
+          set -o pipefail
+          pio run -e "${{ steps.config.outputs.env }}" 2>&1 | tee /tmp/build.log
+
+      - name: Upload and reply
+        if: always()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          NUMBER: ${{ github.event.issue.number }}
+          COMMENT_ID: ${{ steps.claim.outputs.comment_id }}
+          PAGES_BASE: ${{ env.PAGES_BASE }}
+          TAG: ${{ steps.release.outputs.tag }}
+          CONFIG_OUTCOME: ${{ steps.config.outcome }}
+          PIO_OUTCOME: ${{ steps.pio.outcome }}
+          ASSET: ${{ steps.config.outputs.asset }}
+          ENV_NAME: ${{ steps.config.outputs.env }}
+          BOARD: ${{ steps.config.outputs.board_env }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -uo pipefail
+          PAGES="${PAGES_BASE}flasher.html"
+          DOWNLOAD="https://github.com/${GH_REPO}/releases/download/${SENTINEL_TAG}/${ASSET}"
+          FLASH="${PAGES}?board=${BOARD}&name=${ASSET}&asset=$(jq -rn --arg v "$DOWNLOAD" '$v|@uri')"
+
+          if [ "$CONFIG_OUTCOME" != "success" ]; then
+            REASON=$(grep -v '^\s*$' /tmp/config.log | tail -n 1)
+            printf '%s\n' \
+              "The configuration was not accepted, so nothing was built." "" \
+              "**$REASON**" "" \
+              "Only the board and library choices in your files are used; the rest is replaced with" \
+              "our own template, because \`extra_scripts\` and a remote \`lib_deps\` would run code on" \
+              "the build machine. See [the build page](${PAGES_BASE}build.html)." "" \
+              "Fix the file, comment again with it attached, and the build will be retried." "" \
+              "Build log: $RUN_URL" > /tmp/msg.md
+          elif [ "$PIO_OUTCOME" != "success" ]; then
+            { printf '%s\n' "The build failed. This is a compiler error in the merged configuration." ""
+              printf '%s\n' "<details><summary>Last lines of the log</summary>" "" '```'
+              tail -n 80 /tmp/build.log || true
+              printf '%s\n' '```' "" "</details>" "" "Full log: $RUN_URL"; } > /tmp/msg.md
+          else
+            mkdir -p dist
+            cp ".pio/build/${ENV_NAME}/firmware.bin" "dist/${ASSET}"
+            if ! gh release view "$SENTINEL_TAG" >/dev/null 2>&1; then
+              gh release create "$SENTINEL_TAG" --prerelease --title "User builds" \
+                --notes "Firmware built on request from issues. Assets are removed after ${RETENTION_DAYS} days."
+            fi
+
+            # Retention: the sentinel release is exempt from the versioned-release pruning, so the
+            # age limit here is the only thing that ever deletes an asset.
+            gh release view "$SENTINEL_TAG" --json assets \
+              -q '.assets[] | [.id, .createdAt] | @tsv' > /tmp/assets.tsv 2>/dev/null || true
+            while IFS=$'\t' read -r id created; do
+              [ -n "${id:-}" ] || continue
+              [ -n "${created:-}" ] || continue
+              age=$(( ( $(date -u +%s) - $(date -u -d "$created" +%s) ) / 86400 ))
+              if [ "$age" -gt "$RETENTION_DAYS" ]; then
+                gh api -X DELETE "repos/${GH_REPO}/releases/assets/${id}" || true
+              fi
+            done < /tmp/assets.tsv
+
+            gh release upload "$SENTINEL_TAG" "dist/${ASSET}" --clobber
+
+            printf '%s\n' \
+              "Built **${ASSET}** for board \`${BOARD}\` (env \`${ENV_NAME}\`) from release \`${TAG}\`." "" \
+              "1. [Download the firmware](${DOWNLOAD})" \
+              "2. [Open the flasher with your board selected](${FLASH})" \
+              "3. Choose the file you downloaded in **Custom firmware**, then press Flash." "" \
+              "The flasher cannot read this file by itself (GitHub does not allow it), so the download" \
+              "button above is the step that matters." "" \
+              "This asset is kept for about ${RETENTION_DAYS} days. The build uses release \`${TAG}\`," \
+              "so the bootloader and partitions of that release match it. Online update only works" \
+              "while this asset exists." "" \
+              "<!-- firmware-build: ${ASSET} -->" > /tmp/msg.md
+
+            gh issue close "$NUMBER" --reason completed || true
+          fi
+
+          gh api -X PATCH "repos/${GH_REPO}/issues/comments/${COMMENT_ID}" -F body="$(cat /tmp/msg.md)" \
+            || gh issue comment "$NUMBER" --body-file /tmp/msg.md

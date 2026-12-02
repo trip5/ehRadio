@@ -1,0 +1,531 @@
+#!/usr/bin/env python3
+"""
+cloud_build.py - validate a user's platformio.ini + myoptions.h for a cloud build.
+
+The uploaded platformio.ini is NEVER executed as-is. The output ini is the repo's own
+builds/generator/platformio.ini, with only a board section and an env section appended, both
+rebuilt from values that pass the checks below. [platformio], [ehradio] and [library] always
+come from the template, because extra_scripts and lib_deps in a user file are arbitrary code
+execution on the runner.
+
+Usage:
+  python builds/cloud_build.py --check                 # audit every builds/<name>/ pair
+  python builds/cloud_build.py --self-test             # built-in malicious cases must be rejected
+  python builds/cloud_build.py --ini INI --options H --user NAME --out DIR [--suffix N]
+                                  [--github-output FILE]
+"""
+
+import argparse
+import configparser
+import json
+import re
+import sys
+import tempfile
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+TEMPLATE = ROOT / "builds" / "generator" / "platformio.ini"
+PARTITIONS_DIR = ROOT / "builds" / "partitions"
+LIBRARIES_DIR = ROOT / "src" / "libraries"
+
+
+def set_root(path):
+    """Point the lookups at another checkout, so this script can be run from the default branch
+    against a release tag's tree - the template and partitions must be the ones being built."""
+    global ROOT, TEMPLATE, PARTITIONS_DIR, LIBRARIES_DIR
+    ROOT = Path(path).resolve()
+    TEMPLATE = ROOT / "builds" / "generator" / "platformio.ini"
+    PARTITIONS_DIR = ROOT / "builds" / "partitions"
+    LIBRARIES_DIR = ROOT / "src" / "libraries"
+
+MAX_CONFIG_BYTES = 64 * 1024
+MAX_OPTIONS_BYTES = 64 * 1024
+
+# The board keys the generator can emit, in the order it emits them. Anything outside the
+# board*/upload* families is refused rather than silently dropped.
+BOARD_KEY_RE = re.compile(r"^(?:board|upload_speed|(?:board|upload|board_build|board_upload)\.[A-Za-z0-9_.]+)$")
+BOARD_VALUE_RE = re.compile(r"^[A-Za-z0-9 .,_/+-]{1,120}$")
+FLAG_DEFINE_RE = re.compile(r"^-D[A-Za-z_][A-Za-z0-9_]*(?:=.*)?$")
+SAFE_FLAGS = {"-mfix-esp32-psram-cache-issue"}
+LIB_REF_RE = re.compile(r"^\$\{library\.([A-Za-z0-9_]+)\}$")
+FILTER_TOKEN_RE = re.compile(r"^\+<libraries/([A-Za-z0-9_-]+)/\*>$")
+ENV_NAME_RE = re.compile(r"^[a-z0-9_]{1,40}$")
+MCU_VALUES = {"esp32", "esp32s2", "esp32s3", "esp32c3", "esp32c6", "esp32h2"}
+
+OPTIONS_GUARD = "#ifndef myoptions_h"
+OPTIONS_FORBIDDEN = ("#include", "#include_next", "#pragma", "#import")
+
+
+class ConfigError(Exception):
+    """A rejected configuration: `field` is what the issue comment quotes."""
+
+    def __init__(self, field, message):
+        super().__init__(f"{field}: {message}")
+        self.field = field
+        self.message = message
+
+
+# ---------------------------------------------------------------------------
+# Reading
+# ---------------------------------------------------------------------------
+
+def read_text(path):
+    raw = Path(path).read_bytes()
+    text = raw.decode("utf-8-sig", errors="replace").replace("\r\n", "\n").replace("\r", "\n")
+    return text
+
+
+def parse_ini(text, label="platformio.ini"):
+    if len(text.encode("utf-8", errors="replace")) > MAX_CONFIG_BYTES:
+        raise ConfigError(label, f"larger than {MAX_CONFIG_BYTES // 1024} KB")
+    parser = configparser.ConfigParser(
+        interpolation=None, strict=True, inline_comment_prefixes=(";",), delimiters=("=",)
+    )
+    try:
+        parser.read_string(text)
+    except configparser.Error as exc:
+        raise ConfigError(label, f"is not valid INI: {exc}")
+    return parser
+
+
+def section_lines(parser, section):
+    """A multi-line option as clean lines; split also splits filters joined on one line."""
+    value = parser.get(section, "build_src_filter", fallback="")
+    tokens = re.findall(r"\+<[^>]+>|-\*<[^>]+>", value)
+    return tokens
+
+
+# ---------------------------------------------------------------------------
+# platformio.ini
+# ---------------------------------------------------------------------------
+
+def library_keys(template_parser):
+    if not template_parser.has_section("library"):
+        return {}
+    return {key: template_parser.get("library", key) for key in template_parser.options("library")}
+
+
+def split_flags(value, field):
+    """Validate a build_flags value, returning the extra -D tokens it carries."""
+    kept = []
+    for line in value.splitlines():
+        line = line.strip()
+        if not line or line.startswith(";"):
+            continue
+        if line.startswith("${") and line.endswith("}"):
+            continue                     # a ${section.build_flags} reference, checked by the caller
+        for token in line.split():
+            if FLAG_DEFINE_RE.match(token) or token in SAFE_FLAGS:
+                kept.append(token)
+            else:
+                raise ConfigError(field, f"refuses the build flag '{token}'")
+    return kept
+
+
+def validate_board(parser, name, warnings):
+    if not parser.has_section(name):
+        raise ConfigError("platformio.ini", f"the board section [{name}] is missing")
+    extends = parser.get(name, "extends", fallback="").strip()
+    if extends != "ehradio":
+        raise ConfigError(f"[{name}]", "must extend ehradio")
+
+    board = {}
+    for key in parser.options(name):
+        if key in ("extends", "build_flags", "lib_ignore"):
+            continue
+        if not BOARD_KEY_RE.match(key):
+            raise ConfigError(f"[{name}]", f"does not allow the key '{key}'")
+        value = parser.get(name, key).strip()
+        if not BOARD_VALUE_RE.match(value):
+            raise ConfigError(f"[{name}] {key}", f"refuses the value '{value}'")
+        board[key] = value
+
+    if "board" not in board:
+        raise ConfigError(f"[{name}]", "has no board")
+    mcu = board.get("board_build.mcu")
+    if mcu is not None and mcu not in MCU_VALUES:
+        raise ConfigError(f"[{name}] board_build.mcu", f"'{mcu}' is not a known MCU")
+
+    partitions = board.get("board_build.partitions")
+    if partitions:
+        normalised = partitions.replace("\\", "/")
+        prefix = "builds/partitions/"
+        if not normalised.startswith(prefix):
+            raise ConfigError(f"[{name}] board_build.partitions", f"must be {prefix}<file>.csv")
+        basename = normalised[len(prefix):]
+        if "/" in basename or not basename.endswith(".csv") or not (PARTITIONS_DIR / basename).is_file():
+            raise ConfigError(f"[{name}] board_build.partitions", f"'{partitions}' is not a partition table we ship")
+        board["board_build.partitions"] = normalised
+    else:
+        warnings.append(f"[{name}] has no board_build.partitions; the release supplies one for this board")
+
+    flags = split_flags(parser.get(name, "build_flags", fallback=""), f"[{name}] build_flags")
+    if f"${{{extends}.build_flags}}" not in parser.get(name, "build_flags", fallback=""):
+        warnings.append(f"[{name}] build_flags does not chain ${{ehradio.build_flags}}")
+
+    lib_ignore = parser.get(name, "lib_ignore", fallback="").strip()
+    return board, flags, lib_ignore
+
+
+def validate_env(parser, name, board_name, lib_keys, warnings):
+    """`name` is the bare env name; the section is env:<name>."""
+    section = f"env:{name}"
+    label = f"[{section}]"
+    extends = parser.get(section, "extends", fallback="").strip()
+    if extends != board_name:
+        raise ConfigError(label, f"must extend the board section [{board_name}], not '{extends}'")
+
+    for key in parser.options(section):
+        if key not in ("extends", "build_flags", "lib_deps", "build_src_filter", "lib_ignore"):
+            raise ConfigError(label, f"does not allow the key '{key}'")
+
+    flags_value = parser.get(section, "build_flags", fallback="")
+    if f"${{{board_name}.build_flags}}" not in flags_value:
+        raise ConfigError(label + " build_flags", f"must chain ${{{board_name}.build_flags}}")
+    flags = split_flags(flags_value, label + " build_flags")
+
+    deps_value = parser.get(section, "lib_deps", fallback="")
+    if "${ehradio.lib_deps}" not in deps_value:
+        raise ConfigError(label + " lib_deps", "must chain ${ehradio.lib_deps}")
+    deps = []
+    for line in deps_value.splitlines():
+        line = line.strip()
+        if not line or line.startswith(";"):
+            continue
+        if line == "${ehradio.lib_deps}":
+            continue
+        match = LIB_REF_RE.match(line)
+        if not match:
+            raise ConfigError(label + " lib_deps", f"only ${{library.NAME}} is allowed, not '{line}'")
+        if match.group(1) not in lib_keys:
+            raise ConfigError(label + " lib_deps", f"'${{library.{match.group(1)}}}' is not a library we ship")
+        if line not in deps:
+            deps.append(line)
+
+    filters_value = parser.get(section, "build_src_filter", fallback="")
+    if "${ehradio.build_src_filter}" not in filters_value:
+        raise ConfigError(label + " build_src_filter", "must chain ${ehradio.build_src_filter}")
+    filters = []
+    for token in section_lines(parser, section):
+        if token.startswith("-*<"):
+            continue
+        match = FILTER_TOKEN_RE.match(token)
+        if not match:
+            raise ConfigError(label + " build_src_filter", f"refuses '{token}'")
+        folder = match.group(1)
+        if LIBRARIES_DIR.is_dir() and not (LIBRARIES_DIR / folder).is_dir():
+            raise ConfigError(label + " build_src_filter", f"'libraries/{folder}' does not exist")
+        if token not in filters:
+            filters.append(token)
+
+    lib_ignore = parser.get(section, "lib_ignore", fallback="").strip()
+    if lib_ignore and not re.match(r"^[A-Za-z0-9 ._+-]{1,80}$", lib_ignore):
+        raise ConfigError(label + " lib_ignore", "refuses that value")
+
+    return {"flags": flags, "deps": deps, "filters": filters, "lib_ignore": lib_ignore}
+
+
+def render_platformio(board_name, board, board_flags, board_lib_ignore, env_name, env, firmware_name, share_url):
+    template = read_text(TEMPLATE)
+    text = template.replace("[radio_name]", firmware_name).replace("[url]", share_url)
+    text = text.rstrip("\n") + "\n\n"
+
+    text += "; -----------------------------------------------------------------------\n"
+    text += f"; Board section rebuilt from the request: [{board_name}]\n"
+    text += "; -----------------------------------------------------------------------\n"
+    text += f"[{board_name}]\n"
+    text += "extends = ehradio\n"
+    for key in sorted(board):
+        text += f"{key} = {board[key]}\n"
+    text += "build_flags =\n  ${ehradio.build_flags}\n"
+    for flag in board_flags:
+        text += f"  {flag}\n"
+    if board_lib_ignore:
+        text += f"lib_ignore = {board_lib_ignore}\n"
+
+    text += "\n; -----------------------------------------------------------------------\n"
+    text += f"; Environment rebuilt from the request: [{env_name}]\n"
+    text += "; -----------------------------------------------------------------------\n"
+    text += f"[env:{env_name}]\n"
+    text += f"extends = {board_name}\n"
+    text += "build_flags =\n"
+    text += f"  ${{{board_name}.build_flags}}\n"
+    for flag in env["flags"]:
+        text += f"  {flag}\n"
+    text += "lib_deps =\n  ${ehradio.lib_deps}\n"
+    for dep in env["deps"]:
+        text += f"  {dep}\n"
+    text += "build_src_filter =\n  ${ehradio.build_src_filter}\n"
+    for pattern in env["filters"]:
+        text += f"  {pattern}\n"
+    if env["lib_ignore"]:
+        text += f"lib_ignore = {env['lib_ignore']}\n"
+    return text
+
+
+def parse_with_template(text):
+    parser = parse_ini(text)
+    template_parser = parse_ini(read_text(TEMPLATE), "builds/generator/platformio.ini")
+    return parser, template_parser, library_keys(template_parser)
+
+
+def env_names_of(parser):
+    return [s.split(":", 1)[1] for s in parser.sections() if s.startswith("env:")]
+
+
+def reject_foreign_sections(parser, env_names, board_names):
+    allowed = {"platformio", "ehradio", "library", *board_names, *(f"env:{n}" for n in env_names)}
+    for section in parser.sections():
+        if section not in allowed:
+            raise ConfigError(f"[{section}]", "is not allowed; a cloud build carries one board and one env")
+
+
+def report_ignored_sections(parser, template_parser, warnings):
+    for section in ("platformio", "ehradio", "library"):
+        if parser.has_section(section) and template_parser.has_section(section):
+            if dict(parser.items(section)) != dict(template_parser.items(section)):
+                warnings.append(f"your [{section}] section was ignored; the release's own is used")
+
+
+def analyse_env(parser, libs, env_name, warnings):
+    if not ENV_NAME_RE.match(env_name):
+        raise ConfigError("[env:...]", f"'{env_name}' is not a safe environment name")
+    board_name = parser.get(f"env:{env_name}", "extends", fallback="").strip()
+    if not board_name:
+        raise ConfigError(f"[env:{env_name}]", "has no extends")
+    board, board_flags, board_lib_ignore = validate_board(parser, board_name, warnings)
+    env = validate_env(parser, env_name, board_name, libs, warnings)
+    wants = f"-d{env_name}"
+    if not any(flag.lower() == wants for flag in env["flags"]):
+        warnings.append(f"[env:{env_name}] does not define -D{env_name}; added")
+        env["flags"].insert(0, f"-D{env_name}")
+    info = {
+        "env": env_name,
+        "board_env": board_name,
+        "board": board.get("board", ""),
+        "mcu": board.get("board_build.mcu", ""),
+        "partitions": board.get("board_build.partitions", ""),
+        "flash_size": board.get("board_upload.flash_size", ""),
+    }
+    return board, board_flags, board_lib_ignore, env, info
+
+
+def analyse_all(text, warnings):
+    """Audit a file with any number of envs; used by --check."""
+    parser, template_parser, libs = parse_with_template(text)
+    env_names = env_names_of(parser)
+    if not env_names:
+        raise ConfigError("platformio.ini", "has no [env:...] section")
+    board_names = [parser.get(f"env:{n}", "extends", fallback="").strip() for n in env_names]
+    reject_foreign_sections(parser, env_names, [b for b in board_names if b])
+    report_ignored_sections(parser, template_parser, warnings)
+    return [analyse_env(parser, libs, name, warnings) for name in env_names]
+
+
+def sanitize_platformio(text, warnings):
+    """Return (normalized_ini, info) for the single env a cloud build carries."""
+    parser, template_parser, libs = parse_with_template(text)
+    env_names = env_names_of(parser)
+    if len(env_names) != 1:
+        raise ConfigError("platformio.ini", f"needs exactly one [env:...] section, found {len(env_names)}")
+    env_name = env_names[0]
+    board_name = parser.get(f"env:{env_name}", "extends", fallback="").strip()
+    reject_foreign_sections(parser, env_names, [board_name] if board_name else [])
+    report_ignored_sections(parser, template_parser, warnings)
+    board, board_flags, board_lib_ignore, env, info = analyse_env(parser, libs, env_name, warnings)
+    normalized = render_platformio(
+        board_name, board, board_flags, board_lib_ignore,
+        env_name, env, env_name, "https://trip5.github.io/ehRadio/build.html",
+    )
+    return normalized, info
+
+
+# ---------------------------------------------------------------------------
+# myoptions.h
+# ---------------------------------------------------------------------------
+
+def sanitize_options(text, asset_name, warnings):
+    if len(text.encode("utf-8", errors="replace")) > MAX_OPTIONS_BYTES:
+        raise ConfigError("myoptions.h", f"larger than {MAX_OPTIONS_BYTES // 1024} KB")
+    if OPTIONS_GUARD not in text:
+        raise ConfigError("myoptions.h", f"is not the file the generator produces (no '{OPTIONS_GUARD}')")
+    lowered = text.lower()
+    for token in OPTIONS_FORBIDDEN:
+        if re.search(rf"^\s*{re.escape(token)}\b", lowered, re.MULTILINE):
+            raise ConfigError("myoptions.h", f"is not allowed to use {token}")
+
+    pattern = re.compile(r'^(\s*#define\s+FIRMWARE\s+)"[^"]*"', re.MULTILINE)
+    if pattern.search(text):
+        text = pattern.sub(lambda m: f'{m.group(1)}"{asset_name}"', text, count=1)
+    else:
+        lines = text.split("\n")
+        insert_at = next((i + 1 for i, line in enumerate(lines) if line.strip() == OPTIONS_GUARD), 1)
+        lines.insert(insert_at, f'#define FIRMWARE "{asset_name}"')
+        text = "\n".join(lines)
+        warnings.append(f"added #define FIRMWARE \"{asset_name}\" because the file had none")
+    return text
+
+
+def asset_name_for(user, env_name, suffix=None):
+    safe_user = re.sub(r"[^A-Za-z0-9._-]+", "_", user or "user").strip("._-") or "user"
+    safe_user = safe_user[:40]
+    name = f"{safe_user}_{env_name}"
+    if suffix:
+        name = f"{name}_{suffix}"
+    return f"{name}.bin"
+
+
+# ---------------------------------------------------------------------------
+# Modes
+# ---------------------------------------------------------------------------
+
+CONTRIBUTOR_SKIP = {"releases", "generator"}
+
+
+def cmd_check():
+    failures = 0
+    pairs = sorted(p.parent for p in (ROOT / "builds").glob("*/platformio.ini")
+                   if p.parent.name not in CONTRIBUTOR_SKIP)
+    for folder in pairs:
+        options = folder / "myoptions.h"
+        warnings = []
+        try:
+            if not options.is_file():
+                raise ConfigError("myoptions.h", "is missing")
+            analysed = analyse_all(read_text(folder / "platformio.ini"), warnings)
+            # the asset name is irrelevant here; the header is only inspected
+            sanitize_options(read_text(options), "check.bin", warnings)
+            envs = ", ".join(entry[4]["env"] for entry in analysed)
+            boards = ", ".join(sorted({entry[4]["board_env"] for entry in analysed}))
+            print(f"OK    {folder.name:<16} envs={envs}  board={boards}")
+            for warning in warnings:
+                print(f"      warn: {warning}")
+        except ConfigError as exc:
+            failures += 1
+            print(f"ERROR {folder.name:<16} {exc.field}: {exc.message}")
+    print(f"\n{len(pairs) - failures} passed, {failures} failed")
+    return 1 if failures else 0
+
+
+def cmd_self_test():
+    template = read_text(TEMPLATE)
+    good_board = (
+        "\n[esp32_s3_n16r8]\nextends = ehradio\nboard = esp32-s3-devkitc-1\n"
+        "board_build.mcu = esp32s3\nboard_build.partitions = builds/partitions/default_16MB.csv\n"
+        "board_upload.flash_size = 16MB\nboard_upload.maximum_size = 16777216\n"
+        "build_flags =\n  ${ehradio.build_flags}\n  -DBOARD_HAS_PSRAM\n"
+    )
+
+    def ini(env_body, board_body=good_board):
+        return template + board_body + env_body
+
+    good_env = (
+        "\n[env:mine]\nextends = esp32_s3_n16r8\nbuild_flags =\n  ${esp32_s3_n16r8.build_flags}\n  -Dmine\n"
+        "lib_deps =\n  ${ehradio.lib_deps}\n  ${library.onebutton}\n"
+        "build_src_filter =\n  ${ehradio.build_src_filter}\n  +<libraries/I2S_Audio/*>\n"
+    )
+
+    cases = [
+        ("baseline accepted", ini(good_env), True),
+        ("extra_scripts in env", ini(good_env.replace("lib_deps =", "extra_scripts = pre:evil.py\nlib_deps =")), False),
+        ("remote lib_deps", ini(good_env.replace("${library.onebutton}", "https://github.com/x/y.git")), False),
+        ("unknown library", ini(good_env.replace("${library.onebutton}", "${library.nothing}")), False),
+        ("partitions outside repo", ini(good_env, good_board.replace("default_16MB.csv", "../evil.csv")), False),
+        ("file plugin flag", ini(good_env.replace("-Dmine", "-fplugin=/tmp/x.so")), False),
+        ("shell flag", ini(good_env.replace("-Dmine", "-Dmine\n  -include /etc/passwd")), False),
+        ("second env", ini(good_env + good_env.replace("env:mine", "env:other")), False),
+        ("traversal filter", ini(good_env.replace("+<libraries/I2S_Audio/*>", "+<libraries/../../etc/*>")), False),
+    ]
+
+    bad_options = [
+        ("header include", '#ifndef myoptions_h\n#define myoptions_h\n#include "x.h"\n#endif\n', False),
+        ("header pragma", '#ifndef myoptions_h\n#define myoptions_h\n#pragma once\n#endif\n', False),
+        ("no guard", '#define FIRMWARE "a.bin"\n', False),
+        ("correct file", '#ifndef myoptions_h\n#define myoptions_h\n#define FIRMWARE "old.bin"\n#endif\n', True),
+    ]
+
+    failures = 0
+    for label, text, should_pass in cases:
+        try:
+            sanitize_platformio(text, [])
+            outcome = True
+        except ConfigError as exc:
+            outcome = False
+            reason = f"{exc.field}: {exc.message}"
+        if outcome != should_pass:
+            failures += 1
+            print(f"FAIL  {label}: expected {'pass' if should_pass else 'reject'}")
+        else:
+            print(f"ok    {label}{'' if outcome else '  (' + reason + ')'}")
+
+    for label, text, should_pass in bad_options:
+        try:
+            sanitize_options(text, "a.bin", [])
+            outcome = True
+        except ConfigError as exc:
+            outcome = False
+            reason = f"{exc.field}: {exc.message}"
+        if outcome != should_pass:
+            failures += 1
+            print(f"FAIL  {label}: expected {'pass' if should_pass else 'reject'}")
+        else:
+            print(f"ok    {label}{'' if outcome else '  (' + reason + ')'}")
+
+    print(f"\nself test: {'failed' if failures else 'passed'}")
+    return 1 if failures else 0
+
+
+def cmd_build(args):
+    warnings = []
+    normalized, info = sanitize_platformio(read_text(args.ini), warnings)
+    asset = args.asset or asset_name_for(args.user, info["env"], args.suffix)
+    if not re.match(r"^[A-Za-z0-9._-]{1,80}\.bin$", asset):
+        raise ConfigError("asset name", f"'{asset}' is not a safe file name")
+    options = sanitize_options(read_text(args.options), asset, warnings)
+
+    out = Path(args.out)
+    out.mkdir(parents=True, exist_ok=True)
+    (out / "platformio.ini").write_text(normalized, encoding="utf-8", newline="\n")
+    (out / "myoptions.h").write_text(options, encoding="utf-8", newline="\n")
+
+    summary = dict(info, asset=asset, warnings=warnings)
+    print(json.dumps(summary, indent=2))
+    if args.github_output:
+        with open(args.github_output, "a", encoding="utf-8") as handle:
+            for key in ("env", "board_env", "board", "mcu", "partitions", "flash_size", "asset"):
+                handle.write(f"{key}={summary[key]}\n")
+    return 0
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description="Validate configs for an ehRadio cloud build.")
+    parser.add_argument("--check", action="store_true", help="audit every builds/<name>/ pair")
+    parser.add_argument("--self-test", action="store_true", help="run the built-in rejection cases")
+    parser.add_argument("--ini")
+    parser.add_argument("--options")
+    parser.add_argument("--user", default="user")
+    parser.add_argument("--suffix", default=None, help="issue number, to keep asset names unique")
+    parser.add_argument("--asset", default=None, help="exact asset name to use")
+    parser.add_argument("--out", default=".")
+    parser.add_argument("--root", default=None, help="repo root the template and folders come from")
+    parser.add_argument("--github-output")
+    args = parser.parse_args(argv)
+
+    try:
+        if args.root:
+            set_root(args.root)
+        if args.check:
+            return cmd_check()
+        if args.self_test:
+            return cmd_self_test()
+        if args.ini and args.options:
+            return cmd_build(args)
+    except ConfigError as exc:
+        print(f"REJECTED {exc.field}: {exc.message}", file=sys.stderr)
+        return 2
+    parser.print_help()
+    return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -188,6 +188,11 @@
             <p>If you are having issues seeing the option to setup Wi-fi configuration, try reloading this page.
                 It doesn't matter which firmware is selected to send Wi-fi configuration.</p>
             
+            <div class="firmware-selector" id="version-wrap" style="display: none;">
+                <label for="version-select">Release:</label>
+                <select id="version-select"></select>
+            </div>
+
             <div class="firmware-selector">
                 <label for="firmware-select">Select Firmware:</label>
                 <select id="firmware-select">
@@ -223,22 +228,58 @@
         
         // Global variables
         let firmwareData = null;
+        let releaseBase = `https://${GITHUB_OWNER}.github.io/${REPO_NAME}/`;
+        const request = new URLSearchParams(window.location.search);
 
         // DOM elements
         const firmwareSelect = document.getElementById('firmware-select');
+        const versionSelect = document.getElementById('version-select');
+        const versionWrap = document.getElementById('version-wrap');
         const installButton = document.getElementById('install-button');
 
         // Initialize the app
         async function init() {
+            await loadVersions();
             await loadLatestFirmware();
             setupEventListeners();
+        }
+
+        // Older releases live in versions/<tag>/; the index is written by the deploy job from the
+        // folders it actually copied, so nothing listed here can 404 on the folder itself.
+        async function loadVersions() {
+            try {
+                const response = await fetch(`${releaseBase}versions/index.json?t=${Date.now()}`);
+                if (!response.ok) return;
+                const index = await response.json();
+                const versions = Array.isArray(index.versions) ? index.versions : [];
+                if (versions.length === 0) return;
+
+                versionSelect.innerHTML = '';
+                for (const [position, entry] of versions.entries()) {
+                    const option = document.createElement('option');
+                    option.value = entry.folder;
+                    option.dataset.tag = entry.tag || entry.folder;
+                    option.textContent = `${entry.tag || entry.folder}${position === 0 ? ' (current)' : ''}`;
+                    versionSelect.appendChild(option);
+                }
+                versionWrap.style.display = '';
+
+                const wanted = request.get('version');
+                const match = versions.find((entry) => entry.tag === wanted || entry.folder === wanted);
+                const chosen = match || versions[0];
+                versionSelect.value = chosen.folder;
+                releaseBase = `https://${GITHUB_OWNER}.github.io/${REPO_NAME}/${chosen.folder}`;
+                console.log('Using release folder:', chosen.folder);
+            } catch (error) {
+                console.warn('Release list unavailable, using the current release:', error);
+            }
         }
 
         // Load latest firmware data from GitHub Pages
         async function loadLatestFirmware() {
             try {
                 const timestamp = new Date().getTime();
-                const firmwareInfoUrl = `https://${GITHUB_OWNER}.github.io/${REPO_NAME}/firmware-info.json?t=${timestamp}`;
+                const firmwareInfoUrl = `${releaseBase}firmware-info.json?t=${timestamp}`;
                 console.log('Fetching firmware info from:', firmwareInfoUrl);
                 
                 const response = await fetch(firmwareInfoUrl);
@@ -282,6 +323,13 @@
         // Setup event listeners
         function setupEventListeners() {
             firmwareSelect.addEventListener('change', onFirmwareChange);
+            versionSelect.addEventListener('change', async () => {
+                releaseBase = `https://${GITHUB_OWNER}.github.io/${REPO_NAME}/${versionSelect.value}`;
+                firmwareData = null;
+                installButton.style.display = 'none';
+                firmwareSelect.innerHTML = '<option value="">Loading available firmware...</option>';
+                await loadLatestFirmware();
+            });
         }
 
         // Handle firmware selection
@@ -294,7 +342,7 @@
             }
             
             const manifestPath = selectedOption.dataset.manifest;
-            const manifestUrl = `https://${GITHUB_OWNER}.github.io/${REPO_NAME}/${manifestPath}`;
+            const manifestUrl = new URL(manifestPath, releaseBase).href;
             
             console.log('Selected manifest:', manifestUrl);
             installButton.setAttribute('manifest', manifestUrl);

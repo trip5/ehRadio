@@ -49,7 +49,7 @@ var gData = {
 };
 
 var gPioIni = '';  // platformio.ini template text
-var gVersion = '2026.14';   // bump with any behaviour change; generator.html carries it as ?v=
+var gVersion = '2026.15';   // bump with any behaviour change; generator.html carries it as ?v=
 
 // ============================================================
 // Extended Firmware File block: builder name + release metadata
@@ -2797,6 +2797,20 @@ function copyFile(type) {
     updateAddressBar();
     showAlert('error', 'Could not copy to clipboard.', 3000);
   });
+}
+
+// Opens the issue template the cloud build workflow watches. Only the title matters to the
+// workflow; the body repeats the link so the build can be traced back to this configuration.
+var CLOUD_BUILD_ISSUE_URL = 'https://github.com/trip5/ehRadio/issues/new';
+
+function requestCloudBuild() {
+  var name = textControlValue('FIRMWARE_NAME') || 'my firmware';
+  var body = 'Configuration: ' + buildShareUrl() + '\n';
+  var url = CLOUD_BUILD_ISSUE_URL
+    + '?template=cloud-build.md'
+    + '&title=' + encodeURIComponent('Firmware request: ' + name)
+    + '&body=' + encodeURIComponent(body);
+  window.open(url, '_blank', 'noopener');
 }
 
 function downloadFile(filename, text) {

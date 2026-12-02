@@ -526,8 +526,9 @@ def generate_firmware_info_json(firmwares, output_path, version=''):
                 'name': f'{contributor} {friendly_name}',
                 'manifest': f'manifests/{fw_env}-manifest.json',
                 'description': f'ehRadio - {fw_env}',
+                'board': board_env,
             }
-            for _, _, fw_env, friendly_name, contributor in firmwares
+            for board_env, _, fw_env, friendly_name, contributor in firmwares
         ],
         key=lambda v: v['name'],
     )

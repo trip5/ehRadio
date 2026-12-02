@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="icon" type="image/png" href="./images/icon.png">
+    <title>ehRadio - Build a Firmware</title>
+    <style>
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            max-width: 800px;
+            margin: 0 auto;
+            padding: 20px;
+            background: #1a1a1a;
+            min-height: 100vh;
+            color: #333;
+        }
+
+        .container {
+            background: white;
+            border-radius: 12px;
+            box-shadow: 0 20px 40px rgba(0, 0, 0, 0.1);
+            padding: 40px;
+            margin: 20px 0;
+        }
+
+        h1 { font-weight: 300; font-size: 2.2em; margin-top: 0; }
+        h2 { font-size: 1.25em; margin-top: 32px; }
+        p, li { line-height: 1.6; }
+        code { background: #f1f3f5; padding: 1px 5px; border-radius: 4px; font-size: 0.92em; }
+        a { color: #0273a5; }
+
+        .note {
+            background: #fdf7e6;
+            border: 1px solid #f0e0b0;
+            border-left: 5px solid #d9a300;
+            border-radius: 8px;
+            padding: 14px 16px;
+            color: #4a3a07;
+            font-size: 15px;
+            line-height: 1.5;
+            margin: 18px 0;
+        }
+
+        .footer {
+            text-align: center;
+            margin-top: 40px;
+            padding: 30px 0;
+            border-top: 1px solid #e9ecef;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>Build a Firmware</h1>
+        <p>Two ways: download the files and build locally, or ask for a build in the cloud. The
+           generator produces everything either way, and both end at the
+           <a href="./flasher.html">flasher</a>.</p>
+
+        <h2>Local build (fastest, no account)</h2>
+        <ol>
+            <li>Open the <a href="./myoptions/generator.html">myoptions generator</a> and pick your board,
+                display, audio decoder and controls.</li>
+            <li><strong>Get myoptions.h</strong> and <strong>Get platformio.ini</strong>.</li>
+            <li>Copy both into the root of an ehRadio checkout, then run <code>pio run</code>.</li>
+            <li>Flash <code>.pio/build/<env>/firmware.bin</code> - or choose it in
+                <em>Custom firmware</em> on the <a href="./flasher.html">flasher</a>.</li>
+        </ol>
+
+        <h2>Cloud build (no toolchain, some waiting)</h2>
+        <ol>
+            <li>Use <strong>Build in the cloud</strong> in the generator, or open a new issue on
+                <a href="https://github.com/trip5/ehRadio/issues/new?template=cloud-build.md">the
+                repository</a>.</li>
+            <li>Attach <strong>both</strong> files, keeping the exact names <code>myoptions.h</code> and
+                <code>platformio.ini</code>. A renamed file is ignored.</li>
+            <li>The issue is labelled <code>firmware request</code> and one comment is updated with the
+                result: a download link, a flasher link for your board, or the reason it failed.</li>
+            <li>Download the firmware, open the flasher link, choose the file in
+                <em>Custom firmware</em>, and press Flash.</li>
+        </ol>
+
+        <div class="note">
+            <strong>How long it takes.</strong> A first build downloads the whole toolchain and can take
+            a while; later builds reuse it. The comment is the only place the result appears, so leave
+            the issue open - on success it is closed automatically.
+        </div>
+
+        <h2>What the cloud build uses, and what it refuses</h2>
+        <p>Your <code>platformio.ini</code> is checked, not trusted. Only choices a board definition can
+           also produce are taken from it - the board, the MCU, the partition table, the flash size, the
+           libraries the generator offers, and the local source folders. Everything else is replaced with
+           the release's own template.</p>
+        <p>That is deliberate: <code>extra_scripts</code> and a <code>lib_deps</code> pointing at a
+           repository would run someone else's code on the build machine. A file that asks for either is
+           refused with the offending key named in the comment.</p>
+        <p>Your <code>myoptions.h</code> is compiled as written, except that the
+           <code>FIRMWARE</code> name is rewritten to the published file so an
+           <code>ENABLE_UPDATER</code> build can find itself.</p>
+
+        <h2>Which code is compiled</h2>
+        <p>The build always checks out the <strong>current release tag</strong>, not the development
+           branch. A custom firmware therefore matches the bootloader, partitions and flasher that the
+           release publishes, and a half-finished branch can never reach a user.</p>
+        <p>Custom builds are kept for about 90 days and are removed afterwards; the link in the issue
+           stops working at that point, and the issue remains as the record of what was built.</p>
+
+        <h2>Older releases</h2>
+        <p>The <a href="./flasher.html">flasher</a> and the
+           <a href="./firmware.html">ESP Web Tools page</a> offer a release selector when the site
+           carries more than one version. Older folders are removed as newer releases arrive, so a
+           version that has been gone for a while cannot be flashed from this site - use the release
+           assets on <a href="https://github.com/trip5/ehRadio/releases">GitHub</a> for those.</p>
+    </div>
+
+    <div class="footer">
+        <p style="color: #6b7684; font-size: 14px;">
+            <a href="./flasher.html">Flasher</a> &middot;
+            <a href="./firmware.html">ESP Web Tools</a> &middot;
+            <a href="./myoptions/generator.html">myoptions generator</a>
+        </p>
+    </div>
+</body>
+</html>

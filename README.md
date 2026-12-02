@@ -63,6 +63,8 @@ with more codec support and ability to play high-bitrate streams.
 
   - [Web flasher](https://trip5.github.io/ehRadio/flasher.html)
     - updates will preserve your NVS preferences and filesystem
+  - [Custom firmware](https://trip5.github.io/ehRadio/build.html)
+    - build for your own board locally, or in the cloud by attaching two files to an issue
 
   - Internet OTA updates
     - make getting a new version easy-peasy
@@ -418,6 +420,7 @@ There are notes in the `libraries` folder regarding some of the "Frankenstein" o
 
 | Date       | Release Notes    |
 | ---------- | ---------------- |
+| 2026.12.02 | Online builds now possible... |
 | 2026.12.01 | Fixes to: buttons starting SD Offline Mode, new version check & auto-update, myoptions generator |
 | 2026.11.29 | Go-to buttons added, fixes to: scrolling text, playlist, SD pause, `DEEP_SLEEP_DISABLE`, I2C/SPI speeds |
 | 2026.11.26 | Fixes to: WebUI, bug fixes to display issues (priority, scroll timing, bitrate) |

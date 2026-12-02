@@ -13,6 +13,10 @@ on:
 
 env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+  # Older releases are copied into the site so the flasher can offer them. Each one is ~20 MB
+  # (nine app images plus bootloader, partitions and a filesystem image), against the 1 GB Pages limit.
+  RELEASES_TO_KEEP: '3'
+  SENTINEL_TAG: user-builds   # user builds live here; it is not a version
 
 permissions:
   contents: read
@@ -281,6 +285,82 @@ jobs:
           gh release download --repo ${{ github.repository }} --pattern '*.bin' --dir docs/firmware || echo "⚠️ No release binaries found to download."
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      # Each past release gets the same internal layout it has at the root - firmware-info.json,
+      # manifests/, firmware/ - so the manifests keep working untouched: ../firmware/... still
+      # resolves, one directory down. The index lists only folders that were actually completed.
+      - name: Stage older releases under docs/versions
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASES_TO_KEEP: ${{ env.RELEASES_TO_KEEP }}
+          SENTINEL_TAG: ${{ env.SENTINEL_TAG }}
+        run: |
+          python3 - <<'PY'
+          import json, os, pathlib, shutil, subprocess, urllib.request
+
+          repo = os.environ["GITHUB_REPOSITORY"]
+          keep = int(os.environ.get("RELEASES_TO_KEEP", "3"))
+          sentinel = os.environ.get("SENTINEL_TAG", "user-builds")
+          root = pathlib.Path("docs/versions")
+          raw = f"https://raw.githubusercontent.com/{repo}"
+
+          def fetch(url):
+              with urllib.request.urlopen(url, timeout=30) as response:
+                  return response.read().decode("utf-8")
+
+          listed = subprocess.run(
+              ["gh", "release", "list", "--limit", "20", "--json", "tagName,publishedAt,isPrerelease"],
+              capture_output=True, text=True, check=True)
+          releases = [
+              entry for entry in json.loads(listed.stdout or "[]")
+              if not entry.get("isPrerelease") and entry.get("tagName") != sentinel
+          ][:keep]
+
+          versions = []
+          for entry in releases:
+              tag = entry["tagName"]
+              folder = tag.replace("/", "_")
+              target = root / folder
+              shutil.rmtree(target, ignore_errors=True)
+              (target / "manifests").mkdir(parents=True)
+              (target / "firmware").mkdir(parents=True)
+              try:
+                  info_text = fetch(f"{raw}/{tag}/builds/releases/web_assets/firmware-info.json")
+                  info = json.loads(info_text)
+                  for variant in info.get("variants", []):
+                      manifest = variant.get("manifest")
+                      if not manifest:
+                          continue
+                      (root / folder / manifest).parent.mkdir(parents=True, exist_ok=True)
+                      (root / folder / manifest).write_text(
+                          fetch(f"{raw}/{tag}/builds/releases/web_assets/{manifest}"), encoding="utf-8")
+                  (target / "firmware-info.json").write_text(info_text, encoding="utf-8")
+                  download = subprocess.run(
+                      ["gh", "release", "download", tag, "--pattern", "*.bin",
+                       "--dir", str(target / "firmware")],
+                      capture_output=True, text=True)
+                  if download.returncode != 0:
+                      raise RuntimeError(download.stderr.strip().splitlines()[-1] if download.stderr else "download failed")
+                  count = len(list((target / "firmware").glob("*.bin")))
+                  versions.append({
+                      "tag": tag,
+                      "folder": f"versions/{folder}/",
+                      "date": entry.get("publishedAt", ""),
+                  })
+                  print(f"[OK] {tag}: {count} images")
+              except Exception as exc:
+                  shutil.rmtree(target, ignore_errors=True)
+                  print(f"::warning title=Version skipped::{tag}: {exc}")
+
+          root.mkdir(parents=True, exist_ok=True)
+          index = root / "index.json"
+          if versions:
+              index.write_text(json.dumps({"versions": versions}, indent=2) + "\n", encoding="utf-8")
+              print(f"[OK] versions/index.json: {', '.join(v['tag'] for v in versions)}")
+          else:
+              index.unlink(missing_ok=True)
+              print("::warning title=No versions staged::the flasher will use the current release only")
+          PY
 
       - name: Debug - Show docs structure before build
         run: |

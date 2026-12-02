@@ -63,6 +63,35 @@ SWAP_MARKERS = (
 COND_OPEN = {'if', 'ifdef', 'ifndef'}
 COND_MID  = {'else', 'elif'}
 
+# platformio mcu -> the chipFamily spelling ESP Web Tools / esptool-js compare against
+CHIP_FAMILIES = {
+    'esp32':   'ESP32',
+    'esp32s2': 'ESP32-S2',
+    'esp32s3': 'ESP32-S3',
+    'esp32c2': 'ESP32-C2',
+    'esp32c3': 'ESP32-C3',
+    'esp32c5': 'ESP32-C5',
+    'esp32c6': 'ESP32-C6',
+    'esp32h2': 'ESP32-H2',
+    'esp32p4': 'ESP32-P4',
+}
+
+
+def mcu_key(value):
+    """esp32s3 / ESP32-S3 / esp32_s3 -> 'esp32s3'."""
+    return (value or '').strip().lower().replace('-', '').replace('_', '')
+
+
+def mcu_to_chip_family(value):
+    """Accept either spelling from a myoptions.h comment, return the flasher spelling."""
+    key = mcu_key(value)
+    if key in CHIP_FAMILIES:
+        return CHIP_FAMILIES[key]
+    match = re.match(r'^esp32([a-z])(\d+)$', key)
+    if match:
+        return f'ESP32-{match.group(1).upper()}{match.group(2)}'
+    return value
+
 
 def _strip_comments(content):
     """Remove block comments and lines starting with // so commented-out #defines are ignored."""
@@ -82,6 +111,9 @@ def parse_myoptions_h(myoptions_path):
     Format expected:
       #define FIRMWARE "filename.bin" // "board_env", "chip_family", "Contributor"
       #define FIRMWARE_NAME "Friendly Name" // "optional_url"
+
+    chip_family may be either the platformio mcu (esp32s3) or the flasher spelling
+    (ESP32-S3); mcu_to_chip_family() resolves both when the manifests are written.
 
         Returns:
             firmwares          - list of 5-tuples (board_env, chip_family, fw_env, friendly_name, contributor)
@@ -305,7 +337,13 @@ def validate_build_naming(script_dir):
         expected = [f'{folder.name}_{env}.bin' for env in pio_envs]
         location = f'builds/{folder.name}/myoptions.h'
 
-        for _board_env, _chip_family, fw_env, _friendly_name, contributor in firmwares:
+        for _board_env, chip_family, fw_env, _friendly_name, contributor in firmwares:
+            if mcu_to_chip_family(chip_family) not in CHIP_FAMILIES.values():
+                errors.append(
+                    f'{location}: chip family "{chip_family}" is not recognised\n'
+                    f'      use the mcu spelling (esp32s3) or the flasher spelling (ESP32-S3), one of: '
+                    + ', '.join(CHIP_FAMILIES.values())
+                )
             filename = f'{fw_env}.bin'
             if filename not in expected:
                 errors.append(
@@ -446,14 +484,15 @@ def generate_esp_web_tools_manifests(firmwares, output_dir, version='', filesyst
         version = get_version_from_options_h()
 
     for board_env, chip_family, fw_env, friendly_name, _ in firmwares:
-        bl_offset = 0 if chip_family == 'ESP32-S3' else 4096
+        # S3 boots from 0x0; every other ESP32 variant from 0x1000
+        bl_offset = 0 if mcu_key(chip_family) == 'esp32s3' else 4096
         manifest = {
             'name': f'ehRadio - {friendly_name}',
             'version': version,
             'funding_url': 'https://github.com/sponsors/trip5',
             'builds': [
                 {
-                    'chipFamily': chip_family,
+                    'chipFamily': mcu_to_chip_family(chip_family),
                     'parts': [
                         {'path': f'../firmware/{board_env}_bootloader.bin', 'offset': bl_offset},
                         {'path': f'../firmware/{board_env}_partitions.bin', 'offset': 32768},

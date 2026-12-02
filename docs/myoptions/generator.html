@@ -42,6 +42,13 @@
       font-size: 1.05rem;
       margin: -24px 0 24px 0;
     }
+    .name-warning {
+      text-align: center;
+      color: #ffc0c0;
+      font-weight: bold;
+      font-size: 0.85rem;
+      margin-top: 8px;
+    }
     #content {
       width: 100%;
       max-width: 960px;
@@ -637,6 +644,7 @@
     <button class="gen-btn" onclick="copyFile('options')">Copy myoptions.h</button>
     <button class="gen-btn" onclick="copyFile('platformio')">Copy platformio.ini</button>
     <button class="gen-btn" onclick="copyLink()">Copy Link</button>
+    <button class="gen-btn" id="copy-local-btn" style="display:none" onclick="copyLocalLink()">Copy Local Link</button>
   </div>
 
   <!-- Pin Configuration Preview -->
@@ -652,11 +660,11 @@
   <div class="gen-section hidden" id="json-section">
     <div class="gen-section-title"><span>Decoded URL State</span></div>
     <div id="json-verdict" class="json-verdict"></div>
-    <div class="json-legend">sv format version &middot; bn board &middot; dd/dn display &middot; ad/an audio &middot; ci inputs &middot; cp peripherals &middot; cs SPI buses &middot; co optional defines &middot; cd defaults &middot; p pins &middot; v values &middot; xe/xd extras</div>
+    <div class="json-legend">sv format version &middot; bn board &middot; dd/dn display &middot; fn firmware name &middot; by builder &middot; ad/an audio &middot; ci inputs &middot; cp peripherals &middot; cs SPI buses &middot; co optional defines &middot; cd defaults &middot; p pins &middot; v values &middot; xe/xd extras</div>
     <pre id="json-text" class="json-text"></pre>
   </div>
 </div>
 
-<script src="generator.js?v=2026.11"></script>
+<script src="generator.js?v=2026.14"></script>
 </body>
 </html>

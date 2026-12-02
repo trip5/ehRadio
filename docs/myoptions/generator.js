@@ -45,12 +45,40 @@ var gData = {
   peripherals: [],
   locale: [],
   timezones: {},
-  defaults: [],
-  name: []
+  defaults: []
 };
 
 var gPioIni = '';  // platformio.ini template text
-var gVersion = '2026.11';   // bump with any behaviour change; generator.html carries it as ?v=
+var gVersion = '2026.14';   // bump with any behaviour change; generator.html carries it as ?v=
+
+// ============================================================
+// Extended Firmware File block: builder name + release metadata
+// ============================================================
+var _urlStarred = false;       // the link asked for it with a leading * in the fragment
+var _payloadExtended = false;  // the link already carried eu or a builder name
+var _extendedMode = false;     // effective: starred, or already described by the payload
+
+// platformio mcu -> the chipFamily spelling the flasher manifests need
+var CHIP_FAMILIES = {
+  esp32: 'ESP32', esp32s2: 'ESP32-S2', esp32s3: 'ESP32-S3',
+  esp32c2: 'ESP32-C2', esp32c3: 'ESP32-C3', esp32c5: 'ESP32-C5',
+  esp32c6: 'ESP32-C6', esp32h2: 'ESP32-H2', esp32p4: 'ESP32-P4'
+};
+
+function mcuKey(value) {
+  return String(value || '').toLowerCase().replace(/[-_]/g, '');
+}
+
+function chipFamilyFromMcu(mcu) {
+  var key = mcuKey(mcu);
+  if (CHIP_FAMILIES[key]) return CHIP_FAMILIES[key];
+  var m = key.match(/^esp32([a-z])(\d+)$/);
+  return m ? 'ESP32-' + m[1].toUpperCase() + m[2] : '';
+}
+
+function boardMcu(bd) {
+  return (bd && bd['board_build.mcu']) ? String(bd['board_build.mcu']) : '';
+}
 
 // ============================================================
 // Bootstrap: fetch all JSON files in sequence
@@ -79,7 +107,6 @@ Promise.all([
   fetchJSON('locale.json'),
   fetchJSON('timezones.json'),
   fetchJSON('defaults.json'),
-  fetchJSON('name.json'),
   fetchText('platformio.ini')
 ]).then(function(results) {
   gData.boards     = results[0];
@@ -91,8 +118,7 @@ Promise.all([
   gData.locale     = results[6];
   var tzRaw        = results[7];
   gData.defaults   = results[8];
-  gData.name       = results[9];
-  gPioIni          = results[10];
+  gPioIni          = results[9];
 
   // timezones.json: ["Time Zone", {"Africa/Abidjan":"GMT0"}, {"Africa/Accra":"GMT0"}, ...]
   // Each timezone is its own object in the array. Merge them all.
@@ -168,7 +194,7 @@ function buildPage() {
   var root = document.getElementById('gen-root');
   root.innerHTML = '';
 
-  // 1. Name section (from name.json)
+  // 1. Firmware File section (declared in firmwareFileFields)
   root.appendChild(buildNameSection());
 
   // 2. Board section
@@ -204,6 +230,9 @@ function buildPage() {
 
   // Show buttons
   document.getElementById('buttons-area2').style.display = 'flex';
+  // A local checkout gets the extra button; the published page does not need it
+  var localBtn = document.getElementById('copy-local-btn');
+  if (localBtn && isLocalPage()) localBtn.style.display = '';
 
   // Wire up preview debounce (document-level, one-time setup)
   document.addEventListener('input', schedulePreviewUpdate);
@@ -215,21 +244,59 @@ function buildPage() {
 // ============================================================
 // Name section
 // ============================================================
+// BUILDER_NAME is not a firmware define: it composes FIRMWARE and implies ENABLE_UPDATER
+function firmwareFileFields() {
+  return [
+    { define: 'FIRMWARE_NAME', type: 'text', optional: false, comment: "your ehRadio's name" },
+    { define: 'BUILDER_NAME', type: 'text', optional: false, extended: true,
+      label: 'Builder Name',
+      comment: "the builder's folder name in builds folder, no spaces; writes the release FIRMWARE line, non-empty activates ENABLE_UPDATER" }
+  ];
+}
+
 function buildNameSection() {
-  var meta = getSectionMeta(gData.name);
-  var item = meta.items[0];
+  var sec = makeSection('Firmware File',
+    'Give your build a name!\n\nDo not use short words like: check, data, debug, error, mode, name, ok, run, state, status, test, type, value!');
 
-  var sec = makeSection(meta.title || 'Firmware Name', meta.info);
-  var row = document.createElement('div');
-  row.className = 'ctrl-row';
+  firmwareFileFields().forEach(function(def) {
+    var row = document.createElement('div');
+    row.className = 'ctrl-row';
+    var cell = makeDefineCell(def, 'name', null, null);
+    // Naming the builder needs the * unlock
+    if (def.extended) cell.classList.add('extended-cell', 'hidden');
+    row.appendChild(cell);
+    sec.appendChild(row);
+  });
 
-  if (item && item.defines) {
-    item.defines.forEach(function(def) {
-      var cell = makeDefineCell(def, 'name', null, null);
-      row.appendChild(cell);
-    });
-  }
-  sec.appendChild(row);
+  // Indicator, not a control: a Builder Name is what defines it
+  var upRow = document.createElement('div');
+  upRow.className = 'ctrl-row updater-row hidden';
+  var upCell = document.createElement('div');
+  upCell.className = 'ctrl-cell';
+  var upLbl = document.createElement('div');
+  upLbl.className = 'ctrl-label mandatory';
+  upLbl.textContent = 'ENABLE_UPDATER';
+  var upHelp = document.createElement('span');
+  upHelp.className = 'help-btn';
+  upHelp.textContent = '?';
+  upHelp.title = 'Help';
+  upHelp.onclick = function(e) {
+    e.stopPropagation();
+    showHelp('ENABLE_UPDATER', 'written whenever a Builder Name is set');
+  };
+  upLbl.appendChild(upHelp);
+  upCell.appendChild(upLbl);
+  upRow.appendChild(upCell);
+  sec.appendChild(upRow);
+
+  var builderCtl = sec.querySelector('[data-define="BUILDER_NAME"]');
+  if (builderCtl) builderCtl.addEventListener('input', refreshExtendedMode);
+
+  var warn = document.createElement('div');
+  warn.className = 'name-warning hidden';
+  warn.id = 'name-warning';
+  sec.appendChild(warn);
+
   return sec;
 }
 
@@ -1004,7 +1071,7 @@ function makeDefineCell(def, scopeId, extraClass, parentCheckId) {
     chk.type = 'checkbox';
     chk.dataset.optFor = defName;
     var nameSpan = document.createElement('span');
-    nameSpan.textContent = defName;
+    nameSpan.textContent = def.label || defName;
     lbl.appendChild(chk);
     lbl.appendChild(nameSpan);
     if (def.comment) {
@@ -1012,7 +1079,7 @@ function makeDefineCell(def, scopeId, extraClass, parentCheckId) {
       helpBtn.className = 'help-btn';
       helpBtn.textContent = '?';
       helpBtn.title = 'Help';
-      helpBtn.onclick = function(e) { e.preventDefault(); e.stopPropagation(); showHelp(defName, def.comment); };
+      helpBtn.onclick = function(e) { e.preventDefault(); e.stopPropagation(); showHelp(def.label || defName, def.comment); };
       lbl.appendChild(helpBtn);
     }
     cell.appendChild(lbl);
@@ -1050,12 +1117,12 @@ function makeDefineCell(def, scopeId, extraClass, parentCheckId) {
     // Mandatory - just label + control
     var lblDiv = document.createElement('div');
     lblDiv.className = 'ctrl-label mandatory';
-    lblDiv.textContent = defName;
+    lblDiv.textContent = def.label || defName;
     if (def.comment) {
       var helpBtn2 = document.createElement('span');
       helpBtn2.className = 'help-btn';
       helpBtn2.textContent = '?';
-      helpBtn2.onclick = function(e) { e.stopPropagation(); showHelp(defName, def.comment); };
+      helpBtn2.onclick = function(e) { e.stopPropagation(); showHelp(def.label || defName, def.comment); };
       lblDiv.appendChild(helpBtn2);
     }
     cell.appendChild(lblDiv);
@@ -1838,6 +1905,7 @@ function buildPreviewText() {
 function updatePreview() {
   var el = document.getElementById('preview-text');
   if (el) el.textContent = buildPreviewText();
+  validateBuilderName();
   updateJsonDebug();   // same debounce as the pin preview
 }
 
@@ -1936,18 +2004,26 @@ function outputFlagLine(define) {
 }
 
 function outputNameSection() {
-  var meta = getSectionMeta(gData.name);
-  if (!meta.items.length) return '';
-  var out = sectionHeader(meta.title || 'Firmware File & Board');
-  var item = meta.items[0];
-  if (item && item.defines) {
-    item.defines.forEach(function(def) {
-      var ctrl = findVisibleControl(def.define, null);
-      if (!ctrl) return;
-      var val = getControlValue(ctrl, def.type);
-      out += outputLine(def.define, formatValue(val, def.type, def.define), def.comment || null);
-    });
+  if (extendedActive()) return outputExtendedFirmwareBlock('Firmware File');
+  var def = firmwareFileFields()[0];   // FIRMWARE_NAME is the whole old-style block
+  var out = sectionHeader('Firmware File');
+  var ctrl = findVisibleControl(def.define, null);
+  if (ctrl) {
+    out += outputLine(def.define, formatValue(getControlValue(ctrl, def.type), def.type, def.define), def.comment);
   }
+  return out;
+}
+
+// The release pipeline parses these lines: spacing and the // are not cosmetic
+function outputExtendedFirmwareBlock(title) {
+  var bd = gData.boardData || {};
+  var builder = builderNameValue();
+  var out = sectionHeader(title || 'Firmware File');
+  out += '#define FIRMWARE "' + builder + '_' + firmwareEnvName() + '.bin" // "' +
+         (bd.env || '') + '", "' + boardMcu(bd) + '", "' + builder + '"\n';
+  out += '#define FIRMWARE_NAME "' + textControlValue('FIRMWARE_NAME') + '" // "' +
+         buildShareUrl() + '"\n';
+  out += '#define ENABLE_UPDATER // enables online updates\n';
   return out;
 }
 
@@ -2257,6 +2333,91 @@ function formatValue(val, type, defineName) {
   return String(val);
 }
 
+// Trimmed text of a visible control, for values that compose other output
+function textControlValue(defineName) {
+  var ctrl = findVisibleControl(defineName, null);
+  return ctrl ? String(ctrl.value).trim() : '';
+}
+
+function builderNameValue() {
+  return textControlValue('BUILDER_NAME');
+}
+
+function isFirmwareFileField(defineName) {
+  return defineName === 'FIRMWARE_NAME' || defineName === 'BUILDER_NAME';
+}
+
+// Set a define's control without the visibility rule, for restoring a link
+function setDefineValue(defineName, val) {
+  document.querySelectorAll('[data-define="' + defineName + '"]').forEach(function(el) {
+    if (el.tagName === 'SELECT') el.value = val;
+    else if (el.type === 'radio') el.checked = (el.value === String(val));
+    else if (el.type !== 'checkbox') el.value = val;
+  });
+}
+
+// The [env:...] name, derived from FIRMWARE_NAME exactly as platformio.ini is
+function firmwareEnvName() {
+  var name = textControlValue('FIRMWARE_NAME') || 'my_ehradio';
+  return name.toLowerCase().replace(/[^a-z0-9_]/g, '_').replace(/^_+|_+$/g, '') || 'my_ehradio';
+}
+
+// A builder name becomes a folder and an asset prefix, so it must be a plain segment.
+// Empty is not an error: the * link exists to open the field so it can be filled in.
+function validateBuilderName() {
+  var el = document.getElementById('name-warning');
+  if (!el) return true;
+  var msg = '';
+  if (_extendedMode) {
+    var b = builderNameValue();
+    if (b && !/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(b)) {
+      msg = 'Builder Name must be a folder name: letters, digits, dot, dash or underscore, no spaces.';
+    } else if (!boardMcu(gData.boardData)) {
+      msg = 'This board has no board_build.mcu, so the FIRMWARE chip field cannot be written.';
+    }
+  }
+  el.textContent = msg;
+  el.classList.toggle('hidden', !msg);
+  return msg === '';
+}
+
+// The extended block needs a builder name: without one the output is the old style
+function extendedActive() {
+  return _extendedMode && builderNameValue() !== '';
+}
+
+function setExtendedVisible(on) {
+  document.querySelectorAll('.extended-cell').forEach(function(cell) {
+    cell.classList.toggle('hidden', !on);
+  });
+}
+
+function setUpdaterVisible(on) {
+  document.querySelectorAll('.updater-row').forEach(function(row) {
+    row.classList.toggle('hidden', !on);
+  });
+}
+
+// The payload unlocks the section on its own once it names a builder
+function stateHasExtended(state) {
+  if (!state) return false;
+  if (typeof state.by === 'string' && state.by.trim() !== '') return true;
+  var v = state.v || {};   // links written before by existed
+  return typeof v.BUILDER_NAME === 'string' && v.BUILDER_NAME.trim() !== '';
+}
+
+// Effective extended mode: the * marker, or a link that already names a builder
+function refreshExtendedMode() {
+  var on = _urlStarred || _payloadExtended;
+  if (on !== _extendedMode) {
+    _extendedMode = on;
+    setExtendedVisible(on);
+    updatePreview();
+  }
+  setUpdaterVisible(_extendedMode && builderNameValue() !== '');
+  validateBuilderName();
+}
+
 // ============================================================
 // SPI assignments for summary comment
 // ============================================================
@@ -2429,14 +2590,12 @@ function generatePlatformioIni() {
   if (!bd) return '; No board selected\n';
 
   // Get firmware name for the env
-  var firmwareNameCtrl = document.querySelector('[data-define="FIRMWARE_NAME"]');
-  var firmwareName = firmwareNameCtrl ? firmwareNameCtrl.value : 'my_ehradio';
-  var envName = firmwareName.toLowerCase().replace(/[^a-z0-9_]/g, '_').replace(/^_+|_+$/g, '') || 'my_ehradio';
+  var firmwareName = textControlValue('FIRMWARE_NAME') || 'my_ehradio';
+  var envName = firmwareEnvName();
 
   // Compute shareable URL to embed in the platformio.ini header comment
-  var pioState = serializeState();
-  var pioCompressed = LZString.compressToBase64(JSON.stringify(pioState));
-  var shareableUrl = window.location.href.split('#')[0] + '#' + encodeURIComponent(pioCompressed);
+  // Same URL the Copy Link button produces, * included when it is needed
+  var shareableUrl = buildShareUrl();
 
   // Build the header using simple [radio_name] / [url] placeholder replacement
   var header = buildPioHeader(firmwareName, shareableUrl);
@@ -2626,16 +2785,16 @@ function getFile(type) {
     var content2 = generatePlatformioIni();
     downloadFile('platformio.ini', content2);
   }
-  window.location.href = buildShareUrl();
+  updateAddressBar();
 }
 
 function copyFile(type) {
   var content = type === 'options' ? generateOptionsH() : generatePlatformioIni();
   navigator.clipboard.writeText(content).then(function() {
-    window.location.href = buildShareUrl();
+    updateAddressBar();
     showAlert('info', type === 'options' ? 'myoptions.h copied to clipboard!' : 'platformio.ini copied to clipboard!', 2500);
   }, function() {
-    window.location.href = buildShareUrl();
+    updateAddressBar();
     showAlert('error', 'Could not copy to clipboard.', 3000);
   });
 }
@@ -2653,10 +2812,34 @@ function downloadFile(filename, text) {
 // ============================================================
 // Copy link (state -> LZ-string -> URL hash)
 // ============================================================
+var CANONICAL_URL = 'https://trip5.github.io/ehRadio/myoptions/generator.html';
+
+function stateHash() {
+  // Never writes the * prefix: it is an input-only unlock for one editing session
+  return encodeURIComponent(LZString.compressToBase64(JSON.stringify(serializeState())));
+}
+
+// What gets copied, and written into myoptions.h: always the published page
 function buildShareUrl() {
-  var state = serializeState();
-  var compressed = LZString.compressToBase64(JSON.stringify(state));
-  return window.location.href.split('#')[0] + '#' + encodeURIComponent(compressed);
+  return CANONICAL_URL + '#' + stateHash();
+}
+
+// Where this browser actually lives
+function buildLocalUrl() {
+  return window.location.href.split('#')[0] + '#' + stateHash();
+}
+
+// Never navigate with the canonical URL, or a local copy jumps to the live site
+function updateAddressBar() {
+  window.location.href = buildLocalUrl();
+}
+
+function pageBase() {
+  return window.location.href.split('#')[0].split('?')[0];
+}
+
+function isLocalPage() {
+  return pageBase() !== CANONICAL_URL;
 }
 
 var _checkUrlOnNext = false;   // set when a link is opened; the next panel update reports it
@@ -2692,12 +2875,22 @@ function setUrlWarning(on, text) {
   el.classList.toggle('hidden', !on);
 }
 
+// The fragment body, minus the leading * that requests the extended block
+function hashFragment() {
+  var hash = window.location.hash;
+  if (!hash || hash.length < 2) return { present: false, raw: '', starred: false };
+  var body = hash.substring(1);
+  var starred = body.charAt(0) === '*';
+  if (starred) body = body.substring(1);
+  return { present: body.length > 0, raw: body, starred: starred };
+}
+
 // The payload currently in the URL bar, or null when there is none
 function stateFromHash() {
-  var hash = window.location.hash;
-  if (!hash || hash.length < 2) return null;
+  var frag = hashFragment();
+  if (!frag.present) return null;
   try {
-    return JSON.parse(LZString.decompressFromBase64(decodeURIComponent(hash.substring(1))));
+    return JSON.parse(LZString.decompressFromBase64(decodeURIComponent(frag.raw)));
   } catch (e) {
     return null;
   }
@@ -2752,10 +2945,10 @@ function repairJsonPrefix(text) {
 
 // Best effort from a cut-short fragment; null when nothing usable survives
 function recoverStateFromHash() {
-  var hash = window.location.hash;
-  if (!hash || hash.length < 2) return null;
+  var frag = hashFragment();
+  if (!frag.present) return null;
   var raw, keep = 0;
-  try { raw = decodeURIComponent(hash.substring(1)); } catch (e) { return null; }
+  try { raw = decodeURIComponent(frag.raw); } catch (e) { return null; }
 
   while (keep < raw.length && /[A-Za-z0-9+/=]/.test(raw.charAt(keep))) keep++;
   var b64 = raw.substring(0, keep).replace(/=+$/, '');
@@ -2866,21 +3059,42 @@ function updateJsonDebug() {
   setUrlWarning(_urlProblem, URL_WARNING_TEXT);
 }
 
+// The share link is the published page; on failure hand the text over, never
+// silently leave the address bar holding a link that will not work for anyone else
 function copyLink() {
   var url = buildShareUrl();
 
-  if (window.location.protocol !== 'http:' && window.location.protocol !== 'https:') {
-    window.location.href = url;
-    showAlert('warning', 'Local file: link updated in address bar. Copy it manually.', 4000);
+  if (!navigator.clipboard) {
+    updateAddressBar();
+    window.prompt('Clipboard unavailable - copy this share link:', url);
     return;
   }
 
   navigator.clipboard.writeText(url).then(function() {
-    window.location.href = url;
-    showAlert('info', 'Link copied to clipboard!', 2500);
+    updateAddressBar();
+    showAlert('info', 'Share link copied (published generator page).', 2500);
   }, function() {
-    window.location.href = url;
-    showAlert('warning', 'Link updated in address bar.', 3000);
+    updateAddressBar();
+    window.prompt('Could not copy - here is the share link:', url);
+  });
+}
+
+// Same as before this change: the URL of the page this browser is on
+function copyLocalLink() {
+  var url = buildLocalUrl();
+
+  if (!navigator.clipboard) {
+    updateAddressBar();
+    window.prompt('Clipboard unavailable - copy this local link:', url);
+    return;
+  }
+
+  navigator.clipboard.writeText(url).then(function() {
+    updateAddressBar();
+    showAlert('info', 'Local link copied (it only opens on this machine).', 2500);
+  }, function() {
+    updateAddressBar();
+    window.prompt('Could not copy - here is the local link:', url);
   });
 }
 
@@ -2992,12 +3206,20 @@ function serializeState() {
   });
   if (co.length) state.co = co;
 
-  // Checked default items (by define name)
+  // Checked default items (by define name); the updater only exists with a builder
   var cd = [];
   document.querySelectorAll('input[type="checkbox"][data-def-item]').forEach(function(chk) {
-    if (chk.checked) cd.push(chk.dataset.defItem);
+    if (!chk.checked) return;
+    if (chk.dataset.defItem === 'ENABLE_UPDATER' && !extendedActive()) return;
+    cd.push(chk.dataset.defItem);
   });
   if (cd.length) state.cd = cd;
+
+  // The two Firmware File fields travel at the top level, not in the value map
+  var fnValue = textControlValue('FIRMWARE_NAME');
+  if (fnValue) state.fn = fnValue;
+  var byValue = builderNameValue();
+  if (byValue) state.by = byValue;
 
   // Pin values by define, blanks included so decode can clear a pin
   var pinEntries = [];
@@ -3028,6 +3250,7 @@ function serializeState() {
   });
   document.querySelectorAll('input[data-define]').forEach(function(inp) {
     if (inp.type === 'radio' || inp.type === 'checkbox') return;
+    if (isFirmwareFileField(inp.dataset.define)) return;   // travels as fn / by
     if (inp.dataset.type === 'pin') return;
     if (isElementVisible(inp)) v[inp.dataset.define] = inp.value;
   });
@@ -3047,16 +3270,19 @@ var _stateGen = 0;
 function loadStateFromHash() {
   var gen = ++_stateGen;
   _urlRecovered = null;
-  var hash = window.location.hash;
-  if (!hash || hash.length < 2) {
+  _payloadExtended = false;
+  var frag = hashFragment();
+  if (!frag.present) {
     // No state - trigger initial board load
+    _urlStarred = false;
     onBoardChange(false);
     return;
   }
+  _urlStarred = frag.starred;
   try {
-    var compressed = decodeURIComponent(hash.substring(1));
-    var json = LZString.decompressFromBase64(compressed);
+    var json = LZString.decompressFromBase64(decodeURIComponent(frag.raw));
     var state = JSON.parse(json);
+    _payloadExtended = stateHasExtended(state);
     // Blank baseline: nothing the link omits may be filled in from board defaults.
     clearStateQuiet();
     _checkUrlOnNext = true;
@@ -3068,6 +3294,7 @@ function loadStateFromHash() {
     if (salvaged) {
       console.warn('State in the URL hash was incomplete; recovered what survived.', e);
       _urlRecovered = salvaged.payload;
+      _payloadExtended = stateHasExtended(salvaged.payload);
       clearStateQuiet();
       applyState(salvaged.payload, gen);
       return;
@@ -3267,6 +3494,13 @@ function applyStateNew(state) {
     var xLbl = xChk.nextElementSibling;
     if (xLbl) xLbl.style.color = '#fff';
   }
+
+  // Firmware File fields travel as fn / by; older links carried them inside v
+  if (typeof state.fn === 'string' && state.fn !== '') setDefineValue('FIRMWARE_NAME', state.fn);
+  if (typeof state.by === 'string' && state.by !== '') setDefineValue('BUILDER_NAME', state.by);
+
+  // The updater define doubles as the unlock for the extended block
+  refreshExtendedMode();
 }
 
 // ============================================================

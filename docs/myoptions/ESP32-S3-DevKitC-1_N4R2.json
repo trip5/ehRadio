@@ -3,6 +3,7 @@
     "name": "ESP32-S3-DevKitC-1 N4R2 (4MB Flash 2MB PSRAM)",
     "env": "esp32_s3_n8r8",
     "board": "esp32-s3-devkitc-1",
+    "board_build.mcu": "esp32s3",
     "upload_speed": "921600",
     "build_flags": "-DBOARD_HAS_PSRAM -DARDUINO_USB_MODE=1",
     "board_build.arduino.memory_type": "qio_opi",

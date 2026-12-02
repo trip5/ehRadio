@@ -320,6 +320,45 @@ is defined. They share their defect classes, and the same bug has repeatedly app
 - Sets many user defaults that flow into `config_t` via macros.
 - Enables/disables many runtime features by compile-time macro presence.
 
+### Cloud build (`builds/cloud_build.py`, `.github/workflows/cloud-build.yml`)
+- **Contract**: an open issue whose title contains `firmware`, carrying `myoptions.h` and `platformio.ini`
+  as attachments with exactly those names, is built from the current release tag. The one comment the
+  workflow writes is edited in place and holds the download link, a
+  `flasher.html?board=...&name=...&asset=...` link, and `<!-- firmware-build: <asset> -->`. That marker
+  is what makes a second comment, a reopen or a manual re-run a no-op; the reporter cannot edit a bot
+  comment, so authorising a rebuild is the maintainer deleting it.
+- **The uploaded ini is never executed.** `cloud_build.py` emits the release's own
+  `builds/generator/platformio.ini` plus a board and an env section rebuilt from an allowlist: `board`,
+  `board_build.*`, `board_upload.*`, `upload_speed`, `-D...` flags (and `-mfix-esp32-psram-cache-issue`),
+  `${library.X}` deps that exist in the template, and `+<libraries/NAME/*>` filters whose folder exists.
+  `extra_scripts`, a remote `lib_deps`, a foreign section or a second env is refused with the offending
+  key named. `myoptions.h` is capped at 64 KB, must carry the `#ifndef myoptions_h` guard, and may not
+  `#include`, `#include_next` or `#pragma`; its `FIRMWARE` value is rewritten to the published asset name,
+  which is `<github-user>_<env>_<issue>.bin`.
+- **A rejection is quoted back to the reporter**: the workflow passes `--reason <file>`, the validator
+  writes one line there for any failure (including an unexpected exception), and the comment shows that
+  line in bold plus the validator's output in a collapsed block. An empty log means the attachment
+  download failed, and the comment says so instead of showing a blank reason.
+- **Retention**: `RETENTION_DAYS` (90) in `cloud-build.yml` prunes the `user-builds` prerelease, and the
+  pruning step in `build-release-firmware.yml` skips that tag for the same reason - its assets are what
+  finished issues link to.
+- **A release asset cannot be read by the page.** `github.com` sends no CORS header on the 302 to the
+  asset CDN (measured 2026.12.02), so the flasher treats the asset URL as a navigation - a Download
+  button - and the **Custom firmware** file picker is the only way the bytes reach the browser. The app
+  image is the only part replaced; bootloader, partitions and filesystem come from the chosen variant.
+
+### Release versions on the site (`docs/versions/<tag>/`, `versions/index.json`)
+- `build-deploy-page.yml` copies the newest `RELEASES_TO_KEEP` (3) non-prerelease releases into
+  `docs/versions/<tag>/` with today's layout (`firmware-info.json`, `manifests/`, `firmware/`), which is
+  why the manifests' `../firmware/...` paths need no change at all.
+- `versions/index.json` is written from folders that completed, newest first. Both `flasher.html` and
+  `firmware.html` read it, default to its first entry and use `?version=<tag>` to preselect; a missing
+  index leaves the page on the root copy, which is the pre-version behaviour.
+- The root `firmware-info.json`, `manifests/` and `firmware/` stay for old links, ESP Web Tools and the
+  preserve-published-assets logic. Cost: about 20 MB per version, against the 1 GB Pages limit.
+- Variants in `firmware-info.json` carry `board` (the board env) so `flasher.html?board=` can preselect
+  a variant without fetching every manifest.
+
 ### `src/core/options.h`
 - Canonical fallback defaults and compile flags.
 - Includes `myoptions.h` when present.

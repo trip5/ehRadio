@@ -3,6 +3,7 @@
     "name": "ESP32-DevKitC (WROVER-E: 8MB Flash 8MB PSRAM) (38 Pin)",
     "env": "esp32-wrover",
     "board": "esp-wrover-kit",
+    "board_build.mcu": "esp32",
     "upload_speed": "921600",
     "build_flags": "-DBOARD_HAS_PSRAM -mfix-esp32-psram-cache-issue",
     "board_build.partitions": "builds/partitions/default_8MB.csv",

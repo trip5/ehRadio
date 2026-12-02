@@ -42,6 +42,19 @@ jobs:
       - name: OK
         run: echo "✅ Branch check passed."
 
+  # -------------------------------------------------------------------------
+  # The cloud build validator is the trust boundary for an untrusted upload, so its
+  # rejection cases run on every PR instead of being trusted to review.
+  # -------------------------------------------------------------------------
+  cloud-build-tooling:
+    name: Cloud build validator
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Malicious configs must be refused
+        run: python builds/cloud_build.py --self-test
+      - name: The contributor configs must still pass
+        run: python builds/cloud_build.py --check
 
 
   # -------------------------------------------------------------------------

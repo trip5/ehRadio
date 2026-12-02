@@ -4,3 +4,4 @@
 /myoptions.h
 *.lck
 /.build_all/
+/docs/versions/

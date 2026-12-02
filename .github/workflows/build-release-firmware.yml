@@ -296,9 +296,29 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
+      # The same keep_latest: 10 the action did, except the user-builds sentinel is exempt. Its
+      # assets are what finished cloud build issues link to, and the retention step in cloud-build.yml
+      # is the only thing allowed to remove one. Tags are left in place, as the action did.
       - name: Delete old releases and assets
-        uses: dev-drprasad/delete-older-releases@v0.3.3
-        with:
-          keep_latest: 10
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          KEEP_LATEST: '10'
+          SENTINEL_TAG: 'user-builds'
+        run: |
+          gh release list --limit 500 --json tagName,createdAt \
+            -q '.[] | [.tagName, .createdAt] | @tsv' > /tmp/releases.tsv
+          kept=0
+          while IFS=$'\t' read -r tag created; do
+            [ -n "$tag" ] || continue
+            if [ "$tag" = "$SENTINEL_TAG" ]; then
+              echo "Keeping $tag (user builds are pruned by their own retention rule)"
+              continue
+            fi
+            kept=$((kept + 1))
+            if [ "$kept" -le "$KEEP_LATEST" ]; then
+              continue
+            fi
+            echo "Deleting release $tag"
+            gh release delete "$tag" --yes || true
+          done < /tmp/releases.tsv

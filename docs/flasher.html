@@ -444,11 +444,33 @@
                 After connecting to to the network, the WebUI files will then be downloaded.
             </div>
 
+            <div class="firmware-selector" id="version-wrap" style="display: none;">
+                <label for="version-select">Release:</label>
+                <select id="version-select"></select>
+            </div>
+
             <div class="firmware-selector">
                 <label for="firmware-select">Select Firmware:</label>
                 <select id="firmware-select">
                     <option value="">Loading available firmware...</option>
                 </select>
+            </div>
+
+            <!-- Shown only for a link carrying ?name= and ?asset=, from a cloud build comment. -->
+            <div class="note hidden" id="build-banner">
+                <strong id="build-name">This build</strong> was compiled for the person who sent this
+                link. <a id="build-download" href="#" style="color: #0273a5; font-weight: 600;">Download it</a>,
+                then choose that file in <em>Custom firmware</em> below - the page cannot read a GitHub
+                release file by itself.
+            </div>
+
+            <div class="firmware-selector">
+                <label for="custom-file">Custom firmware (.bin) - optional</label>
+                <input type="file" id="custom-file" accept=".bin,application/octet-stream">
+                <div id="custom-file-note" style="font-size: 13px; color: #6b7684; margin-top: 6px;">
+                    Only the application image is replaced. The bootloader, partitions and filesystem
+                    still come from the firmware selected above, so select the board you built for.
+                </div>
             </div>
 
             <div class="field checkbox">
@@ -561,6 +583,8 @@
             <h3>No luck here?</h3>
             <ul style="line-height: 1.7;">
                 <li>Try the <a href="./firmware.html" style="color: #0273a5;">ESP Web Tools flasher</a>.</li>
+                <li>Need a firmware for your own hardware? <a href="./build.html" style="color: #0273a5;">Build one</a>
+                    - locally, or in the cloud from an issue with two files attached.</li>
             </ul>
         </div>
     </div>
@@ -630,6 +654,13 @@
         const $ = (id) => document.getElementById(id);
 
         const firmwareSelect = $('firmware-select');
+        const versionSelect = $('version-select');
+        const versionWrap = $('version-wrap');
+        const customFile = $('custom-file');
+        const customFileNote = $('custom-file-note');
+        const buildBanner = $('build-banner');
+        const buildName = $('build-name');
+        const buildDownload = $('build-download');
         const eraseFirst = $('erase-first');
         const flashBaudSelect = $('flash-baud');
         const flashButton = $('flash-button');
@@ -665,6 +696,9 @@
         // State
         // ---------------------------------------------------------------------------
         let firmwareData = null;
+        let releaseBase = PAGES_BASE;   // root, or versions/<tag>/ once the index lists versions
+        let customApp = null;           // { name, data } from the optional file field
+        const request = new URLSearchParams(window.location.search);
         let esptoolPromise = null;
         let improvSdkPromise = null;
 
@@ -885,9 +919,41 @@
         // ---------------------------------------------------------------------------
         // Firmware info
         // ---------------------------------------------------------------------------
+        // versions/index.json is written by the deploy job from the folders it actually copied, so
+        // the page can never list a version that is not there. A missing or broken index simply
+        // leaves the page on the root copy, which is the behaviour it had before versions existed.
+        async function loadVersions() {
+            try {
+                const response = await fetch(`${PAGES_BASE}versions/index.json?t=${Date.now()}`);
+                if (!response.ok) return;
+                const index = await response.json();
+                const versions = Array.isArray(index.versions) ? index.versions : [];
+                if (versions.length === 0) return;
+
+                versionSelect.innerHTML = '';
+                for (const [position, entry] of versions.entries()) {
+                    const option = document.createElement('option');
+                    option.value = entry.folder;
+                    option.dataset.tag = entry.tag || entry.folder;
+                    option.textContent = `${entry.tag || entry.folder}${position === 0 ? ' (current)' : ''}`;
+                    versionSelect.appendChild(option);
+                }
+                versionWrap.style.display = '';
+
+                const wanted = request.get('version');
+                const match = versions.find((entry) => entry.tag === wanted || entry.folder === wanted);
+                const chosen = match || versions[0];
+                versionSelect.value = chosen.folder;
+                releaseBase = `${PAGES_BASE}${chosen.folder}`;
+                log(`Release list loaded: ${versions.length} version(s); using ${chosen.tag || chosen.folder}.`);
+            } catch (err) {
+                log(`No release list available (${err.message}); using the current release only.`);
+            }
+        }
+
         async function loadFirmwareInfo() {
             try {
-                const url = `${PAGES_BASE}firmware-info.json?t=${Date.now()}`;
+                const url = `${releaseBase}firmware-info.json?t=${Date.now()}`;
                 log(`Fetching ${url}`);
                 const response = await fetch(url);
                 if (!response.ok) throw new Error(`HTTP ${response.status}`);
@@ -914,8 +980,39 @@
                 option.value = variant.name;
                 option.textContent = variant.name;
                 option.dataset.manifest = variant.manifest;
+                option.dataset.board = variant.board || '';
+                option.dataset.fw = String(variant.manifest || '').split('/').pop().replace('-manifest.json', '');
                 firmwareSelect.appendChild(option);
             });
+            applyRequestedVariant();
+        }
+
+        // ?variant= names an exact build; ?board= picks any variant for that board, which is what a
+        // cloud build comment can offer when the user's hardware has no official variant.
+        function applyRequestedVariant() {
+            const wantedVariant = request.get('variant');
+            const wantedBoard = request.get('board');
+            const options = [...firmwareSelect.options];
+            let chosen = null;
+            if (wantedVariant) chosen = options.find((option) => option.dataset.fw === wantedVariant);
+            if (!chosen && wantedBoard) chosen = options.find((option) => option.dataset.board === wantedBoard);
+            if (!chosen) {
+                if (wantedVariant || wantedBoard) {
+                    log(`No variant matches ${wantedVariant || wantedBoard}; choose one yourself.`, 'error');
+                }
+                return;
+            }
+            firmwareSelect.value = chosen.value;
+            firmwareSelect.dispatchEvent(new Event('change'));
+            log(`Preselected ${chosen.value} for the link.`);
+        }
+
+        function showBuildBanner() {
+            const asset = request.get('asset');
+            if (!asset || !/^https:\/\/github\.com\/[^/]+\/[^/]+\/releases\/download\//.test(asset)) return;
+            buildName.textContent = request.get('name') || 'This build';
+            buildDownload.href = asset;
+            buildBanner.classList.remove('hidden');
         }
 
         function selectedVariant() {
@@ -1035,7 +1132,7 @@
                 port = await requestPort();
                 log(`Port opened: ${port.getInfo ? JSON.stringify(port.getInfo()) : 'unknown'}`);
 
-                const manifestUrl = new URL(variant.manifest, PAGES_BASE).href;
+                const manifestUrl = new URL(variant.manifest, releaseBase).href;
                 log(`Manifest: ${manifestUrl}`);
                 const manifestResponse = await fetch(manifestUrl);
                 if (!manifestResponse.ok) throw new Error(`Manifest download failed: HTTP ${manifestResponse.status}`);
@@ -1077,6 +1174,17 @@
                     parts.push({ data, address: filesystem.offset, url });
                 } else if (eraseAll) {
                     log('This manifest lists no filesystem image; the radio will format and download the WebUI instead.');
+                }
+
+                // A custom build replaces only the application image: the manifest still supplies the
+                // bootloader, partitions and filesystem for the board the user selected.
+                if (customApp) {
+                    const appIndex = parts.findIndex((part) =>
+                        !/_bootloader\.bin|_partitions\.bin|_filesystem\.bin/.test(part.url));
+                    if (appIndex === -1) throw new Error('This manifest has no application image to replace.');
+                    const offset = Number(parts[appIndex].address).toString(16);
+                    log(`Custom firmware ${customApp.name} replaces the application image at 0x${offset}.`);
+                    parts[appIndex] = { data: customApp.data, address: parts[appIndex].address, url: customApp.name };
                 }
 
                 const esptool = await loadEsptool();
@@ -1508,6 +1616,32 @@
             flashButton.disabled = flashBusy || improvBusy || logsRunning || !firmwareSelect.value;
             setFlashStatus('wait', 'Ready', 'Press Flash Firmware to write the selected build.');
         });
+
+        versionSelect.addEventListener('change', async () => {
+            if (flashBusy) return;
+            releaseBase = `${PAGES_BASE}${versionSelect.value}`;
+            firmwareData = null;
+            firmwareSelect.innerHTML = '<option value="">Loading available firmware...</option>';
+            flashButton.disabled = true;
+            await loadFirmwareInfo();
+        });
+
+        customFile.addEventListener('change', async () => {
+            const file = customFile.files && customFile.files[0];
+            customApp = null;
+            if (!file) return;
+            if (!/\.bin$/i.test(file.name) || file.size < 1024 || file.size > 8 * 1024 * 1024) {
+                customFile.value = '';
+                customFileNote.textContent = 'That is not a plausible firmware image (.bin, 1 KB to 8 MB).';
+                log(`Refused ${file.name} (${file.size} bytes).`, 'error');
+                return;
+            }
+            customApp = { name: file.name, data: new Uint8Array(await file.arrayBuffer()) };
+            customFileNote.textContent =
+                `${file.name} (${Math.round(file.size / 1024)} KB) will replace the application image.`;
+            log(`Custom firmware selected: ${file.name}.`);
+        });
+
         flashButton.addEventListener('click', onFlashClick);
         copyLogButton.addEventListener('click', copyLog);
         clearLogButton.addEventListener('click', clearLog);
@@ -1539,6 +1673,8 @@
                 improvConnectButton.disabled = false;
                 logsStartButton.disabled = false;
             }
+            showBuildBanner();
+            await loadVersions();
             await loadFirmwareInfo();
         }
 

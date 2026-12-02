@@ -1,6 +1,6 @@
 {
   "name": "ehRadio - Color Screen with 1-Button",
-  "version": "2026.12.01",
+  "version": "2026.12.02",
   "funding_url": "https://github.com/sponsors/trip5",
   "builds": [
     {
@@ -15,7 +15,7 @@
           "offset": 32768
         },
         {
-          "path": "../firmware/trip5_st7735_pcm_1button.bin",
+          "path": "../firmware/Trip5_st7735_pcm_1button.bin",
           "offset": 65536
         }
       ]

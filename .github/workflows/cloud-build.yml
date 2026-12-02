@@ -248,6 +248,7 @@ jobs:
             --ini "$RUNNER_TEMP/in/platformio.ini" \
             --options "$RUNNER_TEMP/in/myoptions.h" \
             --user "$ACTOR" --suffix "$NUMBER" \
+            --reason /tmp/reason.txt \
             --out . --github-output "$GITHUB_OUTPUT" 2>&1 | tee /tmp/config.log
 
       - name: Compile
@@ -280,15 +281,29 @@ jobs:
           FLASH="${PAGES}?board=${BOARD}&name=${ASSET}&asset=$(jq -rn --arg v "$DOWNLOAD" '$v|@uri')"
 
           if [ "$CONFIG_OUTCOME" != "success" ]; then
-            REASON=$(grep -v '^\s*$' /tmp/config.log | tail -n 1)
-            printf '%s\n' \
-              "The configuration was not accepted, so nothing was built." "" \
-              "**$REASON**" "" \
-              "Only the board and library choices in your files are used; the rest is replaced with" \
-              "our own template, because \`extra_scripts\` and a remote \`lib_deps\` would run code on" \
-              "the build machine. See [the build page](${PAGES_BASE}build.html)." "" \
-              "Fix the file, comment again with it attached, and the build will be retried." "" \
-              "Build log: $RUN_URL" > /tmp/msg.md
+            # The reason comes from the validator's own file: the last log line is only a fallback,
+            # and an empty log means the download failed before the validator ever ran.
+            if [ -s /tmp/reason.txt ]; then
+              REASON=$(cat /tmp/reason.txt)
+            elif [ -s /tmp/config.log ]; then
+              REASON=$(grep -v '^[[:space:]]*$' /tmp/config.log | tail -n 1)
+            else
+              REASON="The attachments could not be downloaded - please comment again with both files attached."
+            fi
+            {
+              printf '%s\n' "The configuration was not accepted, so nothing was built." ""
+              printf '%s\n' "**${REASON}**" ""
+              printf '%s\n' "Only the board and library choices in your files are used; the rest is replaced with" \
+                "our own template, because \`extra_scripts\` and a remote \`lib_deps\` would run code on" \
+                "the build machine. See [the build page](${PAGES_BASE}build.html) for the accepted keys." ""
+              if [ -s /tmp/config.log ]; then
+                printf '%s\n' "<details><summary>What the validator said</summary>" "" '```'
+                tail -n 40 /tmp/config.log
+                printf '%s\n' '```' "" "</details>" ""
+              fi
+              printf '%s\n' "Fix the file, comment again with it attached, and the build is retried." "" \
+                "Build log: $RUN_URL"
+            } > /tmp/msg.md
           elif [ "$PIO_OUTCOME" != "success" ]; then
             { printf '%s\n' "The build failed. This is a compiler error in the merged configuration." ""
               printf '%s\n' "<details><summary>Last lines of the log</summary>" "" '```'

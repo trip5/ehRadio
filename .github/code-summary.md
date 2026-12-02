@@ -335,6 +335,10 @@ is defined. They share their defect classes, and the same bug has repeatedly app
   key named. `myoptions.h` is capped at 64 KB, must carry the `#ifndef myoptions_h` guard, and may not
   `#include`, `#include_next` or `#pragma`; its `FIRMWARE` value is rewritten to the published asset name,
   which is `<github-user>_<env>_<issue>.bin`.
+- **A rejection is quoted back to the reporter**: the workflow passes `--reason <file>`, the validator
+  writes one line there for any failure (including an unexpected exception), and the comment shows that
+  line in bold plus the validator's output in a collapsed block. An empty log means the attachment
+  download failed, and the comment says so instead of showing a blank reason.
 - **Retention**: `RETENTION_DAYS` (90) in `cloud-build.yml` prunes the `user-builds` prerelease, and the
   pruning step in `build-release-firmware.yml` skips that tag for the same reason - its assets are what
   finished issues link to.

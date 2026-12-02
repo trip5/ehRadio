@@ -497,6 +497,14 @@ def cmd_build(args):
     return 0
 
 
+def write_reason(args, text):
+    """One clean line for the issue reply. The workflow reads this before falling back to the log,
+    so a crash or a multi-line output cannot leave the reply with nothing in it."""
+    path = getattr(args, "reason", None)
+    if path:
+        Path(path).write_text(text.strip() + "\n", encoding="utf-8")
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description="Validate configs for an ehRadio cloud build.")
     parser.add_argument("--check", action="store_true", help="audit every builds/<name>/ pair")
@@ -508,6 +516,7 @@ def main(argv=None):
     parser.add_argument("--asset", default=None, help="exact asset name to use")
     parser.add_argument("--out", default=".")
     parser.add_argument("--root", default=None, help="repo root the template and folders come from")
+    parser.add_argument("--reason", default=None, help="write a one-line failure reason to this file")
     parser.add_argument("--github-output")
     args = parser.parse_args(argv)
 
@@ -521,8 +530,12 @@ def main(argv=None):
         if args.ini and args.options:
             return cmd_build(args)
     except ConfigError as exc:
+        write_reason(args, f"{exc.field}: {exc.message}")
         print(f"REJECTED {exc.field}: {exc.message}", file=sys.stderr)
         return 2
+    except Exception as exc:   # a bug here, not a bad upload: the log keeps the traceback
+        write_reason(args, f"the validator failed unexpectedly ({type(exc).__name__}): {exc}")
+        raise
     parser.print_help()
     return 2
 

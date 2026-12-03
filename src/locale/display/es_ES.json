@@ -44,7 +44,7 @@
   "msg_account_in_use": "La cuenta ya está en uso",
   "msg_account_error": "Se requiere autenticación",
   "lbl_volume": "VOLUMEN",
-  "lbl_goto": "GO-TO",
+  "lbl_saved": "GUARDADO",
   "lbl_lost": "SIN CONEXIÓN",
   "lbl_update": "ACTUALIZANDO",
   "lbl_sdman": "SD MANAGER",

@@ -44,7 +44,7 @@
   "msg_account_in_use": "Сметката веќе се користи",
   "msg_account_error": "Потребна е автентикација",
   "lbl_volume": "ЈАЧИНА",
-  "lbl_goto": "Омилен",
+  "lbl_saved": "Зачувано",
   "lbl_lost": "ПРЕКИНАТО",
   "lbl_update": "АЖУРИРАЊЕ",
   "lbl_sdman": "Менаџер на SD",

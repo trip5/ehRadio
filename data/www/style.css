@@ -400,6 +400,7 @@ table.stations .importantmessage { color: var(--heading-text) !important; font-s
 #importSection { width: 100%; margin: 4px 0; display: flex; justify-content: space-around; gap: 8px; }
 #importSection .fb { flex: 1; max-width: 250px; }
 #importSection .fb:disabled { opacity: 0.5; cursor: not-allowed; background: var(--panel-background); }
+table.stations td.list { padding: 10px; }
 
 /* UPDATE */
 #uploaderwrap { max-width: 100%; width: 100%; padding-top: 25px; display: flex; flex-direction: column; align-items: center; flex: 1; margin: 0 auto; }

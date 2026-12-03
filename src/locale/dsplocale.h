@@ -64,8 +64,8 @@ enum L10nKey : uint8_t {
   L10N_LBL_APNAME,
   L10N_LBL_APNOPASS,
   L10N_LBL_APPASS,
-  L10N_LBL_GOTO,
   L10N_LBL_LOST,
+  L10N_LBL_SAVED,
   L10N_LBL_SDMAN,
   L10N_LBL_SLEEPING,
   L10N_LBL_UPDATE,
@@ -267,8 +267,8 @@ const char l10n_be_BY_lbl_ap_improv_mode[] PROGMEM = "Рэжым AP/Improv";
 const char l10n_be_BY_lbl_apname[] PROGMEM = "ТОЧКА ДАСТУПУ";
 const char l10n_be_BY_lbl_apnopass[] PROGMEM = "Няма пароля";
 const char l10n_be_BY_lbl_appass[] PROGMEM = "НЕТ ПАРОЛЯ";
-const char l10n_be_BY_lbl_goto[] PROGMEM = "Галоўны";
 const char l10n_be_BY_lbl_lost[] PROGMEM = "АДКЛЮЧАНА";
+const char l10n_be_BY_lbl_saved[] PROGMEM = "Захавана";
 const char l10n_be_BY_lbl_sdman[] PROGMEM = "Менеджар SD";
 const char l10n_be_BY_lbl_sleeping[] PROGMEM = "Спіць";
 const char l10n_be_BY_lbl_update[] PROGMEM = "АБНАЎЛЕННЕ";
@@ -348,8 +348,8 @@ const char l10n_bg_BG_lbl_ap_improv_mode[] PROGMEM = "Режим AP/Improv";
 const char l10n_bg_BG_lbl_apname[] PROGMEM = "ИМЕ AP";
 const char l10n_bg_BG_lbl_apnopass[] PROGMEM = "БЕЗ ПАРОЛА";
 const char l10n_bg_BG_lbl_appass[] PROGMEM = "БЕЗ ПАРОЛА";
-const char l10n_bg_BG_lbl_goto[] PROGMEM = "GO-TO";
 const char l10n_bg_BG_lbl_lost[] PROGMEM = "НЯМА ВРЪЗКА";
+const char l10n_bg_BG_lbl_saved[] PROGMEM = "ЗАПАЗЕНО";
 const char l10n_bg_BG_lbl_sdman[] PROGMEM = "SD MANAGER";
 const char l10n_bg_BG_lbl_sleeping[] PROGMEM = "СЪН";
 const char l10n_bg_BG_lbl_update[] PROGMEM = "АКТУАЛИЗАЦИЯ";
@@ -429,8 +429,8 @@ const char l10n_bs_BA_lbl_ap_improv_mode[] PROGMEM = "Mod AP/Improv";
 const char l10n_bs_BA_lbl_apname[] PROGMEM = "IME AP";
 const char l10n_bs_BA_lbl_apnopass[] PROGMEM = "NEMA LOZINKE";
 const char l10n_bs_BA_lbl_appass[] PROGMEM = "BEZ LOZINKE";
-const char l10n_bs_BA_lbl_goto[] PROGMEM = "Prvi izbor";
 const char l10n_bs_BA_lbl_lost[] PROGMEM = "NEMA VEZE";
+const char l10n_bs_BA_lbl_saved[] PROGMEM = "Sačuvano";
 const char l10n_bs_BA_lbl_sdman[] PROGMEM = "Menadžer SD-a";
 const char l10n_bs_BA_lbl_sleeping[] PROGMEM = "Spavanje";
 const char l10n_bs_BA_lbl_update[] PROGMEM = "AŽURIRANJE";
@@ -510,8 +510,8 @@ const char l10n_bs_ME_lbl_ap_improv_mode[] PROGMEM = "Mod AP/Improv";
 const char l10n_bs_ME_lbl_apname[] PROGMEM = "AP NAME";
 const char l10n_bs_ME_lbl_apnopass[] PROGMEM = "NEMA LOZINKE";
 const char l10n_bs_ME_lbl_appass[] PROGMEM = "NO PASSWORD";
-const char l10n_bs_ME_lbl_goto[] PROGMEM = "Prvi izbor";
 const char l10n_bs_ME_lbl_lost[] PROGMEM = "LOST";
+const char l10n_bs_ME_lbl_saved[] PROGMEM = "Sačuvano";
 const char l10n_bs_ME_lbl_sdman[] PROGMEM = "Menadžer SD-a";
 const char l10n_bs_ME_lbl_sleeping[] PROGMEM = "Spavanje";
 const char l10n_bs_ME_lbl_update[] PROGMEM = "UPDATING";
@@ -591,8 +591,8 @@ const char l10n_cs_CZ_lbl_ap_improv_mode[] PROGMEM = "Režim AP/Improv";
 const char l10n_cs_CZ_lbl_apname[] PROGMEM = "JMÉNO AP";
 const char l10n_cs_CZ_lbl_apnopass[] PROGMEM = "BEZ HESLA";
 const char l10n_cs_CZ_lbl_appass[] PROGMEM = "ŽÁDNÉ HESLO";
-const char l10n_cs_CZ_lbl_goto[] PROGMEM = "GO-TO";
 const char l10n_cs_CZ_lbl_lost[] PROGMEM = "ZTRACENO";
+const char l10n_cs_CZ_lbl_saved[] PROGMEM = "ULOŽENO";
 const char l10n_cs_CZ_lbl_sdman[] PROGMEM = "SD MANAGER";
 const char l10n_cs_CZ_lbl_sleeping[] PROGMEM = "SPÁNEK";
 const char l10n_cs_CZ_lbl_update[] PROGMEM = "AKTUALIZACE";
@@ -672,8 +672,8 @@ const char l10n_da_DK_lbl_ap_improv_mode[] PROGMEM = "AP/Improv-tilstand";
 const char l10n_da_DK_lbl_apname[] PROGMEM = "AP NAVN";
 const char l10n_da_DK_lbl_apnopass[] PROGMEM = "INGEN ADGANGSKODE";
 const char l10n_da_DK_lbl_appass[] PROGMEM = "INGEN ADGANGSKODE";
-const char l10n_da_DK_lbl_goto[] PROGMEM = "GO-TO";
 const char l10n_da_DK_lbl_lost[] PROGMEM = "FORBINDELSE TABT";
+const char l10n_da_DK_lbl_saved[] PROGMEM = "GEMT";
 const char l10n_da_DK_lbl_sdman[] PROGMEM = "SD MANAGER";
 const char l10n_da_DK_lbl_sleeping[] PROGMEM = "SØVN";
 const char l10n_da_DK_lbl_update[] PROGMEM = "OPDATERER";
@@ -753,8 +753,8 @@ const char l10n_de_DE_lbl_ap_improv_mode[] PROGMEM = "AP-/Improvisationsmodus";
 const char l10n_de_DE_lbl_apname[] PROGMEM = "AP NAME";
 const char l10n_de_DE_lbl_apnopass[] PROGMEM = "KEIN PASSWORT";
 const char l10n_de_DE_lbl_appass[] PROGMEM = "KEIN PASSWORT";
-const char l10n_de_DE_lbl_goto[] PROGMEM = "GO-TO";
 const char l10n_de_DE_lbl_lost[] PROGMEM = "VERBINDUNG VERLOREN";
+const char l10n_de_DE_lbl_saved[] PROGMEM = "GESPEICHERT";
 const char l10n_de_DE_lbl_sdman[] PROGMEM = "SD MANAGER";
 const char l10n_de_DE_lbl_sleeping[] PROGMEM = "SCHLAFEN";
 const char l10n_de_DE_lbl_update[] PROGMEM = "AKTUALISIERE";
@@ -834,8 +834,8 @@ const char l10n_el_GR_lbl_ap_improv_mode[] PROGMEM = "Λειτουργία AP/Im
 const char l10n_el_GR_lbl_apname[] PROGMEM = "ΟΝΟΜΑ AP";
 const char l10n_el_GR_lbl_apnopass[] PROGMEM = "ΧΩΡΙΣ ΚΩΔΙΚΟ ΠΡΟΣΒΑΣΗΣ";
 const char l10n_el_GR_lbl_appass[] PROGMEM = "ΧΩΡΙΣ ΚΩΔΙΚΟ";
-const char l10n_el_GR_lbl_goto[] PROGMEM = "GO-TO";
 const char l10n_el_GR_lbl_lost[] PROGMEM = "ΧΩΡΙΣ ΣΥΝΔΕΣΗ";
+const char l10n_el_GR_lbl_saved[] PROGMEM = "ΑΠΟΘΗΚΕΥΤΗΚΕ";
 const char l10n_el_GR_lbl_sdman[] PROGMEM = "SD MANAGER";
 const char l10n_el_GR_lbl_sleeping[] PROGMEM = "ΥΠΝΟΣ";
 const char l10n_el_GR_lbl_update[] PROGMEM = "ΕΝΗΜΈΡΩΣΗ";
@@ -915,8 +915,8 @@ const char l10n_en_US_lbl_ap_improv_mode[] PROGMEM = "AP/Improv Mode";
 const char l10n_en_US_lbl_apname[] PROGMEM = "AP NAME";
 const char l10n_en_US_lbl_apnopass[] PROGMEM = "NO PASSWORD";
 const char l10n_en_US_lbl_appass[] PROGMEM = "PASSWORD";
-const char l10n_en_US_lbl_goto[] PROGMEM = "GO-TO";
 const char l10n_en_US_lbl_lost[] PROGMEM = "LOST";
+const char l10n_en_US_lbl_saved[] PROGMEM = "SAVED";
 const char l10n_en_US_lbl_sdman[] PROGMEM = "SD MANAGER";
 const char l10n_en_US_lbl_sleeping[] PROGMEM = "SLEEPING";
 const char l10n_en_US_lbl_update[] PROGMEM = "UPDATING";
@@ -996,8 +996,8 @@ const char l10n_es_ES_lbl_ap_improv_mode[] PROGMEM = "Modo AP/Improvisación";
 const char l10n_es_ES_lbl_apname[] PROGMEM = "NOMBRE AP";
 const char l10n_es_ES_lbl_apnopass[] PROGMEM = "SIN CONTRASEÑA";
 const char l10n_es_ES_lbl_appass[] PROGMEM = "SIN CONTRASEÑA";
-const char l10n_es_ES_lbl_goto[] PROGMEM = "GO-TO";
 const char l10n_es_ES_lbl_lost[] PROGMEM = "SIN CONEXIÓN";
+const char l10n_es_ES_lbl_saved[] PROGMEM = "GUARDADO";
 const char l10n_es_ES_lbl_sdman[] PROGMEM = "SD MANAGER";
 const char l10n_es_ES_lbl_sleeping[] PROGMEM = "DORMIR";
 const char l10n_es_ES_lbl_update[] PROGMEM = "ACTUALIZANDO";
@@ -1077,8 +1077,8 @@ const char l10n_et_EE_lbl_ap_improv_mode[] PROGMEM = "AP/Improv Mode";
 const char l10n_et_EE_lbl_apname[] PROGMEM = "AP NIMI";
 const char l10n_et_EE_lbl_apnopass[] PROGMEM = "PAROOL PUUDUB";
 const char l10n_et_EE_lbl_appass[] PROGMEM = "ILMA PAROOLITA";
-const char l10n_et_EE_lbl_goto[] PROGMEM = "GO-TO";
 const char l10n_et_EE_lbl_lost[] PROGMEM = "ÜHENDUS KATKENUD";
+const char l10n_et_EE_lbl_saved[] PROGMEM = "SALVESTATUD";
 const char l10n_et_EE_lbl_sdman[] PROGMEM = "SD MANAGER";
 const char l10n_et_EE_lbl_sleeping[] PROGMEM = "MAGAMINE";
 const char l10n_et_EE_lbl_update[] PROGMEM = "UUENDAMINE";
@@ -1158,8 +1158,8 @@ const char l10n_fi_FI_lbl_ap_improv_mode[] PROGMEM = "AP/Improv-tila";
 const char l10n_fi_FI_lbl_apname[] PROGMEM = "AP NIMI";
 const char l10n_fi_FI_lbl_apnopass[] PROGMEM = "EI SALASANAA";
 const char l10n_fi_FI_lbl_appass[] PROGMEM = "EI SALASANAA";
-const char l10n_fi_FI_lbl_goto[] PROGMEM = "GO-TO";
 const char l10n_fi_FI_lbl_lost[] PROGMEM = "YHTEYS KATKENNUT";
+const char l10n_fi_FI_lbl_saved[] PROGMEM = "TALLENNETTU";
 const char l10n_fi_FI_lbl_sdman[] PROGMEM = "SD MANAGER";
 const char l10n_fi_FI_lbl_sleeping[] PROGMEM = "NUKKUMINEN";
 const char l10n_fi_FI_lbl_update[] PROGMEM = "PÄIVITETÄÄN";
@@ -1239,8 +1239,8 @@ const char l10n_fr_FR_lbl_ap_improv_mode[] PROGMEM = "Mode AP/Improv";
 const char l10n_fr_FR_lbl_apname[] PROGMEM = "NOM AP";
 const char l10n_fr_FR_lbl_apnopass[] PROGMEM = "PAS DE MOT DE PASSE";
 const char l10n_fr_FR_lbl_appass[] PROGMEM = "SANS MOT DE PASSE";
-const char l10n_fr_FR_lbl_goto[] PROGMEM = "GO-TO";
 const char l10n_fr_FR_lbl_lost[] PROGMEM = "CONNEXION PERDUE";
+const char l10n_fr_FR_lbl_saved[] PROGMEM = "ENREGISTRÉ";
 const char l10n_fr_FR_lbl_sdman[] PROGMEM = "SD MANAGER";
 const char l10n_fr_FR_lbl_sleeping[] PROGMEM = "SOMMEIL";
 const char l10n_fr_FR_lbl_update[] PROGMEM = "MISE À JOUR";
@@ -1320,8 +1320,8 @@ const char l10n_hr_HR_lbl_ap_improv_mode[] PROGMEM = "Mod za AP/Improv";
 const char l10n_hr_HR_lbl_apname[] PROGMEM = "IME AP";
 const char l10n_hr_HR_lbl_apnopass[] PROGMEM = "NEMA LOZINKE";
 const char l10n_hr_HR_lbl_appass[] PROGMEM = "BEZ LOZINKE";
-const char l10n_hr_HR_lbl_goto[] PROGMEM = "Prvi izbor";
 const char l10n_hr_HR_lbl_lost[] PROGMEM = "NEMA VEZE";
+const char l10n_hr_HR_lbl_saved[] PROGMEM = "Sačuvano";
 const char l10n_hr_HR_lbl_sdman[] PROGMEM = "SD MENADŽER";
 const char l10n_hr_HR_lbl_sleeping[] PROGMEM = "Spavanje";
 const char l10n_hr_HR_lbl_update[] PROGMEM = "AŽURIRANJE";
@@ -1401,8 +1401,8 @@ const char l10n_hu_HU_lbl_ap_improv_mode[] PROGMEM = "AP/Improv mód";
 const char l10n_hu_HU_lbl_apname[] PROGMEM = "AP NÉV";
 const char l10n_hu_HU_lbl_apnopass[] PROGMEM = "NINCS JELSZÓ";
 const char l10n_hu_HU_lbl_appass[] PROGMEM = "NINCS JELSZÓ";
-const char l10n_hu_HU_lbl_goto[] PROGMEM = "GO-TO";
 const char l10n_hu_HU_lbl_lost[] PROGMEM = "KAPCSOLAT MEGSZAKADT";
+const char l10n_hu_HU_lbl_saved[] PROGMEM = "MENTVE";
 const char l10n_hu_HU_lbl_sdman[] PROGMEM = "SD MANAGER";
 const char l10n_hu_HU_lbl_sleeping[] PROGMEM = "ALVÁS";
 const char l10n_hu_HU_lbl_update[] PROGMEM = "FRISSÍTÉS";
@@ -1482,8 +1482,8 @@ const char l10n_is_IS_lbl_ap_improv_mode[] PROGMEM = "AP/Improv Mode";
 const char l10n_is_IS_lbl_apname[] PROGMEM = "AP NAFN";
 const char l10n_is_IS_lbl_apnopass[] PROGMEM = "Engin lykilorð";
 const char l10n_is_IS_lbl_appass[] PROGMEM = "ENGIN LYKILORÐ";
-const char l10n_is_IS_lbl_goto[] PROGMEM = "Áreiðanlegur valkostur";
 const char l10n_is_IS_lbl_lost[] PROGMEM = "TENGING BROTIN";
+const char l10n_is_IS_lbl_saved[] PROGMEM = "Vistað";
 const char l10n_is_IS_lbl_sdman[] PROGMEM = "SD-STJÓRI";
 const char l10n_is_IS_lbl_sleeping[] PROGMEM = "sofandi";
 const char l10n_is_IS_lbl_update[] PROGMEM = "UPPFYLLING";
@@ -1563,8 +1563,8 @@ const char l10n_it_IT_lbl_ap_improv_mode[] PROGMEM = "Modalità AP/Improv";
 const char l10n_it_IT_lbl_apname[] PROGMEM = "Nome AP";
 const char l10n_it_IT_lbl_apnopass[] PROGMEM = "NESSUNA PASSWORD";
 const char l10n_it_IT_lbl_appass[] PROGMEM = "PASSWORD";
-const char l10n_it_IT_lbl_goto[] PROGMEM = "GO-TO";
 const char l10n_it_IT_lbl_lost[] PROGMEM = "PERDUTO";
+const char l10n_it_IT_lbl_saved[] PROGMEM = "SALVATO";
 const char l10n_it_IT_lbl_sdman[] PROGMEM = "GESTORE SD";
 const char l10n_it_IT_lbl_sleeping[] PROGMEM = "DORMIRE";
 const char l10n_it_IT_lbl_update[] PROGMEM = "AGGIORNAMENTO";
@@ -1644,8 +1644,8 @@ const char l10n_kk_KZ_lbl_ap_improv_mode[] PROGMEM = "Жақсарту AP/Improv
 const char l10n_kk_KZ_lbl_apname[] PROGMEM = "AP АТАУЫ";
 const char l10n_kk_KZ_lbl_apnopass[] PROGMEM = "СӨЗСІЗ";
 const char l10n_kk_KZ_lbl_appass[] PROGMEM = "ҚҰПИЯСЫЗ";
-const char l10n_kk_KZ_lbl_goto[] PROGMEM = "Сенімді таңдау";
 const char l10n_kk_KZ_lbl_lost[] PROGMEM = "ҚОСЫЛЫС ЖОҚ";
+const char l10n_kk_KZ_lbl_saved[] PROGMEM = "Сақталды";
 const char l10n_kk_KZ_lbl_sdman[] PROGMEM = "SD менеджері";
 const char l10n_kk_KZ_lbl_sleeping[] PROGMEM = "Ұйықтап жатқан";
 const char l10n_kk_KZ_lbl_update[] PROGMEM = "ЖАҢАРТЫЛУДА";
@@ -1725,8 +1725,8 @@ const char l10n_ky_KG_lbl_ap_improv_mode[] PROGMEM = "Жакшыртуу AP/Impr
 const char l10n_ky_KG_lbl_apname[] PROGMEM = "AP АТЫ";
 const char l10n_ky_KG_lbl_apnopass[] PROGMEM = "Сыйрма сөз жок";
 const char l10n_ky_KG_lbl_appass[] PROGMEM = "КУПИЯСЫЗ";
-const char l10n_ky_KG_lbl_goto[] PROGMEM = "Ишенимдүү тандаган";
 const char l10n_ky_KG_lbl_lost[] PROGMEM = "УЛАНЫШ ЖОК";
+const char l10n_ky_KG_lbl_saved[] PROGMEM = "Сақталды";
 const char l10n_ky_KG_lbl_sdman[] PROGMEM = "SD менеджер";
 const char l10n_ky_KG_lbl_sleeping[] PROGMEM = "Уйкуда";
 const char l10n_ky_KG_lbl_update[] PROGMEM = "ЖАҢЫРТЫЛУУДA";
@@ -1806,8 +1806,8 @@ const char l10n_lt_LT_lbl_ap_improv_mode[] PROGMEM = "AP/Improv režimas";
 const char l10n_lt_LT_lbl_apname[] PROGMEM = "TAŠKO VARDAS";
 const char l10n_lt_LT_lbl_apnopass[] PROGMEM = "NĖRA SLAPTAŽODŽIO";
 const char l10n_lt_LT_lbl_appass[] PROGMEM = "BE SLAPTAŽODŽIO";
-const char l10n_lt_LT_lbl_goto[] PROGMEM = "GO-TO";
 const char l10n_lt_LT_lbl_lost[] PROGMEM = "ATSIJUNGĘS";
+const char l10n_lt_LT_lbl_saved[] PROGMEM = "IŠSAUGOTA";
 const char l10n_lt_LT_lbl_sdman[] PROGMEM = "SD MANAGER";
 const char l10n_lt_LT_lbl_sleeping[] PROGMEM = "MIEGAS";
 const char l10n_lt_LT_lbl_update[] PROGMEM = "Atnaujinama";
@@ -1887,8 +1887,8 @@ const char l10n_lv_LV_lbl_ap_improv_mode[] PROGMEM = "AP/Improv režīms";
 const char l10n_lv_LV_lbl_apname[] PROGMEM = "AP VĀRDS";
 const char l10n_lv_LV_lbl_apnopass[] PROGMEM = "BEZ PAROLES";
 const char l10n_lv_LV_lbl_appass[] PROGMEM = "BEZ PAROLES";
-const char l10n_lv_LV_lbl_goto[] PROGMEM = "GO-TO";
 const char l10n_lv_LV_lbl_lost[] PROGMEM = "PAZAUDĒTS";
+const char l10n_lv_LV_lbl_saved[] PROGMEM = "SAGLABĀTS";
 const char l10n_lv_LV_lbl_sdman[] PROGMEM = "SD MANAGER";
 const char l10n_lv_LV_lbl_sleeping[] PROGMEM = "MIEGS";
 const char l10n_lv_LV_lbl_update[] PROGMEM = "ATJAUNOT";
@@ -1968,8 +1968,8 @@ const char l10n_mk_MK_lbl_ap_improv_mode[] PROGMEM = "Импровизациск
 const char l10n_mk_MK_lbl_apname[] PROGMEM = "ИМЕ AP";
 const char l10n_mk_MK_lbl_apnopass[] PROGMEM = "НЕМА ЛОЗИНКА";
 const char l10n_mk_MK_lbl_appass[] PROGMEM = "БЕЗ ЛОЗИНКA";
-const char l10n_mk_MK_lbl_goto[] PROGMEM = "Омилен";
 const char l10n_mk_MK_lbl_lost[] PROGMEM = "ПРЕКИНАТО";
+const char l10n_mk_MK_lbl_saved[] PROGMEM = "Зачувано";
 const char l10n_mk_MK_lbl_sdman[] PROGMEM = "Менаџер на SD";
 const char l10n_mk_MK_lbl_sleeping[] PROGMEM = "Спиење";
 const char l10n_mk_MK_lbl_update[] PROGMEM = "АЖУРИРАЊЕ";
@@ -2049,8 +2049,8 @@ const char l10n_mn_MN_lbl_ap_improv_mode[] PROGMEM = "Сайн AP/Improv";
 const char l10n_mn_MN_lbl_apname[] PROGMEM = "AP НЭР";
 const char l10n_mn_MN_lbl_apnopass[] PROGMEM = "Нөгөө нууц үг байхгүй";
 const char l10n_mn_MN_lbl_appass[] PROGMEM = "НУУЦ ҮГГҮЙ";
-const char l10n_mn_MN_lbl_goto[] PROGMEM = "Найдвартай сонголт";
 const char l10n_mn_MN_lbl_lost[] PROGMEM = "ХОЛБОО АЛДСАН";
+const char l10n_mn_MN_lbl_saved[] PROGMEM = "Хэмээгдсэн";
 const char l10n_mn_MN_lbl_sdman[] PROGMEM = "SD менежер";
 const char l10n_mn_MN_lbl_sleeping[] PROGMEM = "Унтаж байна";
 const char l10n_mn_MN_lbl_update[] PROGMEM = "ШИНЭЧЛЭЖ БАЙНА";
@@ -2130,8 +2130,8 @@ const char l10n_nl_NL_lbl_ap_improv_mode[] PROGMEM = "AP/Improv-modus";
 const char l10n_nl_NL_lbl_apname[] PROGMEM = "AP NAAM";
 const char l10n_nl_NL_lbl_apnopass[] PROGMEM = "GEEN WACHTWOORD";
 const char l10n_nl_NL_lbl_appass[] PROGMEM = "ZONDER WACHTWOORD";
-const char l10n_nl_NL_lbl_goto[] PROGMEM = "GO-TO";
 const char l10n_nl_NL_lbl_lost[] PROGMEM = "GEEN VERBINDING";
+const char l10n_nl_NL_lbl_saved[] PROGMEM = "OPGESLAGEN";
 const char l10n_nl_NL_lbl_sdman[] PROGMEM = "SD MANAGER";
 const char l10n_nl_NL_lbl_sleeping[] PROGMEM = "SLAAP";
 const char l10n_nl_NL_lbl_update[] PROGMEM = "BIJWERKEN";
@@ -2211,8 +2211,8 @@ const char l10n_no_NO_lbl_ap_improv_mode[] PROGMEM = "AP/Improv-modus";
 const char l10n_no_NO_lbl_apname[] PROGMEM = "AP NAVN";
 const char l10n_no_NO_lbl_apnopass[] PROGMEM = "INGEN PASSORD";
 const char l10n_no_NO_lbl_appass[] PROGMEM = "INGEN PASSORD";
-const char l10n_no_NO_lbl_goto[] PROGMEM = "GO-TO";
 const char l10n_no_NO_lbl_lost[] PROGMEM = "TAPT FORBINDELSE";
+const char l10n_no_NO_lbl_saved[] PROGMEM = "LAGRET";
 const char l10n_no_NO_lbl_sdman[] PROGMEM = "SD MANAGER";
 const char l10n_no_NO_lbl_sleeping[] PROGMEM = "SØVN";
 const char l10n_no_NO_lbl_update[] PROGMEM = "OPPDATERER";
@@ -2292,8 +2292,8 @@ const char l10n_pl_PL_lbl_ap_improv_mode[] PROGMEM = "Tryb AP/Improv";
 const char l10n_pl_PL_lbl_apname[] PROGMEM = "NAZWA AP";
 const char l10n_pl_PL_lbl_apnopass[] PROGMEM = "BRAK HASŁA";
 const char l10n_pl_PL_lbl_appass[] PROGMEM = "BRAK HASŁA";
-const char l10n_pl_PL_lbl_goto[] PROGMEM = "GO-TO";
 const char l10n_pl_PL_lbl_lost[] PROGMEM = "BRAK POŁĄCZENIA";
+const char l10n_pl_PL_lbl_saved[] PROGMEM = "ZAPISANO";
 const char l10n_pl_PL_lbl_sdman[] PROGMEM = "SD MANAGER";
 const char l10n_pl_PL_lbl_sleeping[] PROGMEM = "SEN";
 const char l10n_pl_PL_lbl_update[] PROGMEM = "AKTUALIZACJA";
@@ -2373,8 +2373,8 @@ const char l10n_pt_PT_lbl_ap_improv_mode[] PROGMEM = "Modo AP/Improv";
 const char l10n_pt_PT_lbl_apname[] PROGMEM = "NOME AP";
 const char l10n_pt_PT_lbl_apnopass[] PROGMEM = "SEM PALAVRA-PASSE";
 const char l10n_pt_PT_lbl_appass[] PROGMEM = "SEM SENHA";
-const char l10n_pt_PT_lbl_goto[] PROGMEM = "GO-TO";
 const char l10n_pt_PT_lbl_lost[] PROGMEM = "SEM CONEXÃO";
+const char l10n_pt_PT_lbl_saved[] PROGMEM = "GUARDADO";
 const char l10n_pt_PT_lbl_sdman[] PROGMEM = "SD MANAGER";
 const char l10n_pt_PT_lbl_sleeping[] PROGMEM = "DORMIR";
 const char l10n_pt_PT_lbl_update[] PROGMEM = "ATUALIZANDO";
@@ -2454,8 +2454,8 @@ const char l10n_ro_RO_lbl_ap_improv_mode[] PROGMEM = "Modul AP/Improv";
 const char l10n_ro_RO_lbl_apname[] PROGMEM = "NUME AP";
 const char l10n_ro_RO_lbl_apnopass[] PROGMEM = "FĂRĂ PAROLĂ";
 const char l10n_ro_RO_lbl_appass[] PROGMEM = "FĂRĂ PAROLĂ";
-const char l10n_ro_RO_lbl_goto[] PROGMEM = "GO-TO";
 const char l10n_ro_RO_lbl_lost[] PROGMEM = "FĂRĂ CONEXIUNE";
+const char l10n_ro_RO_lbl_saved[] PROGMEM = "SALVAT";
 const char l10n_ro_RO_lbl_sdman[] PROGMEM = "MANAGER SD";
 const char l10n_ro_RO_lbl_sleeping[] PROGMEM = "SOMN";
 const char l10n_ro_RO_lbl_update[] PROGMEM = "ACTUALIZARE";
@@ -2535,8 +2535,8 @@ const char l10n_ru_RU_lbl_ap_improv_mode[] PROGMEM = "Режим AP/Improv";
 const char l10n_ru_RU_lbl_apname[] PROGMEM = "ТОЧКА ДОСТУПА";
 const char l10n_ru_RU_lbl_apnopass[] PROGMEM = "БЕЗ ПАРОЛЯ";
 const char l10n_ru_RU_lbl_appass[] PROGMEM = "НЕТ ПАРОЛЯ";
-const char l10n_ru_RU_lbl_goto[] PROGMEM = "Переход к";
 const char l10n_ru_RU_lbl_lost[] PROGMEM = "ОТКЛЮЧЕНО";
+const char l10n_ru_RU_lbl_saved[] PROGMEM = "СОХРАНЕНО";
 const char l10n_ru_RU_lbl_sdman[] PROGMEM = "МЕНЕДЖЕР SD";
 const char l10n_ru_RU_lbl_sleeping[] PROGMEM = "СПЯЩИЙ РЕЖИМ";
 const char l10n_ru_RU_lbl_update[] PROGMEM = "ОБНОВЛЕНИЕ";
@@ -2616,8 +2616,8 @@ const char l10n_sk_SK_lbl_ap_improv_mode[] PROGMEM = "Režim AP/Improv";
 const char l10n_sk_SK_lbl_apname[] PROGMEM = "NÁZOV AP";
 const char l10n_sk_SK_lbl_apnopass[] PROGMEM = "BEZ HESLA";
 const char l10n_sk_SK_lbl_appass[] PROGMEM = "BEZ HESLA";
-const char l10n_sk_SK_lbl_goto[] PROGMEM = "GO-TO";
 const char l10n_sk_SK_lbl_lost[] PROGMEM = "STRATENÉ PRIPOJENIE";
+const char l10n_sk_SK_lbl_saved[] PROGMEM = "ULOŽENÉ";
 const char l10n_sk_SK_lbl_sdman[] PROGMEM = "SD MANAGER";
 const char l10n_sk_SK_lbl_sleeping[] PROGMEM = "SPANIE";
 const char l10n_sk_SK_lbl_update[] PROGMEM = "AKTUALIZÁCIA";
@@ -2697,8 +2697,8 @@ const char l10n_sl_SI_lbl_ap_improv_mode[] PROGMEM = "Način AP/Improv";
 const char l10n_sl_SI_lbl_apname[] PROGMEM = "IME AP";
 const char l10n_sl_SI_lbl_apnopass[] PROGMEM = "BREZ GESLA";
 const char l10n_sl_SI_lbl_appass[] PROGMEM = "BREZ GESLA";
-const char l10n_sl_SI_lbl_goto[] PROGMEM = "GO-TO";
 const char l10n_sl_SI_lbl_lost[] PROGMEM = "PREKINJENO";
+const char l10n_sl_SI_lbl_saved[] PROGMEM = "SHRANJENO";
 const char l10n_sl_SI_lbl_sdman[] PROGMEM = "SD MANAGER";
 const char l10n_sl_SI_lbl_sleeping[] PROGMEM = "SPANJE";
 const char l10n_sl_SI_lbl_update[] PROGMEM = "POSODOBITEV";
@@ -2778,8 +2778,8 @@ const char l10n_sr_RS_lbl_ap_improv_mode[] PROGMEM = "Импровизацион
 const char l10n_sr_RS_lbl_apname[] PROGMEM = "ИМЕ AP";
 const char l10n_sr_RS_lbl_apnopass[] PROGMEM = "НЕМА ЛОЗИНКЕ";
 const char l10n_sr_RS_lbl_appass[] PROGMEM = "БЕЗ ЛОЗИНКЕ";
-const char l10n_sr_RS_lbl_goto[] PROGMEM = "Први избор";
 const char l10n_sr_RS_lbl_lost[] PROGMEM = "НИМА ВЕЗЕ";
+const char l10n_sr_RS_lbl_saved[] PROGMEM = "Сачувано";
 const char l10n_sr_RS_lbl_sdman[] PROGMEM = "Менаџер за СД";
 const char l10n_sr_RS_lbl_sleeping[] PROGMEM = "СПАВАЈУЋИ";
 const char l10n_sr_RS_lbl_update[] PROGMEM = "АЖУРИРАЊЕ";
@@ -2859,8 +2859,8 @@ const char l10n_sv_SE_lbl_ap_improv_mode[] PROGMEM = "AP/Improv Mode";
 const char l10n_sv_SE_lbl_apname[] PROGMEM = "AP NAMN";
 const char l10n_sv_SE_lbl_apnopass[] PROGMEM = "INGET LÖSENORD";
 const char l10n_sv_SE_lbl_appass[] PROGMEM = "INGET LÖSENORD";
-const char l10n_sv_SE_lbl_goto[] PROGMEM = "GO-TO";
 const char l10n_sv_SE_lbl_lost[] PROGMEM = "ANSLUTNING FÖRLORAD";
+const char l10n_sv_SE_lbl_saved[] PROGMEM = "SPARAT";
 const char l10n_sv_SE_lbl_sdman[] PROGMEM = "SD MANAGER";
 const char l10n_sv_SE_lbl_sleeping[] PROGMEM = "SÖMN";
 const char l10n_sv_SE_lbl_update[] PROGMEM = "UPPDATERAR";
@@ -2940,8 +2940,8 @@ const char l10n_tg_TJ_lbl_ap_improv_mode[] PROGMEM = "Режими AP/Improv";
 const char l10n_tg_TJ_lbl_apname[] PROGMEM = "НОМИ AP";
 const char l10n_tg_TJ_lbl_apnopass[] PROGMEM = "ПАРОЛ НЕСТ";
 const char l10n_tg_TJ_lbl_appass[] PROGMEM = "БЕ РАҲЗАНД";
-const char l10n_tg_TJ_lbl_goto[] PROGMEM = "Макони дӯстдошта";
 const char l10n_tg_TJ_lbl_lost[] PROGMEM = "АЛОҚА НЕСТ";
+const char l10n_tg_TJ_lbl_saved[] PROGMEM = "Нигаҳдорӣ шуд";
 const char l10n_tg_TJ_lbl_sdman[] PROGMEM = "Мудири SD";
 const char l10n_tg_TJ_lbl_sleeping[] PROGMEM = "Хоб";
 const char l10n_tg_TJ_lbl_update[] PROGMEM = "НАВ КУНАНД";
@@ -3021,8 +3021,8 @@ const char l10n_tr_TR_lbl_ap_improv_mode[] PROGMEM = "AP/Improv Modu";
 const char l10n_tr_TR_lbl_apname[] PROGMEM = "AP ADI";
 const char l10n_tr_TR_lbl_apnopass[] PROGMEM = "ŞİFRE YOK";
 const char l10n_tr_TR_lbl_appass[] PROGMEM = "PAROLASIZ";
-const char l10n_tr_TR_lbl_goto[] PROGMEM = "GO-TO";
 const char l10n_tr_TR_lbl_lost[] PROGMEM = "BAĞLANTI KESİLDİ";
+const char l10n_tr_TR_lbl_saved[] PROGMEM = "KAYDEDİLDİ";
 const char l10n_tr_TR_lbl_sdman[] PROGMEM = "SD YÖNETİCİSİ";
 const char l10n_tr_TR_lbl_sleeping[] PROGMEM = "UYKU";
 const char l10n_tr_TR_lbl_update[] PROGMEM = "GÜNCELLENİYOR";
@@ -3102,8 +3102,8 @@ const char l10n_uk_UA_lbl_ap_improv_mode[] PROGMEM = "Режим AP/Improv";
 const char l10n_uk_UA_lbl_apname[] PROGMEM = "ІМ'Я AP";
 const char l10n_uk_UA_lbl_apnopass[] PROGMEM = "ПАРОЛЬ ВІДСУТНІЙ";
 const char l10n_uk_UA_lbl_appass[] PROGMEM = "БЕЗ ПАРОЛЯ";
-const char l10n_uk_UA_lbl_goto[] PROGMEM = "GO-TO";
 const char l10n_uk_UA_lbl_lost[] PROGMEM = "ВТРАТА З'ЄДНАННЯ";
+const char l10n_uk_UA_lbl_saved[] PROGMEM = "ЗБЕРЕЖЕНО";
 const char l10n_uk_UA_lbl_sdman[] PROGMEM = "SD MANAGER";
 const char l10n_uk_UA_lbl_sleeping[] PROGMEM = "СОН";
 const char l10n_uk_UA_lbl_update[] PROGMEM = "ОНОВЛЕННЯ";
@@ -3183,8 +3183,8 @@ const char l10n_uz_UZ_lbl_ap_improv_mode[] PROGMEM = "Takomillashtirish AP/Impro
 const char l10n_uz_UZ_lbl_apname[] PROGMEM = "AP NOMI";
 const char l10n_uz_UZ_lbl_apnopass[] PROGMEM = "Parol yo'q";
 const char l10n_uz_UZ_lbl_appass[] PROGMEM = "PAROLSIZ";
-const char l10n_uz_UZ_lbl_goto[] PROGMEM = "ishonchli tanlov";
 const char l10n_uz_UZ_lbl_lost[] PROGMEM = "ULANISH YO'Q";
+const char l10n_uz_UZ_lbl_saved[] PROGMEM = "SAQLANDI";
 const char l10n_uz_UZ_lbl_sdman[] PROGMEM = "SD menejeri";
 const char l10n_uz_UZ_lbl_sleeping[] PROGMEM = "Uyqu";
 const char l10n_uz_UZ_lbl_update[] PROGMEM = "YANGILANMOQDA";
@@ -3267,8 +3267,8 @@ const char* const l10n_strings[37][81] PROGMEM = {
     l10n_be_BY_lbl_apname,
     l10n_be_BY_lbl_apnopass,
     l10n_be_BY_lbl_appass,
-    l10n_be_BY_lbl_goto,
     l10n_be_BY_lbl_lost,
+    l10n_be_BY_lbl_saved,
     l10n_be_BY_lbl_sdman,
     l10n_be_BY_lbl_sleeping,
     l10n_be_BY_lbl_update,
@@ -3350,8 +3350,8 @@ const char* const l10n_strings[37][81] PROGMEM = {
     l10n_bg_BG_lbl_apname,
     l10n_bg_BG_lbl_apnopass,
     l10n_bg_BG_lbl_appass,
-    l10n_bg_BG_lbl_goto,
     l10n_bg_BG_lbl_lost,
+    l10n_bg_BG_lbl_saved,
     l10n_bg_BG_lbl_sdman,
     l10n_bg_BG_lbl_sleeping,
     l10n_bg_BG_lbl_update,
@@ -3433,8 +3433,8 @@ const char* const l10n_strings[37][81] PROGMEM = {
     l10n_bs_BA_lbl_apname,
     l10n_bs_BA_lbl_apnopass,
     l10n_bs_BA_lbl_appass,
-    l10n_bs_BA_lbl_goto,
     l10n_bs_BA_lbl_lost,
+    l10n_bs_BA_lbl_saved,
     l10n_bs_BA_lbl_sdman,
     l10n_bs_BA_lbl_sleeping,
     l10n_bs_BA_lbl_update,
@@ -3516,8 +3516,8 @@ const char* const l10n_strings[37][81] PROGMEM = {
     l10n_bs_ME_lbl_apname,
     l10n_bs_ME_lbl_apnopass,
     l10n_bs_ME_lbl_appass,
-    l10n_bs_ME_lbl_goto,
     l10n_bs_ME_lbl_lost,
+    l10n_bs_ME_lbl_saved,
     l10n_bs_ME_lbl_sdman,
     l10n_bs_ME_lbl_sleeping,
     l10n_bs_ME_lbl_update,
@@ -3599,8 +3599,8 @@ const char* const l10n_strings[37][81] PROGMEM = {
     l10n_cs_CZ_lbl_apname,
     l10n_cs_CZ_lbl_apnopass,
     l10n_cs_CZ_lbl_appass,
-    l10n_cs_CZ_lbl_goto,
     l10n_cs_CZ_lbl_lost,
+    l10n_cs_CZ_lbl_saved,
     l10n_cs_CZ_lbl_sdman,
     l10n_cs_CZ_lbl_sleeping,
     l10n_cs_CZ_lbl_update,
@@ -3682,8 +3682,8 @@ const char* const l10n_strings[37][81] PROGMEM = {
     l10n_da_DK_lbl_apname,
     l10n_da_DK_lbl_apnopass,
     l10n_da_DK_lbl_appass,
-    l10n_da_DK_lbl_goto,
     l10n_da_DK_lbl_lost,
+    l10n_da_DK_lbl_saved,
     l10n_da_DK_lbl_sdman,
     l10n_da_DK_lbl_sleeping,
     l10n_da_DK_lbl_update,
@@ -3765,8 +3765,8 @@ const char* const l10n_strings[37][81] PROGMEM = {
     l10n_de_DE_lbl_apname,
     l10n_de_DE_lbl_apnopass,
     l10n_de_DE_lbl_appass,
-    l10n_de_DE_lbl_goto,
     l10n_de_DE_lbl_lost,
+    l10n_de_DE_lbl_saved,
     l10n_de_DE_lbl_sdman,
     l10n_de_DE_lbl_sleeping,
     l10n_de_DE_lbl_update,
@@ -3848,8 +3848,8 @@ const char* const l10n_strings[37][81] PROGMEM = {
     l10n_el_GR_lbl_apname,
     l10n_el_GR_lbl_apnopass,
     l10n_el_GR_lbl_appass,
-    l10n_el_GR_lbl_goto,
     l10n_el_GR_lbl_lost,
+    l10n_el_GR_lbl_saved,
     l10n_el_GR_lbl_sdman,
     l10n_el_GR_lbl_sleeping,
     l10n_el_GR_lbl_update,
@@ -3931,8 +3931,8 @@ const char* const l10n_strings[37][81] PROGMEM = {
     l10n_en_US_lbl_apname,
     l10n_en_US_lbl_apnopass,
     l10n_en_US_lbl_appass,
-    l10n_en_US_lbl_goto,
     l10n_en_US_lbl_lost,
+    l10n_en_US_lbl_saved,
     l10n_en_US_lbl_sdman,
     l10n_en_US_lbl_sleeping,
     l10n_en_US_lbl_update,
@@ -4014,8 +4014,8 @@ const char* const l10n_strings[37][81] PROGMEM = {
     l10n_es_ES_lbl_apname,
     l10n_es_ES_lbl_apnopass,
     l10n_es_ES_lbl_appass,
-    l10n_es_ES_lbl_goto,
     l10n_es_ES_lbl_lost,
+    l10n_es_ES_lbl_saved,
     l10n_es_ES_lbl_sdman,
     l10n_es_ES_lbl_sleeping,
     l10n_es_ES_lbl_update,
@@ -4097,8 +4097,8 @@ const char* const l10n_strings[37][81] PROGMEM = {
     l10n_et_EE_lbl_apname,
     l10n_et_EE_lbl_apnopass,
     l10n_et_EE_lbl_appass,
-    l10n_et_EE_lbl_goto,
     l10n_et_EE_lbl_lost,
+    l10n_et_EE_lbl_saved,
     l10n_et_EE_lbl_sdman,
     l10n_et_EE_lbl_sleeping,
     l10n_et_EE_lbl_update,
@@ -4180,8 +4180,8 @@ const char* const l10n_strings[37][81] PROGMEM = {
     l10n_fi_FI_lbl_apname,
     l10n_fi_FI_lbl_apnopass,
     l10n_fi_FI_lbl_appass,
-    l10n_fi_FI_lbl_goto,
     l10n_fi_FI_lbl_lost,
+    l10n_fi_FI_lbl_saved,
     l10n_fi_FI_lbl_sdman,
     l10n_fi_FI_lbl_sleeping,
     l10n_fi_FI_lbl_update,
@@ -4263,8 +4263,8 @@ const char* const l10n_strings[37][81] PROGMEM = {
     l10n_fr_FR_lbl_apname,
     l10n_fr_FR_lbl_apnopass,
     l10n_fr_FR_lbl_appass,
-    l10n_fr_FR_lbl_goto,
     l10n_fr_FR_lbl_lost,
+    l10n_fr_FR_lbl_saved,
     l10n_fr_FR_lbl_sdman,
     l10n_fr_FR_lbl_sleeping,
     l10n_fr_FR_lbl_update,
@@ -4346,8 +4346,8 @@ const char* const l10n_strings[37][81] PROGMEM = {
     l10n_hr_HR_lbl_apname,
     l10n_hr_HR_lbl_apnopass,
     l10n_hr_HR_lbl_appass,
-    l10n_hr_HR_lbl_goto,
     l10n_hr_HR_lbl_lost,
+    l10n_hr_HR_lbl_saved,
     l10n_hr_HR_lbl_sdman,
     l10n_hr_HR_lbl_sleeping,
     l10n_hr_HR_lbl_update,
@@ -4429,8 +4429,8 @@ const char* const l10n_strings[37][81] PROGMEM = {
     l10n_hu_HU_lbl_apname,
     l10n_hu_HU_lbl_apnopass,
     l10n_hu_HU_lbl_appass,
-    l10n_hu_HU_lbl_goto,
     l10n_hu_HU_lbl_lost,
+    l10n_hu_HU_lbl_saved,
     l10n_hu_HU_lbl_sdman,
     l10n_hu_HU_lbl_sleeping,
     l10n_hu_HU_lbl_update,
@@ -4512,8 +4512,8 @@ const char* const l10n_strings[37][81] PROGMEM = {
     l10n_is_IS_lbl_apname,
     l10n_is_IS_lbl_apnopass,
     l10n_is_IS_lbl_appass,
-    l10n_is_IS_lbl_goto,
     l10n_is_IS_lbl_lost,
+    l10n_is_IS_lbl_saved,
     l10n_is_IS_lbl_sdman,
     l10n_is_IS_lbl_sleeping,
     l10n_is_IS_lbl_update,
@@ -4595,8 +4595,8 @@ const char* const l10n_strings[37][81] PROGMEM = {
     l10n_it_IT_lbl_apname,
     l10n_it_IT_lbl_apnopass,
     l10n_it_IT_lbl_appass,
-    l10n_it_IT_lbl_goto,
     l10n_it_IT_lbl_lost,
+    l10n_it_IT_lbl_saved,
     l10n_it_IT_lbl_sdman,
     l10n_it_IT_lbl_sleeping,
     l10n_it_IT_lbl_update,
@@ -4678,8 +4678,8 @@ const char* const l10n_strings[37][81] PROGMEM = {
     l10n_kk_KZ_lbl_apname,
     l10n_kk_KZ_lbl_apnopass,
     l10n_kk_KZ_lbl_appass,
-    l10n_kk_KZ_lbl_goto,
     l10n_kk_KZ_lbl_lost,
+    l10n_kk_KZ_lbl_saved,
     l10n_kk_KZ_lbl_sdman,
     l10n_kk_KZ_lbl_sleeping,
     l10n_kk_KZ_lbl_update,
@@ -4761,8 +4761,8 @@ const char* const l10n_strings[37][81] PROGMEM = {
     l10n_ky_KG_lbl_apname,
     l10n_ky_KG_lbl_apnopass,
     l10n_ky_KG_lbl_appass,
-    l10n_ky_KG_lbl_goto,
     l10n_ky_KG_lbl_lost,
+    l10n_ky_KG_lbl_saved,
     l10n_ky_KG_lbl_sdman,
     l10n_ky_KG_lbl_sleeping,
     l10n_ky_KG_lbl_update,
@@ -4844,8 +4844,8 @@ const char* const l10n_strings[37][81] PROGMEM = {
     l10n_lt_LT_lbl_apname,
     l10n_lt_LT_lbl_apnopass,
     l10n_lt_LT_lbl_appass,
-    l10n_lt_LT_lbl_goto,
     l10n_lt_LT_lbl_lost,
+    l10n_lt_LT_lbl_saved,
     l10n_lt_LT_lbl_sdman,
     l10n_lt_LT_lbl_sleeping,
     l10n_lt_LT_lbl_update,
@@ -4927,8 +4927,8 @@ const char* const l10n_strings[37][81] PROGMEM = {
     l10n_lv_LV_lbl_apname,
     l10n_lv_LV_lbl_apnopass,
     l10n_lv_LV_lbl_appass,
-    l10n_lv_LV_lbl_goto,
     l10n_lv_LV_lbl_lost,
+    l10n_lv_LV_lbl_saved,
     l10n_lv_LV_lbl_sdman,
     l10n_lv_LV_lbl_sleeping,
     l10n_lv_LV_lbl_update,
@@ -5010,8 +5010,8 @@ const char* const l10n_strings[37][81] PROGMEM = {
     l10n_mk_MK_lbl_apname,
     l10n_mk_MK_lbl_apnopass,
     l10n_mk_MK_lbl_appass,
-    l10n_mk_MK_lbl_goto,
     l10n_mk_MK_lbl_lost,
+    l10n_mk_MK_lbl_saved,
     l10n_mk_MK_lbl_sdman,
     l10n_mk_MK_lbl_sleeping,
     l10n_mk_MK_lbl_update,
@@ -5093,8 +5093,8 @@ const char* const l10n_strings[37][81] PROGMEM = {
     l10n_mn_MN_lbl_apname,
     l10n_mn_MN_lbl_apnopass,
     l10n_mn_MN_lbl_appass,
-    l10n_mn_MN_lbl_goto,
     l10n_mn_MN_lbl_lost,
+    l10n_mn_MN_lbl_saved,
     l10n_mn_MN_lbl_sdman,
     l10n_mn_MN_lbl_sleeping,
     l10n_mn_MN_lbl_update,
@@ -5176,8 +5176,8 @@ const char* const l10n_strings[37][81] PROGMEM = {
     l10n_nl_NL_lbl_apname,
     l10n_nl_NL_lbl_apnopass,
     l10n_nl_NL_lbl_appass,
-    l10n_nl_NL_lbl_goto,
     l10n_nl_NL_lbl_lost,
+    l10n_nl_NL_lbl_saved,
     l10n_nl_NL_lbl_sdman,
     l10n_nl_NL_lbl_sleeping,
     l10n_nl_NL_lbl_update,
@@ -5259,8 +5259,8 @@ const char* const l10n_strings[37][81] PROGMEM = {
     l10n_no_NO_lbl_apname,
     l10n_no_NO_lbl_apnopass,
     l10n_no_NO_lbl_appass,
-    l10n_no_NO_lbl_goto,
     l10n_no_NO_lbl_lost,
+    l10n_no_NO_lbl_saved,
     l10n_no_NO_lbl_sdman,
     l10n_no_NO_lbl_sleeping,
     l10n_no_NO_lbl_update,
@@ -5342,8 +5342,8 @@ const char* const l10n_strings[37][81] PROGMEM = {
     l10n_pl_PL_lbl_apname,
     l10n_pl_PL_lbl_apnopass,
     l10n_pl_PL_lbl_appass,
-    l10n_pl_PL_lbl_goto,
     l10n_pl_PL_lbl_lost,
+    l10n_pl_PL_lbl_saved,
     l10n_pl_PL_lbl_sdman,
     l10n_pl_PL_lbl_sleeping,
     l10n_pl_PL_lbl_update,
@@ -5425,8 +5425,8 @@ const char* const l10n_strings[37][81] PROGMEM = {
     l10n_pt_PT_lbl_apname,
     l10n_pt_PT_lbl_apnopass,
     l10n_pt_PT_lbl_appass,
-    l10n_pt_PT_lbl_goto,
     l10n_pt_PT_lbl_lost,
+    l10n_pt_PT_lbl_saved,
     l10n_pt_PT_lbl_sdman,
     l10n_pt_PT_lbl_sleeping,
     l10n_pt_PT_lbl_update,
@@ -5508,8 +5508,8 @@ const char* const l10n_strings[37][81] PROGMEM = {
     l10n_ro_RO_lbl_apname,
     l10n_ro_RO_lbl_apnopass,
     l10n_ro_RO_lbl_appass,
-    l10n_ro_RO_lbl_goto,
     l10n_ro_RO_lbl_lost,
+    l10n_ro_RO_lbl_saved,
     l10n_ro_RO_lbl_sdman,
     l10n_ro_RO_lbl_sleeping,
     l10n_ro_RO_lbl_update,
@@ -5591,8 +5591,8 @@ const char* const l10n_strings[37][81] PROGMEM = {
     l10n_ru_RU_lbl_apname,
     l10n_ru_RU_lbl_apnopass,
     l10n_ru_RU_lbl_appass,
-    l10n_ru_RU_lbl_goto,
     l10n_ru_RU_lbl_lost,
+    l10n_ru_RU_lbl_saved,
     l10n_ru_RU_lbl_sdman,
     l10n_ru_RU_lbl_sleeping,
     l10n_ru_RU_lbl_update,
@@ -5674,8 +5674,8 @@ const char* const l10n_strings[37][81] PROGMEM = {
     l10n_sk_SK_lbl_apname,
     l10n_sk_SK_lbl_apnopass,
     l10n_sk_SK_lbl_appass,
-    l10n_sk_SK_lbl_goto,
     l10n_sk_SK_lbl_lost,
+    l10n_sk_SK_lbl_saved,
     l10n_sk_SK_lbl_sdman,
     l10n_sk_SK_lbl_sleeping,
     l10n_sk_SK_lbl_update,
@@ -5757,8 +5757,8 @@ const char* const l10n_strings[37][81] PROGMEM = {
     l10n_sl_SI_lbl_apname,
     l10n_sl_SI_lbl_apnopass,
     l10n_sl_SI_lbl_appass,
-    l10n_sl_SI_lbl_goto,
     l10n_sl_SI_lbl_lost,
+    l10n_sl_SI_lbl_saved,
     l10n_sl_SI_lbl_sdman,
     l10n_sl_SI_lbl_sleeping,
     l10n_sl_SI_lbl_update,
@@ -5840,8 +5840,8 @@ const char* const l10n_strings[37][81] PROGMEM = {
     l10n_sr_RS_lbl_apname,
     l10n_sr_RS_lbl_apnopass,
     l10n_sr_RS_lbl_appass,
-    l10n_sr_RS_lbl_goto,
     l10n_sr_RS_lbl_lost,
+    l10n_sr_RS_lbl_saved,
     l10n_sr_RS_lbl_sdman,
     l10n_sr_RS_lbl_sleeping,
     l10n_sr_RS_lbl_update,
@@ -5923,8 +5923,8 @@ const char* const l10n_strings[37][81] PROGMEM = {
     l10n_sv_SE_lbl_apname,
     l10n_sv_SE_lbl_apnopass,
     l10n_sv_SE_lbl_appass,
-    l10n_sv_SE_lbl_goto,
     l10n_sv_SE_lbl_lost,
+    l10n_sv_SE_lbl_saved,
     l10n_sv_SE_lbl_sdman,
     l10n_sv_SE_lbl_sleeping,
     l10n_sv_SE_lbl_update,
@@ -6006,8 +6006,8 @@ const char* const l10n_strings[37][81] PROGMEM = {
     l10n_tg_TJ_lbl_apname,
     l10n_tg_TJ_lbl_apnopass,
     l10n_tg_TJ_lbl_appass,
-    l10n_tg_TJ_lbl_goto,
     l10n_tg_TJ_lbl_lost,
+    l10n_tg_TJ_lbl_saved,
     l10n_tg_TJ_lbl_sdman,
     l10n_tg_TJ_lbl_sleeping,
     l10n_tg_TJ_lbl_update,
@@ -6089,8 +6089,8 @@ const char* const l10n_strings[37][81] PROGMEM = {
     l10n_tr_TR_lbl_apname,
     l10n_tr_TR_lbl_apnopass,
     l10n_tr_TR_lbl_appass,
-    l10n_tr_TR_lbl_goto,
     l10n_tr_TR_lbl_lost,
+    l10n_tr_TR_lbl_saved,
     l10n_tr_TR_lbl_sdman,
     l10n_tr_TR_lbl_sleeping,
     l10n_tr_TR_lbl_update,
@@ -6172,8 +6172,8 @@ const char* const l10n_strings[37][81] PROGMEM = {
     l10n_uk_UA_lbl_apname,
     l10n_uk_UA_lbl_apnopass,
     l10n_uk_UA_lbl_appass,
-    l10n_uk_UA_lbl_goto,
     l10n_uk_UA_lbl_lost,
+    l10n_uk_UA_lbl_saved,
     l10n_uk_UA_lbl_sdman,
     l10n_uk_UA_lbl_sleeping,
     l10n_uk_UA_lbl_update,
@@ -6255,8 +6255,8 @@ const char* const l10n_strings[37][81] PROGMEM = {
     l10n_uz_UZ_lbl_apname,
     l10n_uz_UZ_lbl_apnopass,
     l10n_uz_UZ_lbl_appass,
-    l10n_uz_UZ_lbl_goto,
     l10n_uz_UZ_lbl_lost,
+    l10n_uz_UZ_lbl_saved,
     l10n_uz_UZ_lbl_sdman,
     l10n_uz_UZ_lbl_sleeping,
     l10n_uz_UZ_lbl_update,

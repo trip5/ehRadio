@@ -1374,7 +1374,7 @@ void Display::loop() {
         // the page is up redraws it, because the mode it asks for is the one already showing.
         case GOTOSAVED: {
           if (_mode != GOTO) _switchMode(GOTO);
-          _showNumbers(l10n(L10N_LBL_GOTO), request.payload, "%d", true, GOTO_COUNT);
+          _showNumbers(l10n(L10N_LBL_SAVED), request.payload, "%d", true, GOTO_COUNT);
           _setReturnTickerMs(GOTO_SAVED_MS);
           break;
         }

@@ -189,7 +189,7 @@ function displayIndex() {
     const row = document.createElement('tr');
     row.className = 'line';
     row.innerHTML = `
-      <td class="name">${escapeHtml(playlist.name || t('lbl_unnamed', 'Unnamed'))}</td>
+      <td class="name list">${escapeHtml(playlist.name || t('lbl_unnamed', 'Unnamed'))}</td>
       <td class="info">${escapeHtml(playlist.total ? playlist.total + ' ' + t('msg_stations', 'stations') : '')}</td>
       <td class="add">
         <button class="searchbutton addtoplaylist" data-index="${idx}" data-action="load">

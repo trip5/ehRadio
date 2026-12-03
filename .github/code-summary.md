@@ -1328,9 +1328,12 @@ thinks the radio forgot everything. The loader-side wait was not built.
     The clamped value reaches the output through the library setters `Audio::setCutDb()` (I2S: `m_cutLin`, folded into
     `computeLimit()`) and `Audio::setCutDb()` (VS1053: a `SCI_VOL` offset, 0.5 dB/LSB), never through the volume curve.
   - `_applyCut()` is the only funnel and the only honour gate: the number reaches the library while
-    `config.store.dbcutauto || config.store.dbcutenable` is on, otherwise 0 dB is pushed and `_dbApplied` still carries
-    the intended value. `PR_CUTRESET` (`Player::refreshCut()`, sent by both switch commands) re-runs `_loadVol()` so a
-    switch is heard on the station already playing, and does not clear mute the way `PR_VOL` does.
+    `config.getMode() == PM_WEB` **and** `config.store.dbcutauto || config.store.dbcutenable`, otherwise 0 dB is pushed
+    and `_dbApplied` still carries the intended value. The mode test is load-bearing - `config.station` is reused for card
+    playback, so its `dBcut` still holds the last web station's number (or the fade-in start when that number is -1), and
+    a file on the card must never be attenuated. The learner and the editor were already web-only; applying the cut was
+    the one path that was not. `PR_CUTRESET` (`Player::refreshCut()`, sent by both switch commands) re-runs `_loadVol()`
+    so a switch is heard on the station already playing, and does not clear mute the way `PR_VOL` does.
   - the learn loop (`_dbcutTick()`, gated by `config.store.dbcutauto` - the behaviour only, the analysis stays
     compiled): `DB_IDLE` reads the stored value once; `DB_ESTIMATE` is `DBCUT_AUTO_ESTIMATE_WINDOWS` (3) x
     `DBCUT_AUTO_ESTIMATE_MS` (10 s) windows, each resetting the accumulator and holding the cut; `DB_CALCULATE` is two

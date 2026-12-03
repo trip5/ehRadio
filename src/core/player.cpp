@@ -950,7 +950,10 @@ void Player::_applyCut(float db) {
   if (db < 0.0f) db = 0.0f;              // -1 (not measured) and a fresh ramp both mean "no cut yet"
   if (db > (float)DBCUT_AUTO_MAX) db = (float)DBCUT_AUTO_MAX;
   _dbApplied = db;
-  setCutDb((config.store.dbcutauto || config.store.dbcutenable) ? db : 0.0f);
+  // Web streams only: a file on the card carries no measurement, and config.station.dBcut still holds the last
+  // station's number while one plays.
+  const bool honour = (config.getMode() == PM_WEB) && (config.store.dbcutauto || config.store.dbcutenable);
+  setCutDb(honour ? db : 0.0f);
 }
 
 void Player::_writeCut(int dBcut) {

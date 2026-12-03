@@ -44,7 +44,7 @@
   "msg_account_in_use": "Konto wird bereits verwendet",
   "msg_account_error": "Authentifizierung erforderlich",
   "lbl_volume": "LAUTST",
-  "lbl_goto": "GO-TO",
+  "lbl_saved": "GESPEICHERT",
   "lbl_lost": "VERBINDUNG VERLOREN",
   "lbl_update": "AKTUALISIERE",
   "lbl_sdman": "SD MANAGER",

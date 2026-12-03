@@ -321,17 +321,22 @@ is defined. They share their defect classes, and the same bug has repeatedly app
 - Enables/disables many runtime features by compile-time macro presence.
 
 ### Cloud build (`builds/cloud_build.py`, `.github/workflows/cloud-build.yml`)
-- **Contract**: an open issue whose title contains `firmware`, carrying the text of both files between the
-  marks `MYOPTIONS_H_START/` ... `/MYOPTIONS_H_END` and `PLATFORMIO_INI_START/` ... `/PLATFORMIO_INI_END`,
+- **Contract**: an open issue whose title contains `firmware`, carrying both files between the marks
+  `MYOPTIONS_H_START/` ... `/MYOPTIONS_H_END` and `PLATFORMIO_INI_START/` ... `/PLATFORMIO_INI_END`,
   is built from the current release tag (GitHub refuses `.h`/`.ini` uploads, so attachments are not an
-  option and the body is the only input). The build publishes three images - app, bootloader and
+  option and the body is the only input). A block is either the file's text or - as the generator sends
+  it - one line of deflate-raw in base64url; `decode_block` tells them apart by that shape alone, since
+  no source file is one unbroken line of `A-Za-z0-9-_`, and inflates under the 64 KB cap with
+  `unconsumed_tail` checked. The line above the marks is the configuration link, which the workflow
+  ignores. The build publishes three images - app, bootloader and
   partitions - as an artifact of its own run; the Pages deploy downloads that one artifact, mirrors it
   into `docs/custom/<issue>/`, and every later deploy re-reads the deployed site, so the site itself is
   the cache: no release, no commit, no branch. The one comment the workflow writes is edited in place and
   holds a `flasher.html?build=<issue>&version=...&board=...&app=...&boot=...&part=...` link plus
-  `<!-- firmware-build: <asset> -->`. That marker
-  is what makes a second comment, a reopen or a manual re-run a no-op; the reporter cannot edit a bot
-  comment, so authorising a rebuild is the maintainer deleting it.
+  `<!-- firmware-build: <asset> -->`. One shot per issue: `issues: opened` is the only trigger and every
+  outcome closes the issue, so editing or commenting retries nothing and a failed build is retried by
+  opening a new issue. The markers (`firmware-build-start`, `firmware-build:`) still make a manual re-run
+  of the workflow a no-op on an issue that was already handled.
 - **The uploaded ini is never executed.** `cloud_build.py` emits the release's own
   `builds/generator/platformio.ini` plus a board and an env section rebuilt from an allowlist: `board`,
   `board_build.*`, `board_upload.*`, `upload_speed`, `-D...` flags (and `-mfix-esp32-psram-cache-issue`),
@@ -348,13 +353,23 @@ is defined. They share their defect classes, and the same bug has repeatedly app
   reached a file, and the comment says so instead of showing a blank reason.
 - **The generator writes the issue body itself.** A `body=` parameter *replaces* the template GitHub
   would fill in, so `requestCloudBuild()` fetches `.github/ISSUE_TEMPLATE/cloud-build.md` from
-  `raw.githubusercontent.com/<repo>/main/` at click time, strips the front matter, fills the two marks
-  with compact text and opens the issue in a window it opened during the click (so no popup blocker
-  drops it). Compact means: no banner, no summary, no pin diagram, no end-of-line comments except
-  `FIRMWARE_NAME` (whose comment is the configuration link), and a `platformio.ini` limited to the board
-  and env sections. `FIRMWARE` and `ENABLE_UPDATER` are never emitted. Past `CLOUD_BUILD_MAX_BODY`
-  (7000) or if the fetch fails, the template opens alone and the whole request goes to the clipboard.
-  The link is a breadcrumb: the workflow parses the two blocks, never the link.
+  `raw.githubusercontent.com/<repo>/main/` at click time (falling back to `CLOUD_BUILD_BARE_BODY`), strips
+  the front matter, writes `Firmware: <share link>` over the template's placeholder line, fills the two
+  marks and opens the issue in a window it opened during the click (so no popup blocker drops it).
+  Compact means: no banner, no summary, no pin diagram, no section titles, no end-of-line comments at
+  all, `#define name value` with one space, and a `platformio.ini` limited to the board and env sections
+  with whole-line `;` comments removed. `FIRMWARE` and `ENABLE_UPDATER` are never emitted, and the
+  configuration link lives on the post's first line instead of in a `FIRMWARE_NAME` comment - it costs
+  2-3 KB and a comment would carry it twice. Each block is then compressed with
+  `CompressionStream('deflate-raw')` and written as base64url without padding; where the browser has no
+  `CompressionStream` the blocks stay plain text. The guard is on the encoded URL -
+  `CLOUD_BUILD_MAX_URL` (7500) against `cloudBuildIssueUrl(body).length`, because GitHub refuses a
+  request over 8192 characters and encoding inflates a body by about half again - and when it is passed
+  the template opens alone and the whole request goes to the clipboard.
+- **The two codecs are pinned against each other.** `builds/cloud_build_compress_test.mjs` compresses
+  the sample files with the page's own `CompressionStream`, and the PR job runs `--extract` on that body
+  and diffs both files: a compressor change that the Python side cannot read fails the PR, not a user's
+  request.
 - **Retention is a date test at deploy time**: `CUSTOM_KEEP_DAYS` (7) and `CUSTOM_MAX_MB` (400) in
   `build-deploy-page.yml` drop folders oldest-first, and the survivors become `custom/index.json`.
   `user-builds` is no longer written; the pruning step in `build-release-firmware.yml` still skips that

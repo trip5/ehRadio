@@ -75,19 +75,21 @@
             <li>Paste the <strong>contents</strong> of both files between the marks the template carries -
                 <code>MYOPTIONS_H_START/</code> ... <code>/MYOPTIONS_H_END</code> and
                 <code>PLATFORMIO_INI_START/</code> ... <code>/PLATFORMIO_INI_END</code>. GitHub refuses
-                <code>.h</code> and <code>.ini</code> uploads, so text is the only way in, and the generator
-                fills both in for you.</li>
+                <code>.h</code> and <code>.ini</code> uploads, so text is the only way in. The generator
+                fills both in and compresses them, which is why they look unreadable, and puts the link
+                to your configuration on the first line.</li>
             <li>The issue is labelled <code>firmware request</code> and one comment is updated with the
-                result: a link to the <a href="./flasher.html">flasher</a>, or the reason it failed.</li>
+                result: a link to the <a href="./flasher.html">flasher</a>, or the reason it failed.
+                Either way the issue is then closed.</li>
             <li>Once that run's site deploy has finished (a minute or two), open the link and press
                 Flash. The page writes all three images itself, and also lists them with the esptool
                 command if you would rather write them by hand.</li>
         </ol>
 
         <div class="note">
-            <strong>How long it takes.</strong> A first build downloads the whole toolchain and can take
-            a while; later builds reuse it. The comment is the only place the result appears, so leave
-            the issue open - on success it is closed automatically.
+            <strong>One request per issue.</strong> A first build downloads the whole toolchain and can
+            take a while; later builds reuse it. Only the opening post is built - editing it or
+            commenting starts nothing - so a build that failed is retried by opening a new issue.
         </div>
 
         <h2>What the cloud build uses, and what it refuses</h2>
@@ -98,9 +100,10 @@
         <p>That is deliberate: <code>extra_scripts</code> and a <code>lib_deps</code> pointing at a
            repository would run someone else's code on the build machine. A file that asks for either is
            refused with the offending key named in the comment.</p>
-        <p>Your <code>myoptions.h</code> is compiled as written, except that the
-           <code>FIRMWARE</code> name is rewritten to the published file so an
-           <code>ENABLE_UPDATER</code> build can find itself.</p>
+        <p>Your <code>myoptions.h</code> is compiled as written, except that
+           <code>#define FIRMWARE</code> and <code>#define ENABLE_UPDATER</code> are removed: a cloud
+           build has no online updater, and the firmware names itself after the file it was built
+           from.</p>
 
         <h2>Which code is compiled</h2>
         <p>The build always checks out the <strong>current release tag</strong>, not the development

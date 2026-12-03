@@ -11,16 +11,19 @@ execution on the runner.
 Usage:
   python builds/cloud_build.py --check                 # audit every builds/<name>/ pair
   python builds/cloud_build.py --self-test             # built-in malicious cases must be rejected
+  python builds/cloud_build.py --extract BODY --out DIR  # issue body -> the two files
   python builds/cloud_build.py --ini INI --options H --user NAME --out DIR [--suffix N]
                                   [--github-output FILE]
 """
 
 import argparse
+import base64
 import configparser
 import json
 import re
 import sys
 import tempfile
+import zlib
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -414,6 +417,28 @@ BLOCKS = {
     "platformio.ini": ("PLATFORMIO_INI_START/", "/PLATFORMIO_INI_END"),
 }
 
+# A compressed block is one line of base64url and nothing else. No source file can look like that,
+# so the marks stay as they are and the content alone says which of the two forms arrived.
+COMPRESSED_RE = re.compile(r"[A-Za-z0-9_-]{40,}\Z")
+
+
+def decode_block(name, text):
+    """The file text, whether it arrived as source or as the page's deflate + base64url."""
+    stripped = text.strip()
+    if not COMPRESSED_RE.match(stripped):
+        return text
+    try:
+        raw = base64.urlsafe_b64decode(stripped + "=" * (-len(stripped) % 4))
+        out = zlib.decompressobj(-15).decompress(raw, MAX_CONFIG_BYTES + 1)
+    except (ValueError, zlib.error) as exc:
+        raise ConfigError(name, f"is neither source text nor a compressed block ({exc})")
+    if len(out) > MAX_CONFIG_BYTES:
+        raise ConfigError(name, f"unpacks to more than {MAX_CONFIG_BYTES // 1024} KB")
+    try:
+        return out.decode("utf-8")
+    except UnicodeDecodeError:
+        raise ConfigError(name, "is a compressed block that is not UTF-8 text")
+
 
 def extract_blocks(body):
     found, missing = {}, []
@@ -432,9 +457,12 @@ def cmd_extract(args):
         raise ConfigError("the issue body", "has no block for " + "; ".join(missing))
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
+    sizes = {}
     for name, text in found.items():
-        (out / name).write_text(text, encoding="utf-8", newline="\n")
-    print(json.dumps({name: len(text) for name, text in found.items()}))
+        decoded = decode_block(name, text)
+        (out / name).write_text(decoded, encoding="utf-8", newline="\n")
+        sizes[name] = {"sent": len(text.strip()), "decoded": len(decoded)}
+    print(json.dumps(sizes))
     return 0
 
 
@@ -552,6 +580,32 @@ def cmd_self_test():
         print("FAIL  upstream defines are dropped")
     else:
         print("ok    upstream defines are dropped, FIRMWARE_NAME kept")
+
+    # The page sends deflate-raw in base64url; the marks are shared, so this pair is the contract.
+    def pack(text):
+        stream = zlib.compressobj(9, zlib.DEFLATED, -15)
+        return base64.urlsafe_b64encode(stream.compress(text.encode()) + stream.flush()).decode().rstrip("=")
+
+    sample = '#ifndef myoptions_h\n#define myoptions_h\n#define FIRMWARE_NAME "a"\n#endif\n'
+    blocked = [
+        ("compressed block round-trips", lambda: decode_block("myoptions.h", pack(sample)) == sample, True),
+        ("plain text is left alone", lambda: decode_block("myoptions.h", sample) == sample, True),
+        ("a blob that is not deflate", lambda: decode_block("myoptions.h", "A" * 60), False),
+        ("a blob that unpacks too far",
+         lambda: decode_block("myoptions.h", pack("x" * (MAX_CONFIG_BYTES + 10))), False),
+    ]
+    for label, action, should_work in blocked:
+        try:
+            action()
+            outcome = True
+        except ConfigError as exc:
+            outcome = False
+            reason = f"{exc.field}: {exc.message}"
+        if outcome != should_work:
+            failures += 1
+            print(f"FAIL  {label}: expected {'pass' if should_work else 'reject'}")
+        else:
+            print(f"ok    {label}{'' if outcome else '  (' + reason + ')'}")
 
     print(f"\nself test: {'failed' if failures else 'passed'}")
     return 1 if failures else 0

@@ -171,7 +171,7 @@ jobs:
           gh label create "firmware request" --color 0e8a16 \
             --description "Cloud firmware build" --force >/dev/null 2>&1 || true
           gh issue edit "$NUMBER" --add-label "firmware request" >/dev/null
-          gh issue comment "$NUMBER" --body "Your request is queued. The result is posted below once the new firmware is on the site."$'\n\n'"<!-- firmware-build-start -->"
+          gh issue comment "$NUMBER" --body "Your request is queued. The result is posted below once the new firmware is available. Please wait about 10 to 20 minutes."$'\n\n'"<!-- firmware-build-start -->"
 
       # A release and its deploy own the site while they run. Resolving a tag in that window, or
       # stacking a deploy on a half-published one, is what pairs a new binary with an old manifest -

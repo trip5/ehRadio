@@ -336,10 +336,13 @@ is defined. They share their defect classes, and the same bug has repeatedly app
   release build) and, once the site deploy is live, the result - carrying the
   `flasher.html?build=<issue>&version=...&board=...&app=...&boot=...&part=...` link plus
   `<!-- firmware-build: <asset> -->`. The result is posted by the **deploy** job, not the build: the
-  build's own completion is what starts the deploy, so waiting there would deadlock. The deploy fetches
-  `custom/<issue>/build.json` from the live site first, so the link is never handed out before the page
-  answers, then closes the issue. A refusal or a compile failure is posted by the build, which is the
-  only thing it posts. One shot per issue: `issues: opened` is the only trigger, so editing or
+  build's own completion is what starts the deploy, so waiting there would deadlock. Everything the
+  message quotes arrives as the mirror step's outputs (`custom_asset`, `_version`, `_board`, `_env` and
+  the offsets), so no network guess decides what it says; the live fetch is a cache-busted liveness probe
+  whose only effect is one extra sentence. The step is `continue-on-error` and never fails, because a
+  failed job marks its own Pages deployment failed and Pages reverts the site. A refusal or a compile
+  failure is posted by the build, which is the only thing it posts. One shot per issue: `issues: opened`
+  is the only trigger, so editing or
   commenting retries nothing and a failed build is retried by opening a new issue. The markers still
   make a manual re-run of the workflow a no-op on an issue that was already handled.
 - **The uploaded ini is never executed.** `cloud_build.py` emits the release's own

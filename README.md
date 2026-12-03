@@ -133,21 +133,21 @@ Some hardware questions may also be answered within this file.
 
 Want to get even more advanced? There are bunches of notes and tools in the codebase including font editors & builders, localization tools, and more.
 
-### Online Flashing
+### Generator Notes (Building & Flashing Online)
 
 After completing a configuration using the [myoptions Generator](https://trip5.github.io/ehRadio/myoptions/generator.html),
 there are options to copy or download `myoptions.h` and `platformio.ini` files.
 
-Most important for saving your work is to click `Copy Link`.
+Important for saving your edits is to click `Copy Link`.
 The URL is rebuilt and copied to your clipboard. It contains your entire configuration.
 
 Next to that is a `Build in the Cloud` button. With that, you can submit an "issue" to the ehRadio repository.
-After submission, your firmware will be built and a bot will post a special link to the online flasher whereby you can flash your new firmware.
+After submission, your firmware will be built and a bot will post a special link to the online flasher with which you can flash your new firmware.
 Pay attention to the comments. The bot may need 10 to 20 minutes to build your firmware and reply.
 
 Your firmware link will expire in a week or so, depending on various factors.
 
-No need to download and muck about with code at all.
+No need to download and muck about with code at all!
 
 ### `/data` Folder
 

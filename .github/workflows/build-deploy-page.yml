@@ -2,7 +2,7 @@ name: Build and Deploy GitHub Page
 
 on:
   workflow_run:
-    workflows: ["Build and Release Firmware", "Update Builds in Release"]
+    workflows: ["Build and Release Firmware", "Update Builds in Release", "Cloud Build"]
     types:
       - completed
   push:
@@ -16,7 +16,11 @@ env:
   # Older releases are copied into the site so the flasher can offer them. Each one is ~20 MB
   # (nine app images plus bootloader, partitions and a filesystem image), against the 1 GB Pages limit.
   RELEASES_TO_KEEP: '3'
-  SENTINEL_TAG: user-builds   # user builds live here; it is not a version
+  SENTINEL_TAG: user-builds   # only used to keep it out of the version list
+  # Custom builds live on the deployed site and are re-published from it. Oldest go first, and
+  # nothing older than the age limit survives a deploy.
+  CUSTOM_KEEP_DAYS: '7'
+  CUSTOM_MAX_MB: '400'
 
 permissions:
   contents: read
@@ -213,6 +217,123 @@ jobs:
                       print(f"::warning title=Manifest missing::{path} unavailable ({error}) and not committed")
           PY
           fi
+
+      # A custom build arrives as an artifact of the Cloud Build run that produced it; everything
+      # older is re-read from the deployed site, so the site itself is the cache - no release, no
+      # commit, no branch. Any deploy (a push, a release, a dispatch) also prunes.
+      - name: Download this run's custom build
+        if: github.event_name == 'workflow_run' && github.event.workflow_run.name == 'Cloud Build' && github.event.workflow_run.conclusion == 'success'
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          name: custom-build
+          run-id: ${{ github.event.workflow_run.id }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: ${{ runner.temp }}/new-build
+
+      - name: Mirror custom builds
+        env:
+          CUSTOM_KEEP_DAYS: ${{ env.CUSTOM_KEEP_DAYS }}
+          CUSTOM_MAX_MB: ${{ env.CUSTOM_MAX_MB }}
+          NEW_BUILD_DIR: ${{ runner.temp }}/new-build
+        run: |
+          python3 - <<'PY'
+          import datetime, json, os, pathlib, shutil, urllib.request
+
+          owner, repo = os.environ["GITHUB_REPOSITORY"].split("/", 1)
+          base = f"https://{owner}.github.io/{repo}/"
+          keep_days = int(os.environ.get("CUSTOM_KEEP_DAYS", "7"))
+          max_bytes = float(os.environ.get("CUSTOM_MAX_MB", "400")) * 1024 * 1024
+          now = datetime.datetime.now(datetime.timezone.utc)
+          root = pathlib.Path("docs/custom")
+          shutil.rmtree(root, ignore_errors=True)
+          root.mkdir(parents=True)
+          files = ("build.json", "bootloader.bin", "partitions.bin", "firmware.bin")
+
+          def stamp(text):
+              return datetime.datetime.strptime(text, "%Y-%m-%dT%H:%M:%SZ").replace(
+                  tzinfo=datetime.timezone.utc)
+
+          def describe(folder):
+              try:
+                  meta = json.loads((root / folder / "build.json").read_text(encoding="utf-8"))
+              except Exception:
+                  return None
+              size = sum(p.stat().st_size for p in (root / folder).glob("*"))
+              return {
+                  "id": folder,
+                  "created": meta.get("created", ""),
+                  "version": meta.get("version", ""),
+                  "board": meta.get("board", ""),
+                  "asset": meta.get("asset", ""),
+                  "size": size,
+              }
+
+          builds = {}
+
+          # 1. The build this deploy was triggered by, if any.
+          new = pathlib.Path(os.environ.get("NEW_BUILD_DIR", ""))
+          if new.is_dir():
+              for folder in sorted(p for p in new.iterdir() if p.is_dir()):
+                  shutil.copytree(folder, root / folder.name)
+                  entry = describe(folder.name)
+                  if entry:
+                      builds[folder.name] = entry
+                  else:
+                      shutil.rmtree(root / folder.name, ignore_errors=True)
+                      print(f"::warning title=New build ignored::{folder.name} has no build.json")
+
+          # 2. Everything the deployed site still lists.
+          try:
+              with urllib.request.urlopen(base + "custom/index.json", timeout=30) as response:
+                  live = json.load(response).get("builds", [])
+          except Exception as exc:
+              print(f"::notice title=No live custom builds::{exc}")
+              live = []
+
+          for entry in live:
+              bid = str(entry.get("id", ""))
+              if not bid or bid in builds:
+                  continue
+              target = root / bid
+              target.mkdir(parents=True, exist_ok=True)
+              try:
+                  for name in files:
+                      with urllib.request.urlopen(f"{base}custom/{bid}/{name}", timeout=60) as response:
+                          (target / name).write_bytes(response.read())
+                  described = describe(bid)
+                  if described:
+                      builds[bid] = described
+                  else:
+                      raise ValueError("build.json could not be read")
+              except Exception as exc:
+                  shutil.rmtree(target, ignore_errors=True)
+                  print(f"::warning title=Live build skipped::{bid}: {exc}")
+
+          # 3. Age first, then the size budget, oldest first.
+          fresh = [e for e in builds.values()
+                   if e["created"] and (now - stamp(e["created"])).days <= keep_days]
+          for entry in builds.values():
+              if entry not in fresh:
+                  shutil.rmtree(root / entry["id"], ignore_errors=True)
+                  print(f"[drop] {entry['id']}: older than {keep_days} days")
+
+          kept, total = [], 0
+          for entry in sorted(fresh, key=lambda e: e["created"], reverse=True):
+              if total + entry["size"] > max_bytes:
+                  shutil.rmtree(root / entry["id"], ignore_errors=True)
+                  print(f"[drop] {entry['id']}: over {max_bytes // (1024 * 1024):.0f} MB")
+                  continue
+              total += entry["size"]
+              kept.append(entry)
+
+          kept.sort(key=lambda e: e["created"])
+          (root / "index.json").write_text(
+              json.dumps({"builds": kept}, indent=2) + "\n", encoding="utf-8")
+          print(f"[OK] custom/index.json: {len(kept)} build(s), {total / (1024 * 1024):.1f} MB")
+          for entry in kept:
+              print(f"  {entry['id']}  {entry['created']}  {entry['version']}  {entry['asset']}")
+          PY
 
       - name: Convert relative repo links to GitHub URLs
         env:

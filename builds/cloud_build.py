@@ -383,6 +383,27 @@ def asset_name_for(user, env_name, suffix=None):
     return f"{name}.bin"
 
 
+PARTITION_ROW = re.compile(
+    r"^\s*(?P<name>[A-Za-z0-9_]+)\s*,\s*(?P<type>[a-z]+)\s*,\s*(?P<sub>[a-z0-9_]+)\s*,"
+    r"\s*(?P<offset>0x[0-9A-Fa-f]+|\d+)\s*,")
+
+
+def flash_offsets(info):
+    """Where each image goes, from the tag's partition table and the chip family. They travel in
+    the flasher link, so a custom build needs no manifest and no JSON to be written."""
+    app = 0x10000
+    partition_csv = info.get("partitions") or ""
+    path = ROOT / partition_csv if partition_csv else None
+    if path and path.is_file():
+        for line in read_text(path).splitlines():
+            match = PARTITION_ROW.match(line)
+            if match and match.group("name") in ("app0", "app"):
+                app = int(match.group("offset"), 0)
+                break
+    boot = 0x0 if info.get("mcu") == "esp32s3" else 0x1000
+    return {"app": f"0x{app:x}", "boot": f"0x{boot:x}", "part": "0x8000"}
+
+
 # ---------------------------------------------------------------------------
 # Issue body -> the two files
 # ---------------------------------------------------------------------------
@@ -512,6 +533,16 @@ def cmd_self_test():
         else:
             print(f"ok    {label}{'' if outcome else '  (' + reason + ')'}")
 
+    offsets = flash_offsets({"partitions": "builds/partitions/default_16MB.csv", "mcu": "esp32s3"})
+    if offsets != {"app": "0x10000", "boot": "0x0", "part": "0x8000"}:
+        failures += 1
+        print(f"FAIL  offsets for a 16MB S3 board: {offsets}")
+    elif flash_offsets({"partitions": "", "mcu": "esp32"})["boot"] != "0x1000":
+        failures += 1
+        print("FAIL  a plain ESP32 bootloader sits at 0x1000")
+    else:
+        print("ok    flash offsets follow the partition table and the chip family")
+
     stripped = sanitize_options(
         '#ifndef myoptions_h\n#define myoptions_h\n#define FIRMWARE "a.bin" // "x", "y"\n'
         '#define ENABLE_UPDATER // enables online updates\n#define FIRMWARE_NAME "a"\n#endif\n', [])
@@ -539,11 +570,12 @@ def cmd_build(args):
     (out / "platformio.ini").write_text(normalized, encoding="utf-8", newline="\n")
     (out / "myoptions.h").write_text(options, encoding="utf-8", newline="\n")
 
-    summary = dict(info, asset=asset, warnings=warnings)
+    summary = dict(info, asset=asset, warnings=warnings, **flash_offsets(info))
     print(json.dumps(summary, indent=2))
     if args.github_output:
         with open(args.github_output, "a", encoding="utf-8") as handle:
-            for key in ("env", "board_env", "board", "mcu", "partitions", "flash_size", "asset"):
+            for key in ("env", "board_env", "board", "mcu", "partitions", "flash_size",
+                        "asset", "app", "boot", "part"):
                 handle.write(f"{key}={summary[key]}\n")
     return 0
 

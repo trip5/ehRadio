@@ -420,9 +420,11 @@
         </div>
 
         <div class="firmware-section">
-            <p>These firmwares are meant for pre-built radios. They <strong>must</strong> match the device's hardware configuration. Check the
-               <a href="https://github.com/trip5/ehRadio/releases" target="_blank" style="color: #667eea;">Releases</a>.</p>
-
+            <div class="note" id="info-box">
+                <span id="info-text">These firmwares are meant for pre-built radios. They <strong>must</strong>
+                    match the device's hardware configuration. Check the
+                    <a href="https://github.com/trip5/ehRadio/releases" target="_blank" style="color: #0273a5;">Releases</a>.</span>
+            </div>
         </div>
 
 
@@ -431,11 +433,15 @@
 
             <h3>Step 1 &middot; Flash the Firmware</h3>
             <p>This step writes the firmware. It may be used to upgrade existing firmware.</p>
-            <p> <strong>Full install</strong> will clear the entire flash, including settings and files.
-                If this is checked, the WebUI files will also be installed.
-                This is recommended for first-time flashes or fresh installs.</p>
-            <p> <strong>Upgrading an existing ehRadio?</strong> Do not check <em>full reinstall</em>.
-                WebUI files will be updated after reboot and your settings and playlists will be intact.</p>
+            <div id="official-only">
+                <p> <strong>Full install</strong> will clear the entire flash, including settings and files.
+                    If this is checked, the WebUI files will also be installed.
+                    This is recommended for first-time flashes or fresh installs.</p>
+                <p> <strong>Upgrading an existing ehRadio?</strong> Do not check <em>full reinstall</em>.
+                    WebUI files will be updated after reboot and your settings and playlists will be intact.</p>
+            </div>
+            <p id="custom-only" class="hidden">WebUI files will be downloaded/updated after reboot and if updating,
+                settings and playlists will be intact.</p>
             
 
             <div class="note">
@@ -456,21 +462,15 @@
                 </select>
             </div>
 
-            <!-- Shown only for a link carrying ?name= and ?asset=, from a cloud build comment. -->
-            <div class="note hidden" id="build-banner">
-                <strong id="build-name">This build</strong> was compiled for the person who sent this
-                link. <a id="build-download" href="#" style="color: #0273a5; font-weight: 600;">Download it</a>,
-                then choose that file in <em>Custom firmware</em> below - the page cannot read a GitHub
-                release file by itself.
-            </div>
-
-            <div class="firmware-selector">
-                <label for="custom-file">Custom firmware (.bin) - optional</label>
-                <input type="file" id="custom-file" accept=".bin,application/octet-stream">
-                <div id="custom-file-note" style="font-size: 13px; color: #6b7684; margin-top: 6px;">
-                    Only the application image is replaced. The bootloader, partitions and filesystem
-                    still come from the firmware selected above, so select the board you built for.
-                </div>
+            <!-- Shown only for a custom build link: the three files, plus the equivalent esptool line. -->
+            <div id="custom-files" class="hidden">
+                <p>The page flashes all three images. If you would rather write them yourself, they are here
+                    too:</p>
+                <ul id="custom-file-list" style="line-height: 1.8;"></ul>
+                <details class="log">
+                    <summary>esptool command</summary>
+                    <pre class="log" id="custom-esptool" style="max-height: none;"></pre>
+                </details>
             </div>
 
             <div class="field checkbox">
@@ -656,11 +656,12 @@
         const firmwareSelect = $('firmware-select');
         const versionSelect = $('version-select');
         const versionWrap = $('version-wrap');
-        const customFile = $('custom-file');
-        const customFileNote = $('custom-file-note');
-        const buildBanner = $('build-banner');
-        const buildName = $('build-name');
-        const buildDownload = $('build-download');
+        const infoText = $('info-text');
+        const officialOnly = $('official-only');
+        const customOnly = $('custom-only');
+        const customFiles = $('custom-files');
+        const customFileList = $('custom-file-list');
+        const customEsptool = $('custom-esptool');
         const eraseFirst = $('erase-first');
         const flashBaudSelect = $('flash-baud');
         const flashButton = $('flash-button');
@@ -697,7 +698,7 @@
         // ---------------------------------------------------------------------------
         let firmwareData = null;
         let releaseBase = PAGES_BASE;   // root, or versions/<tag>/ once the index lists versions
-        let customApp = null;           // { name, data } from the optional file field
+        let customBuild = null;         // the ?build= link, when this page was opened from one
         const request = new URLSearchParams(window.location.search);
         let esptoolPromise = null;
         let improvSdkPromise = null;
@@ -817,7 +818,7 @@
 
         function setFlashBusy(busy) {
             flashBusy = busy;
-            flashButton.disabled = busy || !firmwareSelect.value;
+            flashButton.disabled = busy || (!customBuild && !firmwareSelect.value);
             firmwareSelect.disabled = busy;
             eraseFirst.disabled = busy;
             flashBaudSelect.disabled = busy;
@@ -1007,12 +1008,107 @@
             log(`Preselected ${chosen.value} for the link.`);
         }
 
-        function showBuildBanner() {
-            const asset = request.get('asset');
-            if (!asset || !/^https:\/\/github\.com\/[^/]+\/[^/]+\/releases\/download\//.test(asset)) return;
-            buildName.textContent = request.get('name') || 'This build';
-            buildDownload.href = asset;
-            buildBanner.classList.remove('hidden');
+        // A custom build link carries the folder (the issue number), the release it was built from,
+        // the board and the three offsets - so the page needs no manifest and no JSON to flash it.
+        function customRequest() {
+            const id = (request.get('build') || '').trim();
+            if (!/^[0-9]{1,7}$/.test(id)) return null;
+            const issue = (request.get('issue') || '').trim();
+            return {
+                id: id,
+                issue: /^[0-9]{1,7}$/.test(issue) ? issue : id,
+                version: (request.get('version') || '').trim(),
+                board: (request.get('board') || '').trim(),
+                name: (request.get('name') || '').trim(),
+                app: request.get('app') || '0x10000',
+                boot: request.get('boot') || '0x0',
+                part: request.get('part') || '0x8000',
+                base: `${PAGES_BASE}custom/${id}/`,
+            };
+        }
+
+        function hideForCustom() {
+            versionWrap.classList.add('hidden');
+            versionSelect.parentElement.classList.add('hidden');
+            firmwareSelect.parentElement.classList.add('hidden');
+            officialOnly.classList.add('hidden');
+            customOnly.classList.remove('hidden');
+            eraseFirst.parentElement.classList.add('hidden');
+            eraseFirst.checked = false;
+            customFiles.classList.remove('hidden');
+        }
+
+        function fillCustomFiles(build, meta) {
+            const version = meta.version || build.version || 'custom';
+            const name = String(meta.asset || build.name || 'firmware').replace(/\.bin$/i, '');
+            const entries = [
+                ['bootloader.bin', `ehradio_${version}_bootloader.bin`],
+                ['partitions.bin', `ehradio_${version}_partitions.bin`],
+                ['firmware.bin', `ehradio_${version}_${name}.bin`],
+            ];
+            customFileList.innerHTML = '';
+            for (const [file, label] of entries) {
+                const item = document.createElement('li');
+                const link = document.createElement('a');
+                link.href = build.base + file;
+                link.download = label;
+                link.textContent = label;
+                link.style.color = '#0273a5';
+                item.appendChild(link);
+                customFileList.appendChild(item);
+            }
+            customEsptool.textContent =
+                `esptool --chip ${meta.mcu || 'esp32s3'} --port <PORT> --baud 460800 write_flash -z ` +
+                `${build.boot} bootloader.bin ${build.part} partitions.bin ${build.app} firmware.bin`;
+        }
+
+        // build.json is written by the mirror step, so its presence is what "this build still exists"
+        // means. Same origin, so a 404 is a real answer rather than a blocked request.
+        async function initCustom(build) {
+            hideForCustom();
+            $('release-version').textContent =
+                `Custom build${build.version ? ' ' + build.version : ''} (#${build.id})`;
+            const issueUrl = `https://github.com/trip5/ehRadio/issues/${build.issue}`;
+            const linkStyle = 'style="color: #0273a5;"';
+            try {
+                const response = await fetch(`${build.base}build.json`, { cache: 'no-store' });
+                if (!response.ok) throw new Error(`HTTP ${response.status}`);
+                const meta = await response.json();
+                build.meta = meta;
+                fillCustomFiles(build, meta);
+                infoText.innerHTML = `<strong>${meta.asset || 'This build'}</strong> was compiled for the ` +
+                    `person who sent this link. You can flash directly with this page or download the files. ` +
+                    `For more information about this build, check ` +
+                    `<a href="${issueUrl}" target="_blank" ${linkStyle}>the submission</a>.`;
+                flashButton.disabled = false;
+                log(`Custom build #${build.id} (${meta.version || 'unknown release'}) is available.`);
+            } catch (err) {
+                customFiles.classList.add('hidden');
+                infoText.innerHTML = `The custom firmware you are looking for has expired. The request is ` +
+                    `still at <a href="${issueUrl}" target="_blank" ${linkStyle}>the submission</a>.`;
+                flashButton.disabled = true;
+                setFlashStatus('error', 'This build has expired',
+                    'Custom firmware is kept on the site for about a week.');
+                log(`Custom build #${build.id} is not on the site: ${err.message}`, 'error');
+            }
+        }
+
+        async function customParts() {
+            const entries = [
+                { file: 'bootloader.bin', offset: customBuild.boot },
+                { file: 'partitions.bin', offset: customBuild.part },
+                { file: 'firmware.bin', offset: customBuild.app },
+            ];
+            const parts = [];
+            for (const entry of entries) {
+                const url = customBuild.base + entry.file;
+                log(`Download ${url}`);
+                const response = await fetch(url, { cache: 'no-store' });
+                if (!response.ok) throw new Error(`${url} returned HTTP ${response.status}`);
+                const data = new Uint8Array(await response.arrayBuffer());
+                parts.push({ data, address: Number(entry.offset), url });
+            }
+            return parts;
         }
 
         function selectedVariant() {
@@ -1115,6 +1211,7 @@
 
         async function onFlashClick() {
             if (flashBusy) return;
+            if (customBuild) return onFlashCustomClick();
             const variant = selectedVariant();
             if (!variant) return;
 
@@ -1176,17 +1273,6 @@
                     log('This manifest lists no filesystem image; the radio will format and download the WebUI instead.');
                 }
 
-                // A custom build replaces only the application image: the manifest still supplies the
-                // bootloader, partitions and filesystem for the board the user selected.
-                if (customApp) {
-                    const appIndex = parts.findIndex((part) =>
-                        !/_bootloader\.bin|_partitions\.bin|_filesystem\.bin/.test(part.url));
-                    if (appIndex === -1) throw new Error('This manifest has no application image to replace.');
-                    const offset = Number(parts[appIndex].address).toString(16);
-                    log(`Custom firmware ${customApp.name} replaces the application image at 0x${offset}.`);
-                    parts[appIndex] = { data: customApp.data, address: parts[appIndex].address, url: customApp.name };
-                }
-
                 const esptool = await loadEsptool();
                 showProgress(true);
                 setFlashStatus('wait', 'Connecting to the board', 'Talking to the bootloader...');
@@ -1210,6 +1296,61 @@
                         : 'The device restarts now.  If this is an upgrade, please wait for file updating to complete. ' +
                           'On a first install it formats its internal storage: about 3 to 5 minutes on a 16MB board, up to 8 minutes on 32MB. ' +
                           'When it is done it sits in AP/Improv mode, ready for Step 2.');
+                log('Flash finished.');
+            } catch (err) {
+                log(err && err.stack ? err.stack : String(err), 'error');
+                try { if (transport) await disconnectTransport(transport); } catch (e) { /* ignored */ }
+                try { await closePortQuietly(port); } catch (e) { /* ignored */ }
+                if (isCancelled(err)) {
+                    setFlashStatus('wait', 'Cancelled', 'No port was selected, so nothing was written.');
+                } else {
+                    setFlashStatus('error', 'Flashing failed',
+                        ((err && err.message) || String(err)) +
+                        ' If this keeps happening, choose a slower Flash speed and try again.');
+                }
+            } finally {
+                setFlashBusy(false);
+                showProgress(false);
+            }
+        }
+
+        // A custom build: three files from the site, offsets from the link, and no full install -
+        // the radio formats its own filesystem and downloads the WebUI on first boot.
+        async function onFlashCustomClick() {
+            clearLog();
+            showProgress(false);
+            setFlashStatus('wait', 'Preparing', 'Requesting the serial port...');
+
+            let port = null;
+            let transport = null;
+            setFlashBusy(true);
+            try {
+                port = await requestPort();
+                log(`Port opened: ${port.getInfo ? JSON.stringify(port.getInfo()) : 'unknown'}`);
+
+                setFlashStatus('wait', 'Downloading firmware', 'Fetching the three images...');
+                const parts = await customParts();
+                const esptool = await loadEsptool();
+
+                showProgress(true);
+                setFlashStatus('wait', 'Connecting to the board', 'Talking to the bootloader...');
+                setProgress(0, 'Connecting to the bootloader...');
+
+                const baud = Number(flashBaudSelect.value) || FLASH_BAUD_DEFAULT;
+                const result = await flashAtBaud(esptool, port, baud, parts, false);
+                transport = result.transport;
+                log(`Flashed at ${result.baud} baud.`);
+
+                setProgress(1, 'Resetting the board...');
+                await resetAfterFlash(result.loader);
+                await pulseReset(port);
+                await disconnectTransport(transport);
+                transport = null;
+
+                setFlashStatus('ok', 'Firmware installed',
+                    'The device restarts now. It formats its internal storage on first boot (a few minutes), ' +
+                    'then downloads the WebUI once it has joined Wi-Fi. When it is done it sits in AP/Improv ' +
+                    'mode, ready for Step 2.');
                 log('Flash finished.');
             } catch (err) {
                 log(err && err.stack ? err.stack : String(err), 'error');
@@ -1567,7 +1708,7 @@
             logsStopButton.classList.toggle('hidden', !running);
             logsStartButton.classList.toggle('hidden', running);
             logsStartButton.disabled = running || flashBusy || improvBusy;
-            flashButton.disabled = running || flashBusy || !firmwareSelect.value;
+            flashButton.disabled = running || flashBusy || (!customBuild && !firmwareSelect.value);
             improvConnectButton.disabled = running || improvBusy || flashBusy || !serialSupported;
         }
 
@@ -1626,22 +1767,6 @@
             await loadFirmwareInfo();
         });
 
-        customFile.addEventListener('change', async () => {
-            const file = customFile.files && customFile.files[0];
-            customApp = null;
-            if (!file) return;
-            if (!/\.bin$/i.test(file.name) || file.size < 1024 || file.size > 8 * 1024 * 1024) {
-                customFile.value = '';
-                customFileNote.textContent = 'That is not a plausible firmware image (.bin, 1 KB to 8 MB).';
-                log(`Refused ${file.name} (${file.size} bytes).`, 'error');
-                return;
-            }
-            customApp = { name: file.name, data: new Uint8Array(await file.arrayBuffer()) };
-            customFileNote.textContent =
-                `${file.name} (${Math.round(file.size / 1024)} KB) will replace the application image.`;
-            log(`Custom firmware selected: ${file.name}.`);
-        });
-
         flashButton.addEventListener('click', onFlashClick);
         copyLogButton.addEventListener('click', copyLog);
         clearLogButton.addEventListener('click', clearLog);
@@ -1673,7 +1798,12 @@
                 improvConnectButton.disabled = false;
                 logsStartButton.disabled = false;
             }
-            showBuildBanner();
+            const build = customRequest();
+            if (build) {
+                customBuild = build;
+                await initCustom(build);
+                return;
+            }
             await loadVersions();
             await loadFirmwareInfo();
         }

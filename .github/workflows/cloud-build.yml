@@ -1,7 +1,8 @@
 name: Cloud Build
 
-# An issue carries two attachments and a workflow builds them. Nothing is committed: the firmware
-# lands in the user-builds release and the issue gets one comment with a flasher link.
+# An issue carries the text of two files, a workflow builds them, and the Pages deploy mirrors the
+# result into docs/custom/<issue>/. Nothing is committed and no release is used; the issue gets one
+# comment holding a flasher link that works for about a week.
 #
 # Trigger is deliberately narrow - opened issues and new comments only. Reopening an issue is not an
 # event here, and the finished comment carries a marker this workflow checks, so a second comment,
@@ -15,13 +16,12 @@ on:
 
 env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
-  SENTINEL_TAG: user-builds
-  RETENTION_DAYS: '90'
+  CUSTOM_KEEP_DAYS: '7'
   DAILY_LIMIT: '3'
   PAGES_BASE: https://trip5.github.io/ehRadio/
 
 permissions:
-  contents: write   # upload the firmware to the user-builds release
+  contents: read
   issues: write     # label, comment and close the issue
 
 concurrency:
@@ -257,6 +257,50 @@ jobs:
           set -o pipefail
           pio run -e "${{ steps.config.outputs.env }}" 2>&1 | tee /tmp/build.log
 
+      # The three images go out as an artifact of this run. The Pages deploy downloads exactly this
+      # artifact and mirrors it into docs/custom/<issue>/, so nothing enters git and no release is used.
+      - name: Stage the images as an artifact
+        if: steps.pio.outcome == 'success'
+        env:
+          NUMBER: ${{ github.event.issue.number }}
+          TAG: ${{ steps.release.outputs.tag }}
+          ASSET: ${{ steps.config.outputs.asset }}
+          ENV_NAME: ${{ steps.config.outputs.env }}
+          BOARD: ${{ steps.config.outputs.board_env }}
+          MCU: ${{ steps.config.outputs.mcu }}
+          APP: ${{ steps.config.outputs.app }}
+          BOOT: ${{ steps.config.outputs.boot }}
+          PART: ${{ steps.config.outputs.part }}
+        run: |
+          DIR="dist/${NUMBER}"
+          mkdir -p "$DIR"
+          cp ".pio/build/${ENV_NAME}/firmware.bin" "$DIR/firmware.bin"
+          cp ".pio/build/${ENV_NAME}/bootloader.bin" "$DIR/bootloader.bin"
+          cp ".pio/build/${ENV_NAME}/partitions.bin" "$DIR/partitions.bin"
+          python3 - "$DIR/build.json" <<'PY'
+          import datetime, json, os, sys
+          json.dump({
+              "id": os.environ["NUMBER"],
+              "asset": os.environ["ASSET"],
+              "version": os.environ["TAG"],
+              "board": os.environ["BOARD"],
+              "mcu": os.environ["MCU"],
+              "env": os.environ["ENV_NAME"],
+              "offsets": {"boot": os.environ["BOOT"], "part": os.environ["PART"], "app": os.environ["APP"]},
+              "created": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+              "files": ["bootloader.bin", "partitions.bin", "firmware.bin"],
+          }, open(sys.argv[1], "w", encoding="utf-8"), indent=2)
+          PY
+          ls -l "$DIR"
+
+      - name: Upload the artifact
+        if: steps.pio.outcome == 'success'
+        uses: actions/upload-artifact@v4
+        with:
+          name: custom-build
+          path: dist/
+          retention-days: 14
+
       - name: Upload and reply
         if: always()
         env:
@@ -271,12 +315,14 @@ jobs:
           ASSET: ${{ steps.config.outputs.asset }}
           ENV_NAME: ${{ steps.config.outputs.env }}
           BOARD: ${{ steps.config.outputs.board_env }}
+          APP: ${{ steps.config.outputs.app }}
+          BOOT: ${{ steps.config.outputs.boot }}
+          PART: ${{ steps.config.outputs.part }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           set -uo pipefail
           PAGES="${PAGES_BASE}flasher.html"
-          DOWNLOAD="https://github.com/${GH_REPO}/releases/download/${SENTINEL_TAG}/${ASSET}"
-          FLASH="${PAGES}?board=${BOARD}&name=${ASSET}&asset=$(jq -rn --arg v "$DOWNLOAD" '$v|@uri')"
+          FLASH="${PAGES}?build=${NUMBER}&version=${TAG}&board=${BOARD}&name=${ASSET}&app=${APP}&boot=${BOOT}&part=${PART}&issue=${NUMBER}"
 
           if [ "$CONFIG_OUTCOME" != "success" ]; then
             # The reason comes from the validator's own file: the last log line is only a fallback,
@@ -308,38 +354,12 @@ jobs:
               tail -n 80 /tmp/build.log || true
               printf '%s\n' '```' "" "</details>" "" "Full log: $RUN_URL"; } > /tmp/msg.md
           else
-            mkdir -p dist
-            cp ".pio/build/${ENV_NAME}/firmware.bin" "dist/${ASSET}"
-            if ! gh release view "$SENTINEL_TAG" >/dev/null 2>&1; then
-              gh release create "$SENTINEL_TAG" --prerelease --title "User builds" \
-                --notes "Firmware built on request from issues. Assets are removed after ${RETENTION_DAYS} days."
-            fi
-
-            # Retention: the sentinel release is exempt from the versioned-release pruning, so the
-            # age limit here is the only thing that ever deletes an asset.
-            gh release view "$SENTINEL_TAG" --json assets \
-              -q '.assets[] | [.id, .createdAt] | @tsv' > /tmp/assets.tsv 2>/dev/null || true
-            while IFS=$'\t' read -r id created; do
-              [ -n "${id:-}" ] || continue
-              [ -n "${created:-}" ] || continue
-              age=$(( ( $(date -u +%s) - $(date -u -d "$created" +%s) ) / 86400 ))
-              if [ "$age" -gt "$RETENTION_DAYS" ]; then
-                gh api -X DELETE "repos/${GH_REPO}/releases/assets/${id}" || true
-              fi
-            done < /tmp/assets.tsv
-
-            gh release upload "$SENTINEL_TAG" "dist/${ASSET}" --clobber
-
             printf '%s\n' \
               "Built **${ASSET}** for board \`${BOARD}\` (env \`${ENV_NAME}\`) from release \`${TAG}\`." "" \
-              "1. [Download the firmware](${DOWNLOAD})" \
-              "2. [Open the flasher with your board selected](${FLASH})" \
-              "3. Choose the file you downloaded in **Custom firmware**, then press Flash." "" \
-              "The flasher cannot read this file by itself (GitHub does not allow it), so the download" \
-              "button above is the step that matters." "" \
-              "This asset is kept for about ${RETENTION_DAYS} days. The build uses release \`${TAG}\`," \
-              "so the bootloader and partitions of that release match it. Online update only works" \
-              "while this asset exists." "" \
+              "[Flash it now](${FLASH}) - the page also lists the bootloader, partitions and firmware" \
+              "files with the esptool command, if you would rather write them yourself." "" \
+              "The link starts working when this run's site deploy finishes, a minute or two from now," \
+              "and the files are removed after ${CUSTOM_KEEP_DAYS} days." "" \
               "<!-- firmware-build: ${ASSET} -->" > /tmp/msg.md
 
             gh issue close "$NUMBER" --reason completed || true

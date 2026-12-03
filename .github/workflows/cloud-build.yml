@@ -159,8 +159,52 @@ jobs:
     needs: request
     if: needs.request.outputs.proceed == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 90
     steps:
+      # The reporter needs an answer now, because the wait below can last as long as a release build.
+      # This is the comment the result later replaces, so there is still exactly one.
+      - name: Claim the issue
+        id: claim
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          NUMBER: ${{ github.event.issue.number }}
+        run: |
+          gh label create "firmware request" --color 0e8a16 \
+            --description "Cloud firmware build" --force >/dev/null 2>&1 || true
+          gh issue edit "$NUMBER" --add-label "firmware request" >/dev/null
+          BODY="Your request is queued. This comment is updated when the build finishes."$'\n\n'"<!-- firmware-build-start -->"
+          ID=$(gh api "repos/${GH_REPO}/issues/${NUMBER}/comments" -f body="$BODY" --jq .id)
+          echo "comment_id=$ID" >> "$GITHUB_OUTPUT"
+
+      # A release and its deploy own the site while they run. Resolving a tag in that window, or
+      # stacking a deploy on a half-published one, is what pairs a new binary with an old manifest -
+      # the file names carry no version. Fail open after the cap: a wedged workflow must never leave a
+      # request waiting forever.
+      - name: Wait for a release build to finish
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          WAIT_MINUTES: '45'
+        run: |
+          set -uo pipefail
+          deadline=$(( $(date +%s) + WAIT_MINUTES * 60 ))
+          while :; do
+            BUSY=""
+            for workflow in build-release-firmware.yml update-builds-in-release.yml build-deploy-page.yml; do
+              COUNT=$(gh api "repos/${GH_REPO}/actions/workflows/${workflow}/runs?per_page=20" \
+                --jq '[.workflow_runs[] | select(.status != "completed")] | length' 2>/dev/null || echo 0)
+              if [ "${COUNT:-0}" -gt 0 ]; then BUSY="${BUSY} ${workflow}"; fi
+            done
+            if [ -z "$BUSY" ]; then break; fi
+            if [ "$(date +%s)" -ge "$deadline" ]; then
+              echo "::warning title=Still busy::proceeding after ${WAIT_MINUTES}m with${BUSY} unfinished"
+              break
+            fi
+            echo "waiting for:${BUSY}"
+            sleep 30
+          done
+
       - name: Resolve the current release
         id: release
         env:
@@ -188,21 +232,6 @@ jobs:
           ref: ${{ github.event.repository.default_branch }}
           path: tools
           fetch-depth: 1
-
-      - name: Claim the issue
-        id: claim
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          GH_REPO: ${{ github.repository }}
-          NUMBER: ${{ github.event.issue.number }}
-          TAG: ${{ steps.release.outputs.tag }}
-        run: |
-          gh label create "firmware request" --color 0e8a16 \
-            --description "Cloud firmware build" --force >/dev/null 2>&1 || true
-          gh issue edit "$NUMBER" --add-label "firmware request" >/dev/null
-          BODY="Building from release ${TAG}."$'\n\n'"This comment is updated when the build finishes."$'\n\n'"<!-- firmware-build-start -->"
-          ID=$(gh api "repos/${GH_REPO}/issues/${NUMBER}/comments" -f body="$BODY" --jq .id)
-          echo "comment_id=$ID" >> "$GITHUB_OUTPUT"
 
       - name: Write the pasted blocks to a file
         env:

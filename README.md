@@ -63,8 +63,6 @@ with more codec support and ability to play high-bitrate streams.
 
   - [Web flasher](https://trip5.github.io/ehRadio/flasher.html)
     - updates will preserve your NVS preferences and filesystem
-  - [Custom firmware](https://trip5.github.io/ehRadio/build.html)
-    - build for your own board locally, or in the cloud by attaching two files to an issue
 
   - Internet OTA updates
     - make getting a new version easy-peasy
@@ -90,6 +88,8 @@ with more codec support and ability to play high-bitrate streams.
     - recommended to use default pins wherever possible
 
   - Read the [Hardware Choices](Hardware.md) guide for more information
+
+  - Read below for how to configure and flash firmware all online
 
 ### Features For Tinkerers
 

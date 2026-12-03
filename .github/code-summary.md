@@ -347,6 +347,15 @@ is defined. They share their defect classes, and the same bug has repeatedly app
   not `#include`, `#include_next` or `#pragma`, and has `#define FIRMWARE` and `#define ENABLE_UPDATER`
   **stripped** - a cloud build has no online updater, and `options.h` #errors if the pair is split. The
   asset name is `<github-user>_<env>_<issue>.bin`.
+- **A cloud build waits for the release pipeline.** Before resolving a tag, the build job polls
+  `actions/workflows/<wf>/runs` and waits while `build-release-firmware.yml`,
+  `update-builds-in-release.yml` or `build-deploy-page.yml` has a run that is not completed. Resolving a
+  tag mid-publish, or stacking a deploy on a half-published site, is what pairs a new binary with an old
+  manifest - the names under `docs/firmware/` carry no version. `WAIT_MINUTES` (45) bounds the wait and
+  then proceeds with a warning, so a wedged workflow cannot block a request, and the claim comment is
+  written before the wait so the issue is acknowledged immediately.
+  **Not** a concurrency group: GitHub keeps one pending run per group and cancels the older pending ones,
+  so queued requests would be dropped silently, and a cloud build is one shot per issue.
 - **Abuse is capped per author, not per label.** `DAILY_LIMIT` (3) counts the issues the author opened in
   the last 24 h through the issues list API - not search, which lags behind indexing and would let a
   burst through, and not the `firmware request` label, which only exists once a build has been claimed,

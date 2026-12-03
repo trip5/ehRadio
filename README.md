@@ -200,7 +200,7 @@ It will apply a cut to the dB volume of some streams so that when switching betw
 Turning on "Auto dBcut" means the device itself will automatically calculate these values for streams
 **as they are played**, and update the playlist on-device.
 
-For a stream with no `dBcut` value, as an auditory clue, the initial volume will ramp up to a safe volume in about 3 seconds.
+For a stream with no `dBcut` value, the Playlist Editor will show `?` and, as an auditory clue, the initial volume will ramp up to a safe volume in about 3 seconds.
 An initial estimate will be made during the first 30 seconds.
 Volume changes may be very obvious during this period.
 A first calculation will require 5 minutes after that estimate period, at which point the value is written to the playlist.

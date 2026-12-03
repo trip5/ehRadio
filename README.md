@@ -138,7 +138,8 @@ Want to get even more advanced? There are bunches of notes and tools in the code
 After completing a configuration using the [myoptions Generator](https://trip5.github.io/ehRadio/myoptions/generator.html),
 there are options to copy or download `myoptions.h` and `platformio.ini` files.
 
-Most important for saving your work is to `Copy Link`. This URL contains your entire configuration.
+Most important for saving your work is to click `Copy Link`.
+The URL is rebuilt and copied to your clipboard. It contains your entire configuration.
 
 Next to that is a `Build in the Cloud` button. With that, you can submit an "issue" to the ehRadio repository.
 After submission, your firmware will be built and a bot will post a special link to the online flasher whereby you can flash your new firmware.

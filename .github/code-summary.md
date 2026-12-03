@@ -390,9 +390,12 @@ is defined. They share their defect classes, and the same bug has repeatedly app
   the fixed 0x8000 partition table, computed by `flash_offsets()`.
 
 ### Release versions on the site (`docs/versions/<tag>/`, `versions/index.json`)
-- `build-deploy-page.yml` copies the newest `RELEASES_TO_KEEP` (3) non-prerelease releases into
+- `build-deploy-page.yml` copies the newest `RELEASES_TO_KEEP` (10) non-prerelease releases into
   `docs/versions/<tag>/` with today's layout (`firmware-info.json`, `manifests/`, `firmware/`), which is
-  why the manifests' `../firmware/...` paths need no change at all.
+  why the manifests' `../firmware/...` paths need no change at all. The number matches
+  `build-release-firmware.yml`'s `KEEP_LATEST` (10), so the flasher offers every release that exists;
+  at ~20-28 MB each that is ~250 MB of the 1 GB Pages limit, next to the root copy and `CUSTOM_MAX_MB`.
+  Every deploy re-fetches them all, so the count is a deploy-time cost as well as a size one.
 - `versions/index.json` is written from folders that completed, newest first. Both `flasher.html` and
   `firmware.html` read it, default to its first entry and use `?version=<tag>` to preselect; a missing
   index leaves the page on the root copy, which is the pre-version behaviour.

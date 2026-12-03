@@ -28,6 +28,7 @@ permissions:
   pages: write
   id-token: write
   actions: read   # the gate reads workflow-run status
+  issues: write   # the deploy posts a cloud build's result, once the page it links to is live
 
 concurrency:
   group: pages
@@ -120,6 +121,8 @@ jobs:
     needs: firmware-gate
     if: always() && needs.firmware-gate.outputs.skip != 'true'
     runs-on: ubuntu-latest
+    outputs:
+      custom_issue: ${{ steps.mirror.outputs.custom_issue }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v5
@@ -233,6 +236,7 @@ jobs:
           path: ${{ runner.temp }}/new-build
 
       - name: Mirror custom builds
+        id: mirror
         env:
           CUSTOM_KEEP_DAYS: ${{ env.CUSTOM_KEEP_DAYS }}
           CUSTOM_MAX_MB: ${{ env.CUSTOM_MAX_MB }}
@@ -271,12 +275,14 @@ jobs:
               }
 
           builds = {}
+          new_ids = []
 
           # 1. The build this deploy was triggered by, if any.
           new = pathlib.Path(os.environ.get("NEW_BUILD_DIR", ""))
           if new.is_dir():
               for folder in sorted(p for p in new.iterdir() if p.is_dir()):
                   shutil.copytree(folder, root / folder.name)
+                  new_ids.append(folder.name)
                   entry = describe(folder.name)
                   if entry:
                       builds[folder.name] = entry
@@ -334,6 +340,12 @@ jobs:
           print(f"[OK] custom/index.json: {len(kept)} build(s), {total / (1024 * 1024):.1f} MB")
           for entry in kept:
               print(f"  {entry['id']}  {entry['created']}  {entry['version']}  {entry['asset']}")
+
+          # The deploy job posts the result, so it needs to know which build to announce - and only
+          # if it survived pruning.
+          if new_ids and any(entry["id"] == new_ids[-1] for entry in kept):
+              with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as handle:
+                  handle.write(f"custom_issue={new_ids[-1]}\n")
           PY
 
       - name: Convert relative repo links to GitHub URLs
@@ -520,3 +532,64 @@ jobs:
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v5
+
+      # The cloud build posts nothing on success: its own completion is what starts this deploy, so it
+      # cannot know when the page is live. Here it is known, so the link is handed out only now - and
+      # the file is fetched once more to prove the address answers before the reporter is given it.
+      - name: Post the new build's flasher link
+        if: needs.build-deploy.outputs.custom_issue != ''
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          ISSUE: ${{ needs.build-deploy.outputs.custom_issue }}
+          CUSTOM_KEEP_DAYS: ${{ env.CUSTOM_KEEP_DAYS }}
+        run: |
+          python3 - <<'PY'
+          import json, os, subprocess, time, urllib.request
+
+          repo = os.environ["GH_REPO"]
+          issue = os.environ["ISSUE"]
+          keep_days = os.environ.get("CUSTOM_KEEP_DAYS", "7")
+          owner, name = repo.split("/", 1)
+          base = f"https://{owner}.github.io/{name}/"
+
+          def build_json():
+              error = None
+              for _ in range(40):
+                  try:
+                      with urllib.request.urlopen(f"{base}custom/{issue}/build.json", timeout=30) as response:
+                          return json.load(response)
+                  except Exception as exc:
+                      error = exc
+                      time.sleep(5)
+              raise SystemExit(f"custom/{issue}/build.json never answered: {error}")
+
+          meta = build_json()
+          offsets = meta.get("offsets", {})
+          link = (f"{base}flasher.html?build={issue}&version={meta.get('version', '')}"
+                  f"&board={meta.get('board', '')}&name={meta.get('asset', '')}"
+                  f"&app={offsets.get('app', '')}&boot={offsets.get('boot', '')}"
+                  f"&part={offsets.get('part', '')}&issue={issue}")
+
+          posted = subprocess.run(
+              ["gh", "api", f"repos/{repo}/issues/{issue}/comments?per_page=100", "--jq", ".[].body"],
+              capture_output=True, text=True).stdout or ""
+          if "<!-- firmware-build:" in posted:
+              print("the result is already on the issue")
+              raise SystemExit(0)
+
+          body = "\n".join([
+              f"Built **{meta.get('asset', '')}** for board `{meta.get('board', '')}` "
+              f"(env `{meta.get('env', '')}`) from release `{meta.get('version', '')}`.",
+              "",
+              f"[Flash it now]({link}) - the page also lists the bootloader, partitions and firmware "
+              "files with the esptool command, if you would rather write them yourself.",
+              "",
+              f"The files are kept for up to {keep_days} days, and sooner if the site's custom-build budget fills.",
+              "",
+              f"<!-- firmware-build: {meta.get('asset', '')} -->",
+          ])
+          subprocess.run(["gh", "issue", "comment", issue, "--body", body], check=True)
+          subprocess.run(["gh", "issue", "close", issue, "--reason", "completed"], check=False)
+          print("posted", link)
+          PY

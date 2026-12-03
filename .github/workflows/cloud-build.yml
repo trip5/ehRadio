@@ -35,10 +35,8 @@ jobs:
     timeout-minutes: 5
     outputs:
       proceed: ${{ steps.scan.outputs.proceed }}
-      options_url: ${{ steps.scan.outputs.options_url }}
-      ini_url: ${{ steps.scan.outputs.ini_url }}
     steps:
-      - name: Read the issue and its attachments
+      - name: Read the issue and its text blocks
         id: scan
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -48,7 +46,8 @@ jobs:
           STATE: ${{ github.event.issue.state }}
           NUMBER: ${{ github.event.issue.number }}
           ACTOR: ${{ github.event.comment.user.login || github.event.issue.user.login }}
-          BODY: ${{ github.event.comment.body || github.event.issue.body }}
+          COMMENT_BODY: ${{ github.event.comment.body }}
+          ISSUE_BODY: ${{ github.event.issue.body }}
           IS_PR: ${{ github.event.issue.pull_request != null }}
           COMMENT_BOT: ${{ github.event.comment.user.type == 'Bot' }}
           SENTINEL_LABEL: 'firmware request'
@@ -77,7 +76,9 @@ jobs:
 
           title = os.environ.get("TITLE", "") or ""
           state = os.environ.get("STATE", "") or ""
-          body = os.environ.get("BODY", "") or ""
+          body = os.environ.get("COMMENT_BODY") or ""
+          if "MYOPTIONS_H_START/" not in body:
+              body = os.environ.get("ISSUE_BODY") or ""
           actor = os.environ.get("ACTOR", "") or ""
           number = os.environ.get("NUMBER", "") or ""
           event = os.environ.get("EVENT_NAME", "") or ""
@@ -110,31 +111,21 @@ jobs:
           if any("<!-- build-limit -->" in text for text in bodies):
               stop("the daily limit was already reported on this issue")
 
-          # An attachment only counts when its file name can be read: the /files/ form keeps the
-          # name, and the link text is the fallback for the anonymous /assets/ form.
-          links = {}
-          for match in re.finditer(r"\[([^\]]*)\]\((https://github\.com/user-attachments/[^)\s]+)\)", body):
-              text, url = (match.group(1) or "").strip(), match.group(2)
-              name = url.rsplit("/", 1)[-1]
-              if name not in ("myoptions.h", "platformio.ini"):
-                  name = text
-              links[name] = url
-          for url in re.findall(r"https://github\.com/user-attachments/[^\s)\]]+", body):
-              name = url.rsplit("/", 1)[-1]
-              if name in ("myoptions.h", "platformio.ini"):
-                  links.setdefault(name, url)
-
-          missing = [name for name in ("myoptions.h", "platformio.ini") if name not in links]
+          # GitHub refuses .h and .ini uploads, so the two files travel as text between marks.
+          marks = ("MYOPTIONS_H_START/", "/MYOPTIONS_H_END",
+                   "PLATFORMIO_INI_START/", "/PLATFORMIO_INI_END")
+          missing = [mark for mark in marks if mark not in body]
           if missing:
-              if event == "issues" and "user-attachments" in body \
-                      and not any("<!-- build-help -->" in text for text in bodies):
-                  comment("To build a firmware I need both files attached to this issue, with "
-                          "these exact names:\n\n- `myoptions.h`\n- `platformio.ini`\n\n"
-                          "Missing: " + ", ".join(missing) + "\n\n"
-                          "The generator produces both: "
+              if event == "issues" and not any("<!-- build-help -->" in text for text in bodies):
+                  comment("To build a firmware I need the contents of both files, between the marks "
+                          "the template carries:\n\n"
+                          "`MYOPTIONS_H_START/` ... `/MYOPTIONS_H_END`\n\n"
+                          "`PLATFORMIO_INI_START/` ... `/PLATFORMIO_INI_END`\n\n"
+                          "Missing: " + ", ".join("`" + mark + "`" for mark in missing) + "\n\n"
+                          "The generator fills both in: "
                           "https://trip5.github.io/ehRadio/myoptions/generator.html\n\n"
                           "<!-- build-help -->")
-              stop("missing " + ", ".join(missing))
+              stop("the body is missing " + ", ".join(missing))
 
           since = (datetime.now(timezone.utc) - timedelta(days=1)).strftime("%Y-%m-%dT%H:%M:%SZ")
           query = (f'repo:{repo} label:"{os.environ["SENTINEL_LABEL"]}" '
@@ -154,9 +145,7 @@ jobs:
               stop("daily limit reached for this author")
 
           out("proceed", "true")
-          out("options_url", links["myoptions.h"])
-          out("ini_url", links["platformio.ini"])
-          print(f"::notice title=Cloud build queued::{links['myoptions.h']} {links['platformio.ini']}")
+          print("::notice title=Cloud build queued::both blocks found")
           PY
 
   build:
@@ -209,15 +198,19 @@ jobs:
           ID=$(gh api "repos/${GH_REPO}/issues/${NUMBER}/comments" -f body="$BODY" --jq .id)
           echo "comment_id=$ID" >> "$GITHUB_OUTPUT"
 
-      - name: Download the attachments
+      - name: Write the pasted blocks to a file
         env:
-          OPTIONS_URL: ${{ needs.request.outputs.options_url }}
-          INI_URL: ${{ needs.request.outputs.ini_url }}
+          COMMENT_BODY: ${{ github.event.comment.body }}
+          ISSUE_BODY: ${{ github.event.issue.body }}
         run: |
-          mkdir -p "$RUNNER_TEMP/in"
-          curl -fsSL --retry 3 -o "$RUNNER_TEMP/in/myoptions.h" "$OPTIONS_URL"
-          curl -fsSL --retry 3 -o "$RUNNER_TEMP/in/platformio.ini" "$INI_URL"
-          wc -c "$RUNNER_TEMP/in/myoptions.h" "$RUNNER_TEMP/in/platformio.ini"
+          # A follow-up comment usually fixes the block; a plain "retry" keeps the original body.
+          BODY="$COMMENT_BODY"
+          case "$BODY" in
+            *MYOPTIONS_H_START/*) ;;
+            *) BODY="$ISSUE_BODY" ;;
+          esac
+          printf '%s\n' "$BODY" > "$RUNNER_TEMP/body.md"
+          wc -c "$RUNNER_TEMP/body.md"
 
       - name: Set up Python
         uses: actions/setup-python@v6
@@ -235,7 +228,7 @@ jobs:
       - name: Install PlatformIO
         run: pip install platformio==6.2.0
 
-      - name: Validate the configuration
+      - name: Extract and validate the pasted configuration
         id: config
         continue-on-error: true
         env:
@@ -243,13 +236,18 @@ jobs:
           NUMBER: ${{ github.event.issue.number }}
         run: |
           set -o pipefail
-          python3 tools/builds/cloud_build.py \
-            --root . \
-            --ini "$RUNNER_TEMP/in/platformio.ini" \
-            --options "$RUNNER_TEMP/in/myoptions.h" \
-            --user "$ACTOR" --suffix "$NUMBER" \
-            --reason /tmp/reason.txt \
-            --out . --github-output "$GITHUB_OUTPUT" 2>&1 | tee /tmp/config.log
+          {
+            python3 tools/builds/cloud_build.py \
+              --extract "$RUNNER_TEMP/body.md" --out "$RUNNER_TEMP/in" \
+              --reason /tmp/reason.txt &&
+            python3 tools/builds/cloud_build.py \
+              --root . \
+              --ini "$RUNNER_TEMP/in/platformio.ini" \
+              --options "$RUNNER_TEMP/in/myoptions.h" \
+              --user "$ACTOR" --suffix "$NUMBER" \
+              --reason /tmp/reason.txt \
+              --out . --github-output "$GITHUB_OUTPUT"
+          } 2>&1 | tee /tmp/config.log
 
       - name: Compile
         id: pio
@@ -282,13 +280,13 @@ jobs:
 
           if [ "$CONFIG_OUTCOME" != "success" ]; then
             # The reason comes from the validator's own file: the last log line is only a fallback,
-            # and an empty log means the download failed before the validator ever ran.
+            # and an empty log means the body never reached a file before the validator ran.
             if [ -s /tmp/reason.txt ]; then
               REASON=$(cat /tmp/reason.txt)
             elif [ -s /tmp/config.log ]; then
               REASON=$(grep -v '^[[:space:]]*$' /tmp/config.log | tail -n 1)
             else
-              REASON="The attachments could not be downloaded - please comment again with both files attached."
+              REASON="The issue body could not be read - comment again with both blocks pasted."
             fi
             {
               printf '%s\n' "The configuration was not accepted, so nothing was built." ""
@@ -301,7 +299,7 @@ jobs:
                 tail -n 40 /tmp/config.log
                 printf '%s\n' '```' "" "</details>" ""
               fi
-              printf '%s\n' "Fix the file, comment again with it attached, and the build is retried." "" \
+              printf '%s\n' "Fix the block, comment again with it pasted, and the build is retried." "" \
                 "Build log: $RUN_URL"
             } > /tmp/msg.md
           elif [ "$PIO_OUTCOME" != "success" ]; then

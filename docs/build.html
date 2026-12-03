@@ -72,8 +72,11 @@
             <li>Use <strong>Build in the cloud</strong> in the generator, or open a new issue on
                 <a href="https://github.com/trip5/ehRadio/issues/new?template=cloud-build.md">the
                 repository</a>.</li>
-            <li>Attach <strong>both</strong> files, keeping the exact names <code>myoptions.h</code> and
-                <code>platformio.ini</code>. A renamed file is ignored.</li>
+            <li>Paste the <strong>contents</strong> of both files between the marks the template carries -
+                <code>MYOPTIONS_H_START/</code> ... <code>/MYOPTIONS_H_END</code> and
+                <code>PLATFORMIO_INI_START/</code> ... <code>/PLATFORMIO_INI_END</code>. GitHub refuses
+                <code>.h</code> and <code>.ini</code> uploads, so text is the only way in, and the generator
+                fills both in for you.</li>
             <li>The issue is labelled <code>firmware request</code> and one comment is updated with the
                 result: a download link, a flasher link for your board, or the reason it failed.</li>
             <li>Download the firmware, open the flasher link, choose the file in

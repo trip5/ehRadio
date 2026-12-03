@@ -49,7 +49,8 @@ var gData = {
 };
 
 var gPioIni = '';  // platformio.ini template text
-var gVersion = '2026.15';   // bump with any behaviour change; generator.html carries it as ?v=
+var gVersion = '2026.17';   // bump with any behaviour change; generator.html carries it as ?v=
+var gCompact = false;       // the cloud-build request drops comments and the pin diagram
 
 // ============================================================
 // Extended Firmware File block: builder name + release metadata
@@ -1919,52 +1920,47 @@ function schedulePreviewUpdate() {
 // ============================================================
 function generateOptionsH() {
   var bd = gData.boardData;
-  var boardName = bd ? bd.name : 'Unknown Board';
+  var out = '#ifndef myoptions_h\n#define myoptions_h\n\n';
 
-  // Determine display name
-  var dspSel = document.getElementById('dsp-sel');
-  var dspItems = gData.display.slice(1);
-  var dspItem = dspSel ? dspItems[parseInt(dspSel.value)] : null;
-  var dspName = dspItem ? dspItem.name : '';
+  // The cloud-build request carries only what compiles: no banner, no summary, no pin diagram.
+  if (!gCompact) {
+    var boardName = bd ? bd.name : 'Unknown Board';
 
-  // Determine audio name
-  var audSel = document.getElementById('aud-sel');
-  var audItems = gData.audio.slice(1);
-  var audItem = audSel ? audItems[parseInt(audSel.value)] : null;
-  var audName = audItem ? audItem.name : '';
+    // Determine display name
+    var dspSel = document.getElementById('dsp-sel');
+    var dspItems = gData.display.slice(1);
+    var dspItem = dspSel ? dspItems[parseInt(dspSel.value)] : null;
+    var dspName = dspItem ? dspItem.name : '';
 
-  // SPI bus assignments
-  var spiAssignments = collectSpiAssignments();
+    // Determine audio name
+    var audSel = document.getElementById('aud-sel');
+    var audItems = gData.audio.slice(1);
+    var audItem = audSel ? audItems[parseInt(audSel.value)] : null;
+    var audName = audItem ? audItem.name : '';
 
-  // Build pin diagram
-  var pinDiagram = buildPinDiagram();
+    out += '/*        ************************************************************************      */\n';
+    out += '/*        *        This file must be in the root folder of the sketch !!!        *      */\n';
+    out += '/*        ************************************************************************      */\n';
+    out += '/*        . . .  CHECK options.h for full options, examples, and overrides   . . .      */\n';
+    out += '\n';
 
-  var out = '';
-  out += '#ifndef myoptions_h\n';
-  out += '#define myoptions_h\n';
-  out += '\n';
-  out += '/*        ************************************************************************      */\n';
-  out += '/*        *        This file must be in the root folder of the sketch !!!        *      */\n';
-  out += '/*        ************************************************************************      */\n';
-  out += '/*        . . .  CHECK options.h for full options, examples, and overrides   . . .      */\n';
-  out += '\n';
+    // Summary comments
+    out += '// ' + boardName + '\n';
+    out += '// Display: ' + dspName + '\n';
+    out += '// Audio Decoder: ' + audName + '\n';
 
-  // Summary comments
-  out += '// ' + boardName + '\n';
-  out += '// Display: ' + dspName + '\n';
-  out += '// Audio Decoder: ' + audName + '\n';
+    // SPI bus usage
+    collectSpiAssignments().forEach(function(a) {
+      out += '// SPI Bus ' + a.bus + ': ' + a.device + '\n';
+    });
+    out += '//\n';
 
-  // SPI bus usage
-  spiAssignments.forEach(function(a) {
-    out += '// SPI Bus ' + a.bus + ': ' + a.device + '\n';
-  });
-  out += '//\n';
-
-  // Pin diagram
-  pinDiagram.forEach(function(line) {
-    out += '// ' + line + '\n';
-  });
-  out += '\n';
+    // Pin diagram
+    buildPinDiagram().forEach(function(line) {
+      out += '// ' + line + '\n';
+    });
+    out += '\n';
+  }
 
   // --- Sections ---
   out += outputNameSection();
@@ -1990,7 +1986,7 @@ function outputLine(define, value, comment, padWidth) {
   var line = '#define ' + define;
   for (var j = 0; j < pad; j++) line += ' ';
   line += String(value);
-  if (comment) {
+  if (comment && !gCompact) {
     // Align /* to column 40 (1-indexed); minimum 1 space gap
     var commentPad = Math.max(1, 39 - line.length);
     for (var k = 0; k < commentPad; k++) line += ' ';
@@ -2004,6 +2000,12 @@ function outputFlagLine(define) {
 }
 
 function outputNameSection() {
+  if (gCompact) {
+    // FIRMWARE and ENABLE_UPDATER are stripped by the cloud build, so only the name and its
+    // link are sent - the link is the breadcrumb that ties the issue to this configuration.
+    return sectionHeader('Firmware File')
+      + '#define FIRMWARE_NAME "' + textControlValue('FIRMWARE_NAME') + '" // "' + buildShareUrl() + '"\n';
+  }
   if (extendedActive()) return outputExtendedFirmwareBlock('Firmware File');
   var def = firmwareFileFields()[0];   // FIRMWARE_NAME is the whole old-style block
   var out = sectionHeader('Firmware File');
@@ -2799,18 +2801,82 @@ function copyFile(type) {
   });
 }
 
-// Opens the issue template the cloud build workflow watches. Only the title matters to the
-// workflow; the body repeats the link so the build can be traced back to this configuration.
+// Opens the issue the cloud build workflow watches. GitHub refuses .h and .ini uploads, so the two
+// files travel as text between the marks the template carries. A body in the URL replaces the
+// template, so the page assembles the body itself: template text with the marks filled in.
 var CLOUD_BUILD_ISSUE_URL = 'https://github.com/trip5/ehRadio/issues/new';
+var CLOUD_BUILD_TEMPLATE_URL =
+  'https://raw.githubusercontent.com/trip5/ehRadio/main/.github/ISSUE_TEMPLATE/cloud-build.md';
+var CLOUD_BUILD_MAX_BODY = 7000;   // past this the body goes to the clipboard and the template stays
 
-function requestCloudBuild() {
+function cloudBuildIssueUrl(body) {
   var name = textControlValue('FIRMWARE_NAME') || 'my firmware';
-  var body = 'Configuration: ' + buildShareUrl() + '\n';
   var url = CLOUD_BUILD_ISSUE_URL
     + '?template=cloud-build.md'
-    + '&title=' + encodeURIComponent('Firmware request: ' + name)
-    + '&body=' + encodeURIComponent(body);
-  window.open(url, '_blank', 'noopener');
+    + '&title=' + encodeURIComponent('Firmware request: ' + name);
+  if (body) url += '&body=' + encodeURIComponent(body);
+  return url;
+}
+
+function openCloudBuildIssue(win, body, clipboard) {
+  if (!body && clipboard && navigator.clipboard) {
+    navigator.clipboard.writeText(clipboard).catch(function () { /* the page still works */ });
+    showAlert('info', 'Too long for a prefilled link, so the request is on your clipboard - paste it into the body.', 7000);
+  }
+  var url = cloudBuildIssueUrl(body);
+  if (win) {
+    try { win.location = url; } catch (e) { window.open(url, '_blank'); }
+  } else {
+    window.open(url, '_blank');
+  }
+}
+
+// The request is text, and the two defines the release pipeline needs stay out of it.
+function generateOptionsHCompact() {
+  var saved = gCompact;
+  gCompact = true;
+  try { return generateOptionsH(); } finally { gCompact = saved; }
+}
+
+function generatePlatformioIniCompact() {
+  var bd = gData.boardData;
+  if (!bd) return '; No board selected\n';
+  return buildBoardSection_pio(bd)
+    + buildEnvSection_pio(bd, firmwareEnvName(), textControlValue('FIRMWARE_NAME') || 'my_ehradio');
+}
+
+function replaceBlock(text, start, end, inner) {
+  var from = text.indexOf(start);
+  var to = text.indexOf(end);
+  if (from < 0 || to < from) return text + '\n\n' + start + '\n\n' + inner + '\n' + end + '\n';
+  return text.slice(0, from + start.length) + '\n\n' + inner + '\n' + text.slice(to);
+}
+
+function cloudBuildBlocks() {
+  return 'MYOPTIONS_H_START/\n\n' + generateOptionsHCompact() + '\n/MYOPTIONS_H_END\n\n'
+    + 'PLATFORMIO_INI_START/\n\n' + generatePlatformioIniCompact() + '\n/PLATFORMIO_INI_END\n';
+}
+
+function requestCloudBuild() {
+  // Opened here, in the click, so a fetch that finishes a moment later cannot be blocked as a popup.
+  var win = window.open('', '_blank');
+
+  fetch(CLOUD_BUILD_TEMPLATE_URL)
+    .then(function (response) {
+      if (!response.ok) throw new Error('HTTP ' + response.status);
+      return response.text();
+    })
+    .then(function (text) {
+      var body = text.replace(/^---[\s\S]*?---\s*/, '');
+      body = replaceBlock(body, 'MYOPTIONS_H_START/', '/MYOPTIONS_H_END', generateOptionsHCompact());
+      body = replaceBlock(body, 'PLATFORMIO_INI_START/', '/PLATFORMIO_INI_END', generatePlatformioIniCompact());
+      if (body.length > CLOUD_BUILD_MAX_BODY) openCloudBuildIssue(win, null, body);
+      else openCloudBuildIssue(win, body, null);
+    })
+    .catch(function () {
+      // Offline or blocked: the template still opens, and both blocks go to the clipboard.
+      openCloudBuildIssue(win, null, cloudBuildBlocks());
+    });
 }
 
 function downloadFile(filename, text) {

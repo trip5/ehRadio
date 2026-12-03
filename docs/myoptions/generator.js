@@ -49,7 +49,7 @@ var gData = {
 };
 
 var gPioIni = '';  // platformio.ini template text
-var gVersion = '2026.17';   // bump with any behaviour change; generator.html carries it as ?v=
+var gVersion = '2026.18';   // bump with any behaviour change; generator.html carries it as ?v=
 var gCompact = false;       // the cloud-build request drops comments and the pin diagram
 
 // ============================================================
@@ -1977,10 +1977,14 @@ function generateOptionsH() {
 }
 
 function sectionHeader(title) {
+  // A request is compressed and nothing reads these titles, so they are only bytes there.
+  if (gCompact) return '';
   return '\n/* --- ' + title + ' --- */\n';
 }
 
 function outputLine(define, value, comment, padWidth) {
+  // In a request every column of padding costs three bytes once URL-encoded, so nothing is aligned.
+  if (gCompact) return '#define ' + define + ' ' + String(value) + '\n';
   padWidth = padWidth || 21;
   var pad = Math.max(1, padWidth - define.length);
   var line = '#define ' + define;
@@ -2001,10 +2005,8 @@ function outputFlagLine(define) {
 
 function outputNameSection() {
   if (gCompact) {
-    // FIRMWARE and ENABLE_UPDATER are stripped by the cloud build, so only the name and its
-    // link are sent - the link is the breadcrumb that ties the issue to this configuration.
-    return sectionHeader('Firmware File')
-      + '#define FIRMWARE_NAME "' + textControlValue('FIRMWARE_NAME') + '" // "' + buildShareUrl() + '"\n';
+    // The configuration link is the first line of the issue, so the file carries only the name.
+    return '#define FIRMWARE_NAME "' + textControlValue('FIRMWARE_NAME') + '"\n';
   }
   if (extendedActive()) return outputExtendedFirmwareBlock('Firmware File');
   var def = firmwareFileFields()[0];   // FIRMWARE_NAME is the whole old-style block
@@ -2807,7 +2809,7 @@ function copyFile(type) {
 var CLOUD_BUILD_ISSUE_URL = 'https://github.com/trip5/ehRadio/issues/new';
 var CLOUD_BUILD_TEMPLATE_URL =
   'https://raw.githubusercontent.com/trip5/ehRadio/main/.github/ISSUE_TEMPLATE/cloud-build.md';
-var CLOUD_BUILD_MAX_BODY = 7000;   // past this the body goes to the clipboard and the template stays
+var CLOUD_BUILD_MAX_URL = 7500;   // GitHub refuses a request URL over 8192 characters
 
 function cloudBuildIssueUrl(body) {
   var name = textControlValue('FIRMWARE_NAME') || 'my firmware';
@@ -2818,12 +2820,11 @@ function cloudBuildIssueUrl(body) {
   return url;
 }
 
-function openCloudBuildIssue(win, body, clipboard) {
-  if (!body && clipboard && navigator.clipboard) {
+function openCloudBuildIssue(win, url, clipboard) {
+  if (clipboard && navigator.clipboard) {
     navigator.clipboard.writeText(clipboard).catch(function () { /* the page still works */ });
-    showAlert('info', 'Too long for a prefilled link, so the request is on your clipboard - paste it into the body.', 7000);
+    showAlert('info', 'The request is on your clipboard - paste it into the body before submitting.', 8000);
   }
-  var url = cloudBuildIssueUrl(body);
   if (win) {
     try { win.location = url; } catch (e) { window.open(url, '_blank'); }
   } else {
@@ -2838,11 +2839,20 @@ function generateOptionsHCompact() {
   try { return generateOptionsH(); } finally { gCompact = saved; }
 }
 
+// Banner comments exist to be read; in a request they are only length, so whole-line ';' comments
+// go and blank lines with them.
+function stripIniNoise(text) {
+  return text.split('\n').filter(function (line) {
+    var trimmed = line.trim();
+    return trimmed !== '' && trimmed.charAt(0) !== ';';
+  }).join('\n') + '\n';
+}
+
 function generatePlatformioIniCompact() {
   var bd = gData.boardData;
-  if (!bd) return '; No board selected\n';
-  return buildBoardSection_pio(bd)
-    + buildEnvSection_pio(bd, firmwareEnvName(), textControlValue('FIRMWARE_NAME') || 'my_ehradio');
+  if (!bd) return '';
+  return stripIniNoise(buildBoardSection_pio(bd)
+    + buildEnvSection_pio(bd, firmwareEnvName(), textControlValue('FIRMWARE_NAME') || 'my_ehradio'));
 }
 
 function replaceBlock(text, start, end, inner) {
@@ -2852,31 +2862,55 @@ function replaceBlock(text, start, end, inner) {
   return text.slice(0, from + start.length) + '\n\n' + inner + '\n' + text.slice(to);
 }
 
-function cloudBuildBlocks() {
-  return 'MYOPTIONS_H_START/\n\n' + generateOptionsHCompact() + '\n/MYOPTIONS_H_END\n\n'
-    + 'PLATFORMIO_INI_START/\n\n' + generatePlatformioIniCompact() + '\n/PLATFORMIO_INI_END\n';
+// The link is the first line of the request; the workflow parses the blocks and never the link.
+function assembleRequest(template, parts) {
+  var body = template.replace(/^---[\s\S]*?---\s*/, '');
+  body = body.replace(/^Firmware:.*$/m, function () { return 'Firmware: ' + buildShareUrl(); });
+  body = replaceBlock(body, 'MYOPTIONS_H_START/', '/MYOPTIONS_H_END', parts.header);
+  return replaceBlock(body, 'PLATFORMIO_INI_START/', '/PLATFORMIO_INI_END', parts.ini);
 }
+
+// deflate-raw into base64url: one line of A-Za-z0-9-_ that no source file can be mistaken for, and
+// the validator tells the two apart by that alone.
+function compressBlock(text) {
+  if (typeof CompressionStream === 'undefined') return Promise.reject(new Error('no CompressionStream'));
+  var stream = new Blob([text]).stream().pipeThrough(new CompressionStream('deflate-raw'));
+  return new Response(stream).arrayBuffer().then(function (buffer) {
+    var bytes = new Uint8Array(buffer), binary = '';
+    for (var i = 0; i < bytes.length; i++) binary += String.fromCharCode(bytes[i]);
+    return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  });
+}
+
+// Compressed where the browser can, plain text where it cannot - the URL guard decides if that fits.
+function cloudBuildBlocks() {
+  var header = generateOptionsHCompact(), ini = generatePlatformioIniCompact();
+  return Promise.all([compressBlock(header), compressBlock(ini)]).then(function (parts) {
+    return { header: parts[0], ini: parts[1] };
+  }, function () {
+    return { header: header, ini: ini };
+  });
+}
+
+// Used only when the template cannot be fetched: the marks, with no prose to explain them.
+var CLOUD_BUILD_BARE_BODY = 'Firmware: <generator link here>\n\n'
+  + 'MYOPTIONS_H_START/\n\n/MYOPTIONS_H_END\n\nPLATFORMIO_INI_START/\n\n/PLATFORMIO_INI_END\n';
 
 function requestCloudBuild() {
   // Opened here, in the click, so a fetch that finishes a moment later cannot be blocked as a popup.
   var win = window.open('', '_blank');
+  var template = fetch(CLOUD_BUILD_TEMPLATE_URL).then(function (response) {
+    if (!response.ok) throw new Error('HTTP ' + response.status);
+    return response.text();
+  }, function () { return CLOUD_BUILD_BARE_BODY; });
 
-  fetch(CLOUD_BUILD_TEMPLATE_URL)
-    .then(function (response) {
-      if (!response.ok) throw new Error('HTTP ' + response.status);
-      return response.text();
-    })
-    .then(function (text) {
-      var body = text.replace(/^---[\s\S]*?---\s*/, '');
-      body = replaceBlock(body, 'MYOPTIONS_H_START/', '/MYOPTIONS_H_END', generateOptionsHCompact());
-      body = replaceBlock(body, 'PLATFORMIO_INI_START/', '/PLATFORMIO_INI_END', generatePlatformioIniCompact());
-      if (body.length > CLOUD_BUILD_MAX_BODY) openCloudBuildIssue(win, null, body);
-      else openCloudBuildIssue(win, body, null);
-    })
-    .catch(function () {
-      // Offline or blocked: the template still opens, and both blocks go to the clipboard.
-      openCloudBuildIssue(win, null, cloudBuildBlocks());
-    });
+  Promise.all([cloudBuildBlocks(), template]).then(function (results) {
+    var body = assembleRequest(results[1], results[0]);
+    var url = cloudBuildIssueUrl(body);
+    // The limit is on the encoded URL, not on the body: every newline and space costs three bytes.
+    if (url.length > CLOUD_BUILD_MAX_URL) openCloudBuildIssue(win, cloudBuildIssueUrl(null), body);
+    else openCloudBuildIssue(win, url, null);
+  });
 }
 
 function downloadFile(filename, text) {

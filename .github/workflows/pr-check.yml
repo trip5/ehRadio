@@ -55,6 +55,22 @@ jobs:
         run: python builds/cloud_build.py --self-test
       - name: The contributor configs must still pass
         run: python builds/cloud_build.py --check
+      # The page compresses with CompressionStream and the validator inflates with zlib; only a
+      # real body proves the two agree, and a browser is not available here.
+      - name: The page's compressor and the validator must agree
+        run: |
+          node builds/cloud_build_compress_test.mjs "$RUNNER_TEMP/body.md" \
+            builds/test/myoptions.h builds/test/platformio.ini
+          python builds/cloud_build.py --extract "$RUNNER_TEMP/body.md" --out "$RUNNER_TEMP/out"
+          diff builds/test/myoptions.h "$RUNNER_TEMP/out/myoptions.h"
+          diff builds/test/platformio.ini "$RUNNER_TEMP/out/platformio.ini"
+          python - "$RUNNER_TEMP/body.md" <<'PY'
+          import pathlib, sys, urllib.parse
+          body = pathlib.Path(sys.argv[1]).read_text(encoding="utf-8")
+          size = len(urllib.parse.quote(body, safe="-_.!~*'()"))
+          print(f"body {len(body)} bytes, {size} once encoded, ceiling 8192")
+          sys.exit(1 if size > 8192 else 0)
+          PY
 
 
   # -------------------------------------------------------------------------

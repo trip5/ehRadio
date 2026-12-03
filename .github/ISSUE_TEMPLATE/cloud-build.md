@@ -8,16 +8,14 @@ assignees: ''
 
 <!-- The word "Firmware" in the title is what starts the build. Do not remove it. -->
 
-## Paste the contents of both files
+Firmware: <generator link here>
 
-The build looks for the contents of both `myoptions.h` and `platformio.ini`, between the appropriate marks (Github does not allow attachments for these types of files).
+## How this works
 
-## What happens next
-
-- The issue is labelled `firmware request` when the build starts. One comment is updated with the result - either the firmware link or the reason it failed.
-- The build comes from the **current release**, not the development branch, so it matches the version the flasher and the online updater use.
+- The build looks for the contents of both `myoptions.h` and `platformio.ini`, between the appropriate marks.
+- It may look strange because it is compressed and encoded.
 - On success the issue is closed and the firmware is kept for up to 7 days (but this is not guaranteed).
-- If the firmware is not built, you will get a (hopefully) helpful comment. Comment again with the blocks fixed and pasted, and it will pick it up.
+- If the firmware is not built, you will get a (hopefully) helpful comment. Open a new issue to try again.
 
 MYOPTIONS_H_START/
 

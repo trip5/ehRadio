@@ -143,7 +143,7 @@ The URL is rebuilt and copied to your clipboard. It contains your entire configu
 
 Next to that is a `Build in the Cloud` button. With that, you can submit an "issue" to the ehRadio repository.
 After submission, your firmware will be built and a bot will post a special link to the online flasher whereby you can flash your new firmware.
-Pay attention to the comments.  The bot may need a few minutes but it will build your firmware in 5 to 20 minutes.
+Pay attention to the comments.  The bot may need 5 to 20 minutes to build your firmware.
 
 Your firmware link will expire in a week or so, depending on various factors.
 

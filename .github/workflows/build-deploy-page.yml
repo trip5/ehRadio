@@ -123,6 +123,13 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       custom_issue: ${{ steps.mirror.outputs.custom_issue }}
+      custom_asset: ${{ steps.mirror.outputs.custom_asset }}
+      custom_version: ${{ steps.mirror.outputs.custom_version }}
+      custom_board: ${{ steps.mirror.outputs.custom_board }}
+      custom_env: ${{ steps.mirror.outputs.custom_env }}
+      custom_app: ${{ steps.mirror.outputs.custom_app }}
+      custom_boot: ${{ steps.mirror.outputs.custom_boot }}
+      custom_part: ${{ steps.mirror.outputs.custom_part }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v5
@@ -272,6 +279,8 @@ jobs:
                   "board": meta.get("board", ""),
                   "asset": meta.get("asset", ""),
                   "size": size,
+                  "env": meta.get("env", ""),
+                  "offsets": meta.get("offsets", {}),
               }
 
           builds = {}
@@ -341,11 +350,25 @@ jobs:
           for entry in kept:
               print(f"  {entry['id']}  {entry['created']}  {entry['version']}  {entry['asset']}")
 
-          # The deploy job posts the result, so it needs to know which build to announce - and only
-          # if it survived pruning.
-          if new_ids and any(entry["id"] == new_ids[-1] for entry in kept):
+          # The deploy job posts the result, so it needs everything the message quotes - taken from the
+          # build's own build.json rather than from the site, which is not live yet - and only if the
+          # build survived pruning.
+          announced = next((e for e in kept if new_ids and e["id"] == new_ids[-1]), None)
+          if announced:
+              offsets = announced["offsets"]
+              values = {
+                  "custom_issue": announced["id"],
+                  "custom_asset": announced["asset"],
+                  "custom_version": announced["version"],
+                  "custom_board": announced["board"],
+                  "custom_env": announced["env"],
+                  "custom_app": offsets.get("app", ""),
+                  "custom_boot": offsets.get("boot", ""),
+                  "custom_part": offsets.get("part", ""),
+              }
               with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as handle:
-                  handle.write(f"custom_issue={new_ids[-1]}\n")
+                  for key, value in values.items():
+                      handle.write(f"{key}={value}\n")
           PY
 
       - name: Convert relative repo links to GitHub URLs
@@ -534,42 +557,51 @@ jobs:
         uses: actions/deploy-pages@v5
 
       # The cloud build posts nothing on success: its own completion is what starts this deploy, so it
-      # cannot know when the page is live. Here it is known, so the link is handed out only now - and
-      # the file is fetched once more to prove the address answers before the reporter is given it.
+      # cannot know when the page is live. Here it can, so the link is handed out after the deploy - and
+      # the message is quoted from the mirror step's outputs, never from the site, so no network guess
+      # can decide what the comment says. This step must never fail: a failed job marks the deployment
+      # itself as a failure, which reverts the site and takes the new build with it (2026.12.03).
       - name: Post the new build's flasher link
         if: needs.build-deploy.outputs.custom_issue != ''
+        continue-on-error: true
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GH_REPO: ${{ github.repository }}
           ISSUE: ${{ needs.build-deploy.outputs.custom_issue }}
+          ASSET: ${{ needs.build-deploy.outputs.custom_asset }}
+          VERSION: ${{ needs.build-deploy.outputs.custom_version }}
+          BOARD: ${{ needs.build-deploy.outputs.custom_board }}
+          ENV_NAME: ${{ needs.build-deploy.outputs.custom_env }}
+          APP: ${{ needs.build-deploy.outputs.custom_app }}
+          BOOT: ${{ needs.build-deploy.outputs.custom_boot }}
+          PART: ${{ needs.build-deploy.outputs.custom_part }}
           CUSTOM_KEEP_DAYS: ${{ env.CUSTOM_KEEP_DAYS }}
         run: |
           python3 - <<'PY'
-          import json, os, subprocess, time, urllib.request
+          import os, subprocess, time, urllib.request
 
           repo = os.environ["GH_REPO"]
           issue = os.environ["ISSUE"]
           keep_days = os.environ.get("CUSTOM_KEEP_DAYS", "7")
           owner, name = repo.split("/", 1)
           base = f"https://{owner}.github.io/{name}/"
+          link = (f"{base}flasher.html?build={issue}&version={os.environ['VERSION']}"
+                  f"&board={os.environ['BOARD']}&name={os.environ['ASSET']}"
+                  f"&app={os.environ['APP']}&boot={os.environ['BOOT']}"
+                  f"&part={os.environ['PART']}&issue={issue}")
 
-          def build_json():
-              error = None
-              for _ in range(40):
-                  try:
-                      with urllib.request.urlopen(f"{base}custom/{issue}/build.json", timeout=30) as response:
-                          return json.load(response)
-                  except Exception as exc:
-                      error = exc
-                      time.sleep(5)
-              raise SystemExit(f"custom/{issue}/build.json never answered: {error}")
-
-          meta = build_json()
-          offsets = meta.get("offsets", {})
-          link = (f"{base}flasher.html?build={issue}&version={meta.get('version', '')}"
-                  f"&board={meta.get('board', '')}&name={meta.get('asset', '')}"
-                  f"&app={offsets.get('app', '')}&boot={offsets.get('boot', '')}"
-                  f"&part={offsets.get('part', '')}&issue={issue}")
+          # Best effort only: the deployment is live when this job finishes, but the edge can serve the
+          # previous site - or a cached 404 - for a few minutes, and the query defeats the latter.
+          live = False
+          for _ in range(30):
+              try:
+                  with urllib.request.urlopen(
+                          f"{base}custom/{issue}/build.json?cb={int(time.time())}", timeout=30):
+                      live = True
+                      break
+              except Exception:
+                  time.sleep(10)
+          print("the page answers" if live else "the page has not caught up yet")
 
           posted = subprocess.run(
               ["gh", "api", f"repos/{repo}/issues/{issue}/comments?per_page=100", "--jq", ".[].body"],
@@ -578,17 +610,23 @@ jobs:
               print("the result is already on the issue")
               raise SystemExit(0)
 
-          body = "\n".join([
-              f"Built **{meta.get('asset', '')}** for board `{meta.get('board', '')}` "
-              f"(env `{meta.get('env', '')}`) from release `{meta.get('version', '')}`.",
+          body = [
+              f"Built **{os.environ['ASSET']}** for board `{os.environ['BOARD']}` "
+              f"(env `{os.environ['ENV_NAME']}`) from release `{os.environ['VERSION']}`.",
               "",
               f"[Flash it now]({link}) - the page also lists the bootloader, partitions and firmware "
               "files with the esptool command, if you would rather write them yourself.",
               "",
-              f"The files are kept for up to {keep_days} days, and sooner if the site's custom-build budget fills.",
+          ]
+          if not live:
+              body += ["If that page says the build has expired, the new site is still rolling out - "
+                       "reload it in a minute.", ""]
+          body += [
+              f"The files are kept for up to {keep_days} days, and sooner if the site's "
+              "custom-build budget fills.",
               "",
-              f"<!-- firmware-build: {meta.get('asset', '')} -->",
-          ])
+              f"<!-- firmware-build: {os.environ['ASSET']} -->",
+          ]
           subprocess.run(["gh", "issue", "comment", issue, "--body", body], check=True)
           subprocess.run(["gh", "issue", "close", issue, "--reason", "completed"], check=False)
           print("posted", link)

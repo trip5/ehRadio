@@ -63,8 +63,8 @@
                 display, audio decoder and controls.</li>
             <li><strong>Get myoptions.h</strong> and <strong>Get platformio.ini</strong>.</li>
             <li>Copy both into the root of an ehRadio checkout, then run <code>pio run</code>.</li>
-            <li>Flash <code>.pio/build/<env>/firmware.bin</code> - or choose it in
-                <em>Custom firmware</em> on the <a href="./flasher.html">flasher</a>.</li>
+            <li>Flash <code>.pio/build/<env>/firmware.bin</code> with esptool; the matching
+                <code>bootloader.bin</code> and <code>partitions.bin</code> are in the same folder.</li>
         </ol>
 
         <h2>Cloud build (no toolchain, some waiting)</h2>
@@ -78,9 +78,10 @@
                 <code>.h</code> and <code>.ini</code> uploads, so text is the only way in, and the generator
                 fills both in for you.</li>
             <li>The issue is labelled <code>firmware request</code> and one comment is updated with the
-                result: a download link, a flasher link for your board, or the reason it failed.</li>
-            <li>Download the firmware, open the flasher link, choose the file in
-                <em>Custom firmware</em>, and press Flash.</li>
+                result: a link to the <a href="./flasher.html">flasher</a>, or the reason it failed.</li>
+            <li>Once that run's site deploy has finished (a minute or two), open the link and press
+                Flash. The page writes all three images itself, and also lists them with the esptool
+                command if you would rather write them by hand.</li>
         </ol>
 
         <div class="note">
@@ -105,8 +106,10 @@
         <p>The build always checks out the <strong>current release tag</strong>, not the development
            branch. A custom firmware therefore matches the bootloader, partitions and flasher that the
            release publishes, and a half-finished branch can never reach a user.</p>
-        <p>Custom builds are kept for about 90 days and are removed afterwards; the link in the issue
-           stops working at that point, and the issue remains as the record of what was built.</p>
+        <p>Custom builds are kept on the site for about a week and removed after that; the flasher link
+           then says the build has expired, and the issue remains as the record of what was built. A
+           custom build carries no pre-packed filesystem image - ehRadio formats its own storage and
+           downloads the WebUI on first boot.</p>
 
         <h2>Older releases</h2>
         <p>The <a href="./flasher.html">flasher</a> and the

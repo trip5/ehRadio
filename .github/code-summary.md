@@ -324,9 +324,12 @@ is defined. They share their defect classes, and the same bug has repeatedly app
 - **Contract**: an open issue whose title contains `firmware`, carrying the text of both files between the
   marks `MYOPTIONS_H_START/` ... `/MYOPTIONS_H_END` and `PLATFORMIO_INI_START/` ... `/PLATFORMIO_INI_END`,
   is built from the current release tag (GitHub refuses `.h`/`.ini` uploads, so attachments are not an
-  option and the body is the only input). The one comment the
-  workflow writes is edited in place and holds the download link, a
-  `flasher.html?board=...&name=...&asset=...` link, and `<!-- firmware-build: <asset> -->`. That marker
+  option and the body is the only input). The build publishes three images - app, bootloader and
+  partitions - as an artifact of its own run; the Pages deploy downloads that one artifact, mirrors it
+  into `docs/custom/<issue>/`, and every later deploy re-reads the deployed site, so the site itself is
+  the cache: no release, no commit, no branch. The one comment the workflow writes is edited in place and
+  holds a `flasher.html?build=<issue>&version=...&board=...&app=...&boot=...&part=...` link plus
+  `<!-- firmware-build: <asset> -->`. That marker
   is what makes a second comment, a reopen or a manual re-run a no-op; the reporter cannot edit a bot
   comment, so authorising a rebuild is the maintainer deleting it.
 - **The uploaded ini is never executed.** `cloud_build.py` emits the release's own
@@ -352,13 +355,17 @@ is defined. They share their defect classes, and the same bug has repeatedly app
   and env sections. `FIRMWARE` and `ENABLE_UPDATER` are never emitted. Past `CLOUD_BUILD_MAX_BODY`
   (7000) or if the fetch fails, the template opens alone and the whole request goes to the clipboard.
   The link is a breadcrumb: the workflow parses the two blocks, never the link.
-- **Retention**: `RETENTION_DAYS` (90) in `cloud-build.yml` prunes the `user-builds` prerelease, and the
-  pruning step in `build-release-firmware.yml` skips that tag for the same reason - its assets are what
-  finished issues link to.
-- **A release asset cannot be read by the page.** `github.com` sends no CORS header on the 302 to the
-  asset CDN (measured 2026.12.02), so the flasher treats the asset URL as a navigation - a Download
-  button - and the **Custom firmware** file picker is the only way the bytes reach the browser. The app
-  image is the only part replaced; bootloader, partitions and filesystem come from the chosen variant.
+- **Retention is a date test at deploy time**: `CUSTOM_KEEP_DAYS` (7) and `CUSTOM_MAX_MB` (400) in
+  `build-deploy-page.yml` drop folders oldest-first, and the survivors become `custom/index.json`.
+  `user-builds` is no longer written; the pruning step in `build-release-firmware.yml` still skips that
+  tag, and the release itself can be deleted whenever the maintainer wants.
+- **A custom build is same-origin, which is the whole point.** The page reads `custom/<issue>/build.json`
+  to tell present from expired - a real 200/404, impossible against a release asset (`github.com` sends
+  no CORS header on the 302, measured 2026.12.02). It flashes the three images from the offsets carried in
+  the link, with no manifest and no picker, and lists them with the esptool command. The official path is
+  unchanged: manifests, the version selector, and the optional pre-packed filesystem image. Offsets come
+  from the tag's partition table (`app0`), the chip family (bootloader 0x0 on S3, 0x1000 otherwise) and
+  the fixed 0x8000 partition table, computed by `flash_offsets()`.
 
 ### Release versions on the site (`docs/versions/<tag>/`, `versions/index.json`)
 - `build-deploy-page.yml` copies the newest `RELEASES_TO_KEEP` (3) non-prerelease releases into

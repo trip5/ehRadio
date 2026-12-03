@@ -5,3 +5,4 @@
 *.lck
 /.build_all/
 /docs/versions/
+/docs/custom/

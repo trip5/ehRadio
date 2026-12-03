@@ -344,7 +344,12 @@ def sanitize_platformio(text, warnings):
 # myoptions.h
 # ---------------------------------------------------------------------------
 
-def sanitize_options(text, asset_name, warnings):
+# A cloud build has no online updater: options.h #errors on ENABLE_UPDATER without FIRMWARE, so the
+# pair is dropped together and FIRMWARE_NAME carries the build name instead.
+STRIPPED_DEFINES = re.compile(r"^\s*#\s*define\s+(FIRMWARE|ENABLE_UPDATER)\b")
+
+
+def sanitize_options(text, warnings, strip=True):
     if len(text.encode("utf-8", errors="replace")) > MAX_OPTIONS_BYTES:
         raise ConfigError("myoptions.h", f"larger than {MAX_OPTIONS_BYTES // 1024} KB")
     if OPTIONS_GUARD not in text:
@@ -354,16 +359,19 @@ def sanitize_options(text, asset_name, warnings):
         if re.search(rf"^\s*{re.escape(token)}\b", lowered, re.MULTILINE):
             raise ConfigError("myoptions.h", f"is not allowed to use {token}")
 
-    pattern = re.compile(r'^(\s*#define\s+FIRMWARE\s+)"[^"]*"', re.MULTILINE)
-    if pattern.search(text):
-        text = pattern.sub(lambda m: f'{m.group(1)}"{asset_name}"', text, count=1)
-    else:
-        lines = text.split("\n")
-        insert_at = next((i + 1 for i, line in enumerate(lines) if line.strip() == OPTIONS_GUARD), 1)
-        lines.insert(insert_at, f'#define FIRMWARE "{asset_name}"')
-        text = "\n".join(lines)
-        warnings.append(f"added #define FIRMWARE \"{asset_name}\" because the file had none")
-    return text
+    if not strip:
+        return text
+    kept, removed = [], []
+    for line in text.split("\n"):
+        match = STRIPPED_DEFINES.match(line)
+        if match:
+            if match.group(1) not in removed:
+                removed.append(match.group(1))
+            continue
+        kept.append(line)
+    if removed:
+        warnings.append(f"dropped #define {', #define '.join(removed)} - a cloud build has no online updater")
+    return "\n".join(kept)
 
 
 def asset_name_for(user, env_name, suffix=None):
@@ -373,6 +381,40 @@ def asset_name_for(user, env_name, suffix=None):
     if suffix:
         name = f"{name}_{suffix}"
     return f"{name}.bin"
+
+
+# ---------------------------------------------------------------------------
+# Issue body -> the two files
+# ---------------------------------------------------------------------------
+
+# GitHub refuses .h and .ini uploads, so the files travel as text between these marks.
+BLOCKS = {
+    "myoptions.h": ("MYOPTIONS_H_START/", "/MYOPTIONS_H_END"),
+    "platformio.ini": ("PLATFORMIO_INI_START/", "/PLATFORMIO_INI_END"),
+}
+
+
+def extract_blocks(body):
+    found, missing = {}, []
+    for name, (start, end) in BLOCKS.items():
+        match = re.search(re.escape(start) + r"(.*?)" + re.escape(end), body, re.S)
+        if not match:
+            missing.append(f"{name} ({start} ... {end})")
+            continue
+        found[name] = match.group(1).strip("\n") + "\n"
+    return found, missing
+
+
+def cmd_extract(args):
+    found, missing = extract_blocks(read_text(args.extract))
+    if missing:
+        raise ConfigError("the issue body", "has no block for " + "; ".join(missing))
+    out = Path(args.out)
+    out.mkdir(parents=True, exist_ok=True)
+    for name, text in found.items():
+        (out / name).write_text(text, encoding="utf-8", newline="\n")
+    print(json.dumps({name: len(text) for name, text in found.items()}))
+    return 0
 
 
 # ---------------------------------------------------------------------------
@@ -393,8 +435,7 @@ def cmd_check():
             if not options.is_file():
                 raise ConfigError("myoptions.h", "is missing")
             analysed = analyse_all(read_text(folder / "platformio.ini"), warnings)
-            # the asset name is irrelevant here; the header is only inspected
-            sanitize_options(read_text(options), "check.bin", warnings)
+            sanitize_options(read_text(options), warnings, strip=False)
             envs = ", ".join(entry[4]["env"] for entry in analysed)
             boards = ", ".join(sorted({entry[4]["board_env"] for entry in analysed}))
             print(f"OK    {folder.name:<16} envs={envs}  board={boards}")
@@ -460,7 +501,7 @@ def cmd_self_test():
 
     for label, text, should_pass in bad_options:
         try:
-            sanitize_options(text, "a.bin", [])
+            sanitize_options(text, [])
             outcome = True
         except ConfigError as exc:
             outcome = False
@@ -470,6 +511,16 @@ def cmd_self_test():
             print(f"FAIL  {label}: expected {'pass' if should_pass else 'reject'}")
         else:
             print(f"ok    {label}{'' if outcome else '  (' + reason + ')'}")
+
+    stripped = sanitize_options(
+        '#ifndef myoptions_h\n#define myoptions_h\n#define FIRMWARE "a.bin" // "x", "y"\n'
+        '#define ENABLE_UPDATER // enables online updates\n#define FIRMWARE_NAME "a"\n#endif\n', [])
+    if re.search(r"#\s*define\s+ENABLE_UPDATER", stripped) or \
+            re.search(r"#\s*define\s+FIRMWARE\b", stripped) or "FIRMWARE_NAME" not in stripped:
+        failures += 1
+        print("FAIL  upstream defines are dropped")
+    else:
+        print("ok    upstream defines are dropped, FIRMWARE_NAME kept")
 
     print(f"\nself test: {'failed' if failures else 'passed'}")
     return 1 if failures else 0
@@ -481,7 +532,7 @@ def cmd_build(args):
     asset = args.asset or asset_name_for(args.user, info["env"], args.suffix)
     if not re.match(r"^[A-Za-z0-9._-]{1,80}\.bin$", asset):
         raise ConfigError("asset name", f"'{asset}' is not a safe file name")
-    options = sanitize_options(read_text(args.options), asset, warnings)
+    options = sanitize_options(read_text(args.options), warnings)
 
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
@@ -509,6 +560,8 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description="Validate configs for an ehRadio cloud build.")
     parser.add_argument("--check", action="store_true", help="audit every builds/<name>/ pair")
     parser.add_argument("--self-test", action="store_true", help="run the built-in rejection cases")
+    parser.add_argument("--extract", default=None, metavar="BODY_FILE",
+                        help="write the two files out of an issue body")
     parser.add_argument("--ini")
     parser.add_argument("--options")
     parser.add_argument("--user", default="user")
@@ -527,6 +580,8 @@ def main(argv=None):
             return cmd_check()
         if args.self_test:
             return cmd_self_test()
+        if args.extract:
+            return cmd_extract(args)
         if args.ini and args.options:
             return cmd_build(args)
     except ConfigError as exc:

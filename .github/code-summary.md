@@ -321,8 +321,10 @@ is defined. They share their defect classes, and the same bug has repeatedly app
 - Enables/disables many runtime features by compile-time macro presence.
 
 ### Cloud build (`builds/cloud_build.py`, `.github/workflows/cloud-build.yml`)
-- **Contract**: an open issue whose title contains `firmware`, carrying `myoptions.h` and `platformio.ini`
-  as attachments with exactly those names, is built from the current release tag. The one comment the
+- **Contract**: an open issue whose title contains `firmware`, carrying the text of both files between the
+  marks `MYOPTIONS_H_START/` ... `/MYOPTIONS_H_END` and `PLATFORMIO_INI_START/` ... `/PLATFORMIO_INI_END`,
+  is built from the current release tag (GitHub refuses `.h`/`.ini` uploads, so attachments are not an
+  option and the body is the only input). The one comment the
   workflow writes is edited in place and holds the download link, a
   `flasher.html?board=...&name=...&asset=...` link, and `<!-- firmware-build: <asset> -->`. That marker
   is what makes a second comment, a reopen or a manual re-run a no-op; the reporter cannot edit a bot
@@ -332,13 +334,24 @@ is defined. They share their defect classes, and the same bug has repeatedly app
   `board_build.*`, `board_upload.*`, `upload_speed`, `-D...` flags (and `-mfix-esp32-psram-cache-issue`),
   `${library.X}` deps that exist in the template, and `+<libraries/NAME/*>` filters whose folder exists.
   `extra_scripts`, a remote `lib_deps`, a foreign section or a second env is refused with the offending
-  key named. `myoptions.h` is capped at 64 KB, must carry the `#ifndef myoptions_h` guard, and may not
-  `#include`, `#include_next` or `#pragma`; its `FIRMWARE` value is rewritten to the published asset name,
-  which is `<github-user>_<env>_<issue>.bin`.
+  key named. The posted ini may be only the board section and the env section; the rest always comes from
+  the release template. `myoptions.h` is capped at 64 KB, must carry the `#ifndef myoptions_h` guard, may
+  not `#include`, `#include_next` or `#pragma`, and has `#define FIRMWARE` and `#define ENABLE_UPDATER`
+  **stripped** - a cloud build has no online updater, and `options.h` #errors if the pair is split. The
+  asset name is `<github-user>_<env>_<issue>.bin`.
 - **A rejection is quoted back to the reporter**: the workflow passes `--reason <file>`, the validator
   writes one line there for any failure (including an unexpected exception), and the comment shows that
-  line in bold plus the validator's output in a collapsed block. An empty log means the attachment
-  download failed, and the comment says so instead of showing a blank reason.
+  line in bold plus the validator's output in a collapsed block. An empty log means the body never
+  reached a file, and the comment says so instead of showing a blank reason.
+- **The generator writes the issue body itself.** A `body=` parameter *replaces* the template GitHub
+  would fill in, so `requestCloudBuild()` fetches `.github/ISSUE_TEMPLATE/cloud-build.md` from
+  `raw.githubusercontent.com/<repo>/main/` at click time, strips the front matter, fills the two marks
+  with compact text and opens the issue in a window it opened during the click (so no popup blocker
+  drops it). Compact means: no banner, no summary, no pin diagram, no end-of-line comments except
+  `FIRMWARE_NAME` (whose comment is the configuration link), and a `platformio.ini` limited to the board
+  and env sections. `FIRMWARE` and `ENABLE_UPDATER` are never emitted. Past `CLOUD_BUILD_MAX_BODY`
+  (7000) or if the fetch fails, the template opens alone and the whole request goes to the clipboard.
+  The link is a breadcrumb: the workflow parses the two blocks, never the link.
 - **Retention**: `RETENTION_DAYS` (90) in `cloud-build.yml` prunes the `user-builds` prerelease, and the
   pruning step in `build-release-firmware.yml` skips that tag for the same reason - its assets are what
   finished issues link to.

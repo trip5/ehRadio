@@ -591,9 +591,9 @@ jobs:
                   f"&part={os.environ['PART']}&issue={issue}")
 
           # Best effort only: the deployment is live when this job finishes, but the edge can serve the
-          # previous site - or a cached 404 - for a few minutes, and the query defeats the latter.
+          # previous site - or a cached 404 - for up to ten minutes, and the query defeats the latter.
           live = False
-          for _ in range(30):
+          for _ in range(60):
               try:
                   with urllib.request.urlopen(
                           f"{base}custom/{issue}/build.json?cb={int(time.time())}", timeout=30):
@@ -627,7 +627,11 @@ jobs:
               "",
               f"<!-- firmware-build: {os.environ['ASSET']} -->",
           ]
-          subprocess.run(["gh", "issue", "comment", issue, "--body", body], check=True)
+          comment = subprocess.run(["gh", "issue", "comment", issue, "--body", "\n".join(body)],
+                                   capture_output=True, text=True)
+          if comment.returncode != 0:
+              print("the comment was not posted:", (comment.stderr or "").strip())
+              raise SystemExit(0)
           subprocess.run(["gh", "issue", "close", issue, "--reason", "completed"], check=False)
           print("posted", link)
           PY

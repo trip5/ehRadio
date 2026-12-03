@@ -370,8 +370,4 @@
 //#define EVERYDAY_IS_CANADA_DAY
 //#define DEEP_SLEEP_DISABLE
 
-#undef ENABLE_UPDATER
-#undef FIRMWARE
-#undef FIRMWARE_NAME
-
 #endif // myoptions_h

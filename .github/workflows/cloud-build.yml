@@ -1,8 +1,8 @@
 name: Cloud Build
 
 # An issue carries the text of two files, a workflow builds them, and the Pages deploy mirrors the
-# result into docs/custom/<issue>/. Nothing is committed and no release is used; the issue gets one
-# comment holding a flasher link that works for about a week.
+# result into docs/custom/<issue>/. Nothing is committed and no release is used. The issue gets a
+# queued note first, then a second comment holding a flasher link that works for about a week.
 #
 # One shot per issue: only the opening post is checked, and every outcome closes the issue, so a
 # rejection cannot be retried by editing or commenting - the reporter opens a new issue instead.
@@ -14,9 +14,7 @@ on:
 
 env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
-  CUSTOM_KEEP_DAYS: '7'
   DAILY_LIMIT: '3'
-  PAGES_BASE: https://trip5.github.io/ehRadio/
 
 permissions:
   contents: read
@@ -162,9 +160,9 @@ jobs:
     timeout-minutes: 90
     steps:
       # The reporter needs an answer now, because the wait below can last as long as a release build.
-      # This is the comment the result later replaces, so there is still exactly one.
+      # The result is posted as a new comment beneath this one once the page it links to is live, never
+      # by editing this one.
       - name: Claim the issue
-        id: claim
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GH_REPO: ${{ github.repository }}
@@ -173,9 +171,7 @@ jobs:
           gh label create "firmware request" --color 0e8a16 \
             --description "Cloud firmware build" --force >/dev/null 2>&1 || true
           gh issue edit "$NUMBER" --add-label "firmware request" >/dev/null
-          BODY="Your request is queued. This comment is updated when the build finishes."$'\n\n'"<!-- firmware-build-start -->"
-          ID=$(gh api "repos/${GH_REPO}/issues/${NUMBER}/comments" -f body="$BODY" --jq .id)
-          echo "comment_id=$ID" >> "$GITHUB_OUTPUT"
+          gh issue comment "$NUMBER" --body "Your request is queued. The result is posted below once the new firmware is on the site."$'\n\n'"<!-- firmware-build-start -->"
 
       # A release and its deploy own the site while they run. Resolving a tag in that window, or
       # stacking a deploy on a half-published one, is what pairs a new binary with an old manifest -
@@ -329,28 +325,17 @@ jobs:
           path: dist/
           retention-days: 14
 
-      - name: Upload and reply
-        if: always()
+      # Only a refusal is posted here. A success is announced by the deploy that publishes the page,
+      # because this run's completion is what starts it - the link has to exist before it is handed out.
+      - name: Post a refusal
+        if: always() && (steps.config.outcome != 'success' || steps.pio.outcome != 'success')
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          GH_REPO: ${{ github.repository }}
           NUMBER: ${{ github.event.issue.number }}
-          COMMENT_ID: ${{ steps.claim.outputs.comment_id }}
-          PAGES_BASE: ${{ env.PAGES_BASE }}
-          TAG: ${{ steps.release.outputs.tag }}
           CONFIG_OUTCOME: ${{ steps.config.outcome }}
-          PIO_OUTCOME: ${{ steps.pio.outcome }}
-          ASSET: ${{ steps.config.outputs.asset }}
-          ENV_NAME: ${{ steps.config.outputs.env }}
-          BOARD: ${{ steps.config.outputs.board_env }}
-          APP: ${{ steps.config.outputs.app }}
-          BOOT: ${{ steps.config.outputs.boot }}
-          PART: ${{ steps.config.outputs.part }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           set -uo pipefail
-          PAGES="${PAGES_BASE}flasher.html"
-          FLASH="${PAGES}?build=${NUMBER}&version=${TAG}&board=${BOARD}&name=${ASSET}&app=${APP}&boot=${BOOT}&part=${PART}&issue=${NUMBER}"
 
           if [ "$CONFIG_OUTCOME" != "success" ]; then
             # The reason comes from the validator's own file: the last log line is only a fallback,
@@ -365,9 +350,9 @@ jobs:
             {
               printf '%s\n' "The configuration was not accepted, so nothing was built." ""
               printf '%s\n' "**${REASON}**" ""
-              printf '%s\n' "Only the board and library choices in your files are used; the rest is replaced with" \
-                "our own template, because \`extra_scripts\` and a remote \`lib_deps\` would run code on" \
-                "the build machine. See [the build page](${PAGES_BASE}build.html) for the accepted keys." ""
+              printf '%s\n' "Only the board, partition and library choices in your files are used; the rest is" \
+                "replaced with our own template, because \`extra_scripts\` and a remote \`lib_deps\` would run" \
+                "code on the build machine. Everything else in \`myoptions.h\` is compiled as written." ""
               if [ -s /tmp/config.log ]; then
                 printf '%s\n' "<details><summary>What the validator said</summary>" "" '```'
                 tail -n 40 /tmp/config.log
@@ -376,28 +361,14 @@ jobs:
               printf '%s\n' "Open a new issue with both blocks pasted to try again." "" \
                 "Build log: $RUN_URL"
             } > /tmp/msg.md
-          elif [ "$PIO_OUTCOME" != "success" ]; then
+          else
             { printf '%s\n' "The build failed. This is a compiler error in the merged configuration." ""
               printf '%s\n' "<details><summary>Last lines of the log</summary>" "" '```'
               tail -n 80 /tmp/build.log || true
               printf '%s\n' '```' "" "</details>" "" "Full log: $RUN_URL" "" \
                 "Open a new issue with both blocks pasted to try again."; } > /tmp/msg.md
-          else
-            printf '%s\n' \
-              "Built **${ASSET}** for board \`${BOARD}\` (env \`${ENV_NAME}\`) from release \`${TAG}\`." "" \
-              "[Flash it now](${FLASH}) - the page also lists the bootloader, partitions and firmware" \
-              "files with the esptool command, if you would rather write them yourself." "" \
-              "The link starts working when this run's site deploy finishes, a minute or two from now," \
-              "and the files are removed after ${CUSTOM_KEEP_DAYS} days." "" \
-              "<!-- firmware-build: ${ASSET} -->" > /tmp/msg.md
           fi
 
           # One shot: a refusal closes the issue as well, so only the opening post is ever checked.
-          if [ "$CONFIG_OUTCOME" = "success" ] && [ "$PIO_OUTCOME" = "success" ]; then
-            gh issue close "$NUMBER" --reason completed || true
-          else
-            gh issue close "$NUMBER" --reason "not planned" || true
-          fi
-
-          gh api -X PATCH "repos/${GH_REPO}/issues/comments/${COMMENT_ID}" -F body="$(cat /tmp/msg.md)" \
-            || gh issue comment "$NUMBER" --body-file /tmp/msg.md
+          gh issue close "$NUMBER" --reason "not planned" || true
+          gh issue comment "$NUMBER" --body-file /tmp/msg.md

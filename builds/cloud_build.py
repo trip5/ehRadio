@@ -20,6 +20,7 @@ import argparse
 import base64
 import configparser
 import json
+import os
 import re
 import sys
 import tempfile
@@ -325,8 +326,12 @@ def analyse_all(text, warnings):
     return [analyse_env(parser, libs, name, warnings) for name in env_names]
 
 
-def sanitize_platformio(text, warnings):
-    """Return (normalized_ini, info) for the single env a cloud build carries."""
+def sanitize_platformio(text, warnings, source=""):
+    """Return (normalized_ini, info) for the single env a cloud build carries.
+
+    `source` is what the generated header says the configuration came from: the issue, for a cloud
+    build. Anything else would be a pointer to a page that does not hold it.
+    """
     parser, template_parser, libs = parse_with_template(text)
     env_names = env_names_of(parser)
     if len(env_names) != 1:
@@ -337,8 +342,8 @@ def sanitize_platformio(text, warnings):
     report_ignored_sections(parser, template_parser, warnings)
     board, board_flags, board_lib_ignore, env, info = analyse_env(parser, libs, env_name, warnings)
     normalized = render_platformio(
-        board_name, board, board_flags, board_lib_ignore,
-        env_name, env, env_name, "https://trip5.github.io/ehRadio/build.html",
+        board_name, board, board_flags, board_lib_ignore, env_name, env, env_name,
+        source or "https://trip5.github.io/ehRadio/myoptions/generator.html",
     )
     return normalized, info
 
@@ -581,6 +586,15 @@ def cmd_self_test():
     else:
         print("ok    upstream defines are dropped, FIRMWARE_NAME kept")
 
+    # The generated header says where the configuration came from; a build page link was wrong once
+    # that page was removed, so the contract is that the caller's source wins.
+    rendered, _ = sanitize_platformio(ini(good_env), [], "https://github.com/o/r/issues/7")
+    if "https://github.com/o/r/issues/7" not in rendered:
+        failures += 1
+        print("FAIL  the ini header names the source")
+    else:
+        print("ok    the ini header names the source")
+
     # The page sends deflate-raw in base64url; the marks are shared, so this pair is the contract.
     def pack(text):
         stream = zlib.compressobj(9, zlib.DEFLATED, -15)
@@ -613,7 +627,10 @@ def cmd_self_test():
 
 def cmd_build(args):
     warnings = []
-    normalized, info = sanitize_platformio(read_text(args.ini), warnings)
+    # The header points at where this configuration lives: the issue, which is the whole input.
+    repo = os.environ.get("GITHUB_REPOSITORY", "trip5/ehRadio")
+    source = f"https://github.com/{repo}/issues/{args.suffix}" if args.suffix else ""
+    normalized, info = sanitize_platformio(read_text(args.ini), warnings, source)
     asset = args.asset or asset_name_for(args.user, info["env"], args.suffix)
     if not re.match(r"^[A-Za-z0-9._-]{1,80}\.bin$", asset):
         raise ConfigError("asset name", f"'{asset}' is not a safe file name")

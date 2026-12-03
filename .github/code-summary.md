@@ -331,19 +331,25 @@ is defined. They share their defect classes, and the same bug has repeatedly app
   ignores. The build publishes three images - app, bootloader and
   partitions - as an artifact of its own run; the Pages deploy downloads that one artifact, mirrors it
   into `docs/custom/<issue>/`, and every later deploy re-reads the deployed site, so the site itself is
-  the cache: no release, no commit, no branch. The one comment the workflow writes is edited in place and
-  holds a `flasher.html?build=<issue>&version=...&board=...&app=...&boot=...&part=...` link plus
-  `<!-- firmware-build: <asset> -->`. One shot per issue: `issues: opened` is the only trigger and every
-  outcome closes the issue, so editing or commenting retries nothing and a failed build is retried by
-  opening a new issue. The markers (`firmware-build-start`, `firmware-build:`) still make a manual re-run
-  of the workflow a no-op on an issue that was already handled.
+  the cache: no release, no commit, no branch. The issue gets **two comments and neither is edited**: a
+  queued note from the build (carrying `<!-- firmware-build-start -->`, written before the wait for a
+  release build) and, once the site deploy is live, the result - carrying the
+  `flasher.html?build=<issue>&version=...&board=...&app=...&boot=...&part=...` link plus
+  `<!-- firmware-build: <asset> -->`. The result is posted by the **deploy** job, not the build: the
+  build's own completion is what starts the deploy, so waiting there would deadlock. The deploy fetches
+  `custom/<issue>/build.json` from the live site first, so the link is never handed out before the page
+  answers, then closes the issue. A refusal or a compile failure is posted by the build, which is the
+  only thing it posts. One shot per issue: `issues: opened` is the only trigger, so editing or
+  commenting retries nothing and a failed build is retried by opening a new issue. The markers still
+  make a manual re-run of the workflow a no-op on an issue that was already handled.
 - **The uploaded ini is never executed.** `cloud_build.py` emits the release's own
   `builds/generator/platformio.ini` plus a board and an env section rebuilt from an allowlist: `board`,
   `board_build.*`, `board_upload.*`, `upload_speed`, `-D...` flags (and `-mfix-esp32-psram-cache-issue`),
   `${library.X}` deps that exist in the template, and `+<libraries/NAME/*>` filters whose folder exists.
   `extra_scripts`, a remote `lib_deps`, a foreign section or a second env is refused with the offending
   key named. The posted ini may be only the board section and the env section; the rest always comes from
-  the release template. `myoptions.h` is capped at 64 KB, must carry the `#ifndef myoptions_h` guard, may
+  the release template, and the header's `[url]` line names the issue the configuration came from.
+  `myoptions.h` is capped at 64 KB, must carry the `#ifndef myoptions_h` guard, may
   not `#include`, `#include_next` or `#pragma`, and has `#define FIRMWARE` and `#define ENABLE_UPDATER`
   **stripped** - a cloud build has no online updater, and `options.h` #errors if the pair is split. The
   asset name is `<github-user>_<env>_<issue>.bin`.

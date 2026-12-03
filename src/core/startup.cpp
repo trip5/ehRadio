@@ -25,6 +25,15 @@ Startup startup;
 static bool cardInUse(); // the card parks the services - defined with them, below
 static constexpr uint8_t NEWVER_ATTEMPTS_MAX = 2;  // automatic update attempts spent per target version
 
+// The marker says which firmware version the www files belong to, so it is written only when they are present.
+static void writeVersionMarker() {
+  File verFile = LittleFS.open(VERSION_PATH, "w");
+  if (!verFile) return;
+  verFile.println(RADIOVERSION);
+  verFile.close();
+  BOOTLOG("Version file updated to %s", RADIOVERSION);
+}
+
 void Startup::checkSafeMode() {
   if (!config.store.bootStableMarker) {
     _safeMode = true;
@@ -250,7 +259,8 @@ void Startup::checkLittleFSandVer() {
   LITTLEFSTIMELOG("Health check");
 
   String storedVersion = "";
-  if (LittleFS.exists(VERSION_PATH)) {
+  const bool markerPresent = LittleFS.exists(VERSION_PATH);
+  if (markerPresent) {
     File verFile = LittleFS.open(VERSION_PATH, "r");
     if (verFile) {
       storedVersion = verFile.readStringUntil('\n');
@@ -262,7 +272,7 @@ void Startup::checkLittleFSandVer() {
 
   if (storedVersion == String(RADIOVERSION)) {
     config.wwwFilesExist = utility.verifyLittleFS();
-  } else if (!LittleFS.exists(VERSION_PATH)) {
+  } else if (!markerPresent) {
     BOOTLOG("New install detected.");
     config.wwwFilesExist = utility.verifyLittleFS();
     // New install — prevent false Safe Mode on first boot
@@ -279,14 +289,14 @@ void Startup::checkLittleFSandVer() {
   if (storedVersion != String(RADIOVERSION)) coredump::clear();
   LITTLEFSTIMELOG("wwwFilesExist branch (verifyLittleFS)");
 
-  if (!config.wwwFilesExist || !LittleFS.exists(VERSION_PATH)) {
+  if (!config.wwwFilesExist || !markerPresent) {
     utility.pruneLittleFS();
-    File verFile = LittleFS.open(VERSION_PATH, "w");
-    if (verFile) {
-      verFile.println(RADIOVERSION);
-      verFile.close();
-      BOOTLOG("Version file updated to %s", RADIOVERSION);
-    }
+    #ifdef FILESURL
+      // Verified present, so the marker may now be truthful; a pending recovery writes it in getRequiredFiles().
+      if (config.wwwFilesExist) writeVersionMarker();
+    #else
+      writeVersionMarker();   // nothing can refill the files, so the version is all there is to record
+    #endif
   }
 
   // The custom theme slots are optional files, so they are read after the pruning above - which is
@@ -316,7 +326,7 @@ void Startup::checkLittleFSandVer() {
 
   if (!config.wwwFilesExist) {
     utility.deleteMainwwwFile();
-    #ifndef UPDATEURL
+    #if !defined(FILESURL)
       BOOTLOG("LittleFS is missing files!");
     #else
       BOOTLOG("LittleFS is missing files.  Will attempt to get files from online...");
@@ -388,7 +398,7 @@ void Startup::cleanStaleSearchResults() {
 }
 
 void Startup::getRequiredFiles() {
-  #ifdef UPDATEURL
+  #ifdef FILESURL
     player.sendCommand({PR_STOP, 0});
     ESPFileUpdater* updater = new ESPFileUpdater(LittleFS);
     updater->setMaxSize(1024);
@@ -442,6 +452,7 @@ void Startup::getRequiredFiles() {
     }
     delete updater;
     utility.pruneLittleFS();
+    writeVersionMarker();
     FUNCTIONLOG("REBOOT", "Required Files done. Reboot.");
     config.saveValue(&config.store.bootStableMarker, true);
     delay(250);
@@ -542,16 +553,18 @@ void Startup::startupServicesAsync(void* param) {
 
 void Startup::startupServices() {
   // Every exit from here means something definite about whether the services will run, and Startup::loop()
-  // relies on that: SVC_NONE is the default, so "not connected" needs no assignment, but the running case
-  // must be recorded before the task can finish, or a fast download could be missed entirely.
-  #ifndef UPDATEURL
+  // relies on that: SVC_NONE is the default, so "not connected" or "no URL to fetch from" needs no assignment,
+  // but the running case must be recorded before the task can finish, or a fast download could be missed entirely.
+  #if !defined(FILESURL) && !defined(UPDATEURL)
     return;
   #else
     if (WiFi.status() != WL_CONNECTED) return;
-    if (!config.wwwFilesExist) {
-      getRequiredFiles();   // reboots once the files are back
-      return;
-    }
+    #ifdef FILESURL
+      if (!config.wwwFilesExist) {
+        getRequiredFiles();   // reboots once the files are back
+        return;
+      }
+    #endif
 
     ESPFileUpdater* updater = new ESPFileUpdater(LittleFS);
     updater->setMaxSize(1024);

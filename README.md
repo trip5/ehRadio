@@ -133,6 +133,21 @@ Some hardware questions may also be answered within this file.
 
 Want to get even more advanced? There are bunches of notes and tools in the codebase including font editors & builders, localization tools, and more.
 
+### Online Flashing
+
+After completing a configuration using the [myoptions Generator](https://trip5.github.io/ehRadio/myoptions/generator.html),
+there are options to copy or download `myoptions.h` and `platformio.ini` files.
+
+Most important for saving your work is to `Copy Link`. This URL contains your entire configuration.
+
+Next to that is a `Build in the Cloud` button. With that, you can submit an "issue" to the ehRadio repository.
+After submission, your firmware will be built and a bot will post a special link to the online flasher whereby you can flash your new firmware.
+Pay attention to the comments.  The bot may need a few minutes but it will build your firmware in 5 to 20 minutes.
+
+Your firmware link will expire in a week or so, depending on various factors.
+
+No need to download and muck about with code at all.
+
 ### `/data` Folder
 
 This is the folder that platformio should flash when uploading the filesystem. ehRadio uses LittleFS.
@@ -420,7 +435,7 @@ There are notes in the `libraries` folder regarding some of the "Frankenstein" o
 
 | Date       | Release Notes    |
 | ---------- | ---------------- |
-| 2026.12.03 | Online builds now possible... |
+| 2026.12.03 | Online builds and flashing now possible, no DBcut on SD, minor fix to WebUI ᶠⁿᵒʳᵈ|
 | 2026.12.01 | Fixes to: buttons starting SD Offline Mode, new version check & auto-update, myoptions generator |
 | 2026.11.29 | Go-to buttons added, fixes to: scrolling text, playlist, SD pause, `DEEP_SLEEP_DISABLE`, I2C/SPI speeds |
 | 2026.11.26 | Fixes to: WebUI, bug fixes to display issues (priority, scroll timing, bitrate) |

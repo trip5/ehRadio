@@ -1117,6 +1117,9 @@ void Config::bootInfo() {
   #ifdef FIRMWARE
     BOOTLOG("Firmware:\t%s", FIRMWARE);
   #endif
+  #ifdef FILESURL
+    BOOTLOG("Files URL:\t%s", FILESURL);
+  #endif
   #ifdef UPDATEURL
     BOOTLOG("Update URL:\t%s", UPDATEURL);
     BOOTLOG("Auto Update:\t%s", store.autoupdate?"true":"false");

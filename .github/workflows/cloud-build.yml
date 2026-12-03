@@ -43,9 +43,9 @@ jobs:
           STATE: ${{ github.event.issue.state }}
           NUMBER: ${{ github.event.issue.number }}
           ACTOR: ${{ github.event.issue.user.login }}
+          ASSOCIATION: ${{ github.event.issue.author_association }}
           ISSUE_BODY: ${{ github.event.issue.body }}
           IS_PR: ${{ github.event.issue.pull_request != null }}
-          SENTINEL_LABEL: 'firmware request'
         run: |
           set -euo pipefail
           # Base64 per line so a comment body with newlines survives, and --paginate so the marker
@@ -125,22 +125,30 @@ jobs:
                      "https://trip5.github.io/ehRadio/myoptions/generator.html\n\n"
                      "Open a new issue once both blocks are in place.")
 
+          # Owner, members and collaborators answer for their own repository's runner time.
+          TRUSTED = {"OWNER", "MEMBER", "COLLABORATOR"}
+          limit = int(os.environ.get("DAILY_LIMIT", "3"))
           since = (datetime.now(timezone.utc) - timedelta(days=1)).strftime("%Y-%m-%dT%H:%M:%SZ")
-          query = (f'repo:{repo} label:"{os.environ["SENTINEL_LABEL"]}" '
-                   f'author:{actor} created:>={since}')
-          try:
-              result = subprocess.run(
-                  ["gh", "api", "-X", "GET", "search/issues", "-f", f"q={query}",
-                   "--jq", ".total_count"],
-                  capture_output=True, text=True, check=False)
-              used = int((result.stdout or "0").strip() or 0)
-          except Exception:
-              used = 0
-          if used >= int(os.environ.get("DAILY_LIMIT", "3")):
-              refuse("daily limit reached for this author",
-                     f"{actor} has already started {used} builds in the last 24 hours; "
-                     f"the limit is {os.environ.get('DAILY_LIMIT', '3')}. "
-                     f"Open a new issue tomorrow.\n\n<!-- build-limit -->")
+          if os.environ.get("ASSOCIATION") not in TRUSTED:
+              # The issues list, not search: search lags behind indexing, so a burst filed in one go
+              # would pass, and this counts every issue the author opened - refusals included. `since`
+              # filters on the update time, so created_at is filtered here, and this issue is excluded.
+              jq = (f'[.[] | select(.pull_request == null and .number != {os.environ["NUMBER"]}'
+                    f' and .created_at >= "{since}")] | length')
+              try:
+                  result = subprocess.run(
+                      ["gh", "api",
+                       f"repos/{repo}/issues?state=all&creator={actor}&since={since}&per_page=100",
+                       "--jq", jq],
+                      capture_output=True, text=True, check=False)
+                  used = int((result.stdout or "0").strip() or 0)
+              except Exception:
+                  used = 0
+              if used >= limit:
+                  refuse("daily limit reached for this author",
+                         f"{actor} has already opened {used} requests in the last 24 hours; "
+                         f"the limit is {limit}. Open a new issue tomorrow.\n\n"
+                         f"<!-- build-limit -->")
 
           out("proceed", "true")
           print("::notice title=Cloud build queued::both blocks found")

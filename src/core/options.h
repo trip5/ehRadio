@@ -1114,19 +1114,20 @@ or examine the examples in builds/trip5 and make your own!
 #endif
 
 /* --- SOURCE OF UPDATE FILES --- */
-/* only used if FIRMWARE is defined as it is in Trip5's automatic Github builds */
 #ifndef GITHUBURL
   #define GITHUBURL "https://github.com/trip5/ehradio" // used by the ESPFileUpdater in BrowserClient (and in URLs below)
 #endif
+// where to get WebUI files if flashing without FS
+#ifndef FILESURL
+  #define FILESURL GITHUBURL "/releases/download/" RADIOVERSION "/" // + FILE for LittleFS files (this version)
+#endif
 
+/* OTA Updates: only used if FIRMWARE is defined as it is in Trip5's automatic Github builds */
 #ifdef ENABLE_UPDATER // if this is defined, enables online updates
   #ifndef FIRMWARE // this is the filename.bin online
     #error ENABLE_UPDATER defined but FIRMWARE is not
   #endif
   // #define FIRMWARE_NAME "Trip5's Big Screen Radio" optional name of the firmware (appears only in eh Device Protocol and will appear as the filename (without .bin) by default if not defined)
-  #ifndef FILESURL
-    #define FILESURL GITHUBURL "/releases/download/" RADIOVERSION "/" // + FILE for LittleFS files (this version)
-  #endif
   #ifndef UPDATEURL
     #define UPDATEURL GITHUBURL "/releases/latest/download/" // + FIRMWARE for the file
   #endif
@@ -1141,7 +1142,6 @@ or examine the examples in builds/trip5 and make your own!
     #define CHECKUPDATEURL_TIME "6 hours"
   #endif
 #else
-  #undef FILESURL
   #undef UPDATEURL
   #undef CHECKUPDATEURL
   #undef VERSIONSTRING

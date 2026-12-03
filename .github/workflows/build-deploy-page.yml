@@ -13,9 +13,10 @@ on:
 
 env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
-  # Older releases are copied into the site so the flasher can offer them. Each one is ~20 MB
-  # (nine app images plus bootloader, partitions and a filesystem image), against the 1 GB Pages limit.
-  RELEASES_TO_KEEP: '3'
+  # Releases are copied into the site so the flasher can offer them, and this is every release that can
+  # exist: build-release-firmware.yml prunes to 10. Each is ~20-28 MB (nine app images plus bootloader,
+  # partitions and a filesystem image), so ~250 MB of the 1 GB Pages limit - watch it if either grows.
+  RELEASES_TO_KEEP: '10'
   SENTINEL_TAG: user-builds   # only used to keep it out of the version list
   # Custom builds live on the deployed site and are re-published from it. Oldest go first, and
   # nothing older than the age limit survives a deploy.
@@ -420,7 +421,7 @@ jobs:
           import json, os, pathlib, shutil, subprocess, urllib.request
 
           repo = os.environ["GITHUB_REPOSITORY"]
-          keep = int(os.environ.get("RELEASES_TO_KEEP", "3"))
+          keep = int(os.environ.get("RELEASES_TO_KEEP", "10"))
           sentinel = os.environ.get("SENTINEL_TAG", "user-builds")
           root = pathlib.Path("docs/versions")
           raw = f"https://raw.githubusercontent.com/{repo}"
@@ -429,8 +430,10 @@ jobs:
               with urllib.request.urlopen(url, timeout=30) as response:
                   return response.read().decode("utf-8")
 
+          # Ask for more than we stage, so raising the knob cannot be silently capped by this list.
           listed = subprocess.run(
-              ["gh", "release", "list", "--limit", "20", "--json", "tagName,publishedAt,isPrerelease"],
+              ["gh", "release", "list", "--limit", str(max(keep * 2, 20)),
+               "--json", "tagName,publishedAt,isPrerelease"],
               capture_output=True, text=True, check=True)
           releases = [
               entry for entry in json.loads(listed.stdout or "[]")

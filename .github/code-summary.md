@@ -347,6 +347,13 @@ is defined. They share their defect classes, and the same bug has repeatedly app
   not `#include`, `#include_next` or `#pragma`, and has `#define FIRMWARE` and `#define ENABLE_UPDATER`
   **stripped** - a cloud build has no online updater, and `options.h` #errors if the pair is split. The
   asset name is `<github-user>_<env>_<issue>.bin`.
+- **Abuse is capped per author, not per label.** `DAILY_LIMIT` (3) counts the issues the author opened in
+  the last 24 h through the issues list API - not search, which lags behind indexing and would let a
+  burst through, and not the `firmware request` label, which only exists once a build has been claimed,
+  so a refusal never counted. `jq` filters `created_at` because `since` filters the update time, and the
+  current issue is excluded so the limit is exactly N. An `author_association` of `OWNER`, `MEMBER` or
+  `COLLABORATOR` skips the check. `CUSTOM_MAX_MB` (400) is a size limit for the Pages artifact, not a
+  rate limit: pruning oldest-first means pressure evicts other people's builds.
 - **A rejection is quoted back to the reporter**: the workflow passes `--reason <file>`, the validator
   writes one line there for any failure (including an unexpected exception), and the comment shows that
   line in bold plus the validator's output in a collapsed block. An empty log means the body never
@@ -405,7 +412,7 @@ is defined. They share their defect classes, and the same bug has repeatedly app
   `MQTT_URL_SIZE` in `mqtt.h`).
 - Defines:
   - hardware defaults (pins, feature gates)
-  - updater URLs (`FILESURL`, `UPDATEURL`, `CHECKUPDATEURL`) unless disabled
+  - source URLs: `FILESURL` is defined for every build, `UPDATEURL`/`CHECKUPDATEURL`/`VERSIONSTRING` only with `ENABLE_UPDATER`
   - weather defaults and thresholds
   - battery defaults/curve/thresholds
   - WebUI and localization defaults
@@ -976,12 +983,14 @@ All modules in `src/core/` follow the **class + global instance** pattern:
       where SPIFFS deferred the cost to GC — which is the whole of the perceived "slower file operations" difference.
     - **`pruneLittleFS()` is an update-scoped reset, not a periodic cleaner — and deleting the `.meta` sidecars is part
       of that by design.** Its trigger is `!config.wwwFilesExist || !LittleFS.exists(VERSION_PATH)` at
-      `startup.cpp:252`, so it runs in exactly three situations: a **firmware version change** (a mismatch sets
+      `startup.cpp:292`, so it runs in exactly three situations: a **firmware version change** (a mismatch sets
       `wwwFilesExist = false`), a **new install** (no version file present), or **a missing www file while the version
       still matches** (the version-match branch sets `wwwFilesExist = verifyLittleFS()`, so one absent asset alone is
       enough). It never runs on a healthy boot — all 17 files verify present and the version file exists, making the
-      condition false, which the boot logs confirm. Because the version marker is rewritten on every prune, the
-      version-change case fires once per firmware change and not repeatedly. Clearing everything derived at that moment
+      condition false, which the boot logs confirm. **The marker is written only once the files are present** — verified
+      on this boot, or downloaded by `getRequiredFiles()` — so a failed recovery re-enters the version-change case on
+      the next boot instead of recording a version whose files are missing. A build with no `FILESURL` writes it
+      immediately, because nothing can ever refill the files. Clearing everything derived at that moment
       is deliberate: besides the `.meta` sidecars it also removes `/data/index.dat`, `/www/searchresults.json`,
       `/www/search.txt`, `/www/curated.json`, `/www/pl_import.json` and `/data/new_ver.txt`, all of which are
       rebuildable — so a firmware change starts from a clean slate instead of mixing stale bookkeeping with new assets.
@@ -1012,8 +1021,11 @@ All modules in `src/core/` follow the **class + global instance** pattern:
     what they are: one verifies, one prunes.
   - loading saved SSIDs from `/data/wifi.csv` into `config.ssids`
   - stale search-result cleanup under `/www/searchresults.*`
-  - required WebUI asset download and recovery flow
-  - version-file parsing for online-update detection
+  - required WebUI asset download and recovery flow, keyed to `FILESURL` and independent of `ENABLE_UPDATER`
+  - version-file parsing for online-update detection, keyed to `UPDATEURL`
+  - **`FILESURL` and `UPDATEURL` are separate gates.** `ENABLE_UPDATER` adds the version check, the autoupdate
+    decision and the OTA download; it does not control WebUI files. A build with no online updater still starts the
+    services (timezones, `rb_srvrs.json`, default playlist) and still recovers its www files from `FILESURL`.
   - startup background update scheduling (`startupServicesAsync`) — spawned as a FreeRTOS task on `NETWORK_CORE` at low
     priority:
     - starts immediately once the card is free (there is no pre-delay any more - see `BOOT_STABLE_TIME`'s note in `options.h`)

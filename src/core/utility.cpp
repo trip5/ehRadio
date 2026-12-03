@@ -998,7 +998,7 @@ static bool pruneKeep(const char* dir, const String& name, bool isWww, bool& dup
   if (isWww) {
     char currentLocaleGz[64] = {0};
     char currentLocale[64] = {0};
-    #ifdef UPDATEURL
+    #ifdef FILESURL
       snprintf(currentLocaleGz, sizeof(currentLocaleGz), "%s.json.gz", config.store.locale_webui);
       snprintf(currentLocale, sizeof(currentLocale), "%s.json", config.store.locale_webui);
     #else

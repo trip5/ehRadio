@@ -625,7 +625,7 @@ jobs:
               f"The files are kept for up to {keep_days} days, and sooner if the site's "
               "custom-build budget fills.",
               "",
-              "If you found this tool useful, consider giving the ehRadio repository a ⭐.",
+              "Please consider giving the ehRadio repository a ⭐.",
               "",
               f"<!-- firmware-build: {os.environ['ASSET']} -->",
           ]

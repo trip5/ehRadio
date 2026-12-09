@@ -10,6 +10,7 @@
   "ttl_dangerzone": "เขตอันตราย",
   "ttl_deep_sleep": "การนอนลึก",
   "ttl_download": "ดาวน์โหลด {0}",
+  "ttl_gotos": "ตัวเลือกหลัก",
   "ttl_ir_recorder": "เครื่องบันทึกอินฟราเรด",
   "ttl_locale": "ภาษา",
   "ttl_mqtt": "MQTT",

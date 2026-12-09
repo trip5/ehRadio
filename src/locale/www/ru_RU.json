@@ -10,6 +10,7 @@
   "ttl_dangerzone": "Опасная зона",
   "ttl_deep_sleep": "Спящий режим",
   "ttl_download": "Скачать {0}",
+  "ttl_gotos": "Сохраненные станции",
   "ttl_ir_recorder": "ИК-регистратор",
   "ttl_locale": "Локализация",
   "ttl_mqtt": "MQTT",

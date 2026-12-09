@@ -10,6 +10,7 @@
   "ttl_dangerzone": "منطقة الخطر",
   "ttl_deep_sleep": "النوم العميق",
   "ttl_download": "تنزيل {0}",
+  "ttl_gotos": "الخيارات المفضلة",
   "ttl_ir_recorder": "مسجل الأشعة تحت الحمراء",
   "ttl_locale": "اللغة",
   "ttl_mqtt": "MQTT",

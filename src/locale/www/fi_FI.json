@@ -10,6 +10,7 @@
   "ttl_dangerzone": "Vaaravyöhyke",
   "ttl_deep_sleep": "Syvä uni",
   "ttl_download": "Lataa {0}",
+  "ttl_gotos": "Suosikit",
   "ttl_ir_recorder": "IR-tallennin",
   "ttl_locale": "Maa-asetus",
   "ttl_mqtt": "MQTT",

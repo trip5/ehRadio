@@ -65,7 +65,7 @@ or examine the examples in builds/trip5 and make your own!
 /* Define your display as #define DSP_MODEL DSP_ILI9488 */
 // DSP_MODEL identifies the controller / driver chip.
 // Resolution variants use DSP_WIDTH / DSP_HEIGHT (see below).
-// Interface (I2C vs SPI/parallel) is auto-detected from pi`n definitions.
+// Interface (I2C vs SPI/parallel) is auto-detected from pin definitions.
 // If I2C_SDA != 255 && I2C_SCL != 255 → I2C, otherwise SPI/parallel.
 // ST7735 sub-models uses DTYPE (required by Adafruit_ST7735 library).
 

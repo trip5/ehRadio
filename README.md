@@ -436,6 +436,7 @@ There are notes in the `libraries` folder regarding some of the "Frankenstein" o
 
 | Date       | Release Notes    |
 | ---------- | ---------------- |
+| 2026.12.09`dev` | Minor fixes to WebUI |
 | 2026.12.03 | Online builds and flashing now possible, no DBcut on SD, minor fix to WebUI ᶠⁿᵒʳᵈ|
 | 2026.12.01 | Fixes to: buttons starting SD Offline Mode, new version check & auto-update, myoptions generator |
 | 2026.11.29 | Go-to buttons added, fixes to: scrolling text, playlist, SD pause, `DEEP_SLEEP_DISABLE`, I2C/SPI speeds |

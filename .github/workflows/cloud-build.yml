@@ -14,7 +14,8 @@ on:
 
 env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
-  DAILY_LIMIT: '3'
+  HOURLY_LIMIT: '3'
+  DAILY_LIMIT: '20'
 
 permissions:
   contents: read
@@ -125,27 +126,47 @@ jobs:
 
           # Owner, members and collaborators answer for their own repository's runner time.
           TRUSTED = {"OWNER", "MEMBER", "COLLABORATOR"}
-          limit = int(os.environ.get("DAILY_LIMIT", "3"))
-          since = (datetime.now(timezone.utc) - timedelta(days=1)).strftime("%Y-%m-%dT%H:%M:%SZ")
+          hourly_limit = int(os.environ.get("HOURLY_LIMIT", "3"))
+          daily_limit = int(os.environ.get("DAILY_LIMIT", "10"))
           if os.environ.get("ASSOCIATION") not in TRUSTED:
+              now = datetime.now(timezone.utc)
+              since = (now - timedelta(days=1)).strftime("%Y-%m-%dT%H:%M:%SZ")
               # The issues list, not search: search lags behind indexing, so a burst filed in one go
               # would pass, and this counts every issue the author opened - refusals included. `since`
               # filters on the update time, so created_at is filtered here, and this issue is excluded.
-              jq = (f'[.[] | select(.pull_request == null and .number != {os.environ["NUMBER"]}'
-                    f' and .created_at >= "{since}")] | length')
               try:
                   result = subprocess.run(
                       ["gh", "api",
                        f"repos/{repo}/issues?state=all&creator={actor}&since={since}&per_page=100",
-                       "--jq", jq],
+                       "--jq", '.[] | select(.pull_request == null) | "\\(.number) \\(.created_at)"'],
                       capture_output=True, text=True, check=False)
-                  used = int((result.stdout or "0").strip() or 0)
+                  rows = (result.stdout or "").splitlines()
               except Exception:
-                  used = 0
-              if used >= limit:
+                  rows = []
+              hour_cut = now - timedelta(hours=1)
+              day_cut = now - timedelta(days=1)
+              in_hour = in_day = 0
+              for row in rows:
+                  number, _, created = row.partition(" ")
+                  if not created or number == os.environ["NUMBER"]:
+                      continue
+                  try:
+                      stamp = datetime.strptime(created, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
+                  except ValueError:
+                      continue
+                  if stamp >= day_cut:
+                      in_day += 1
+                      if stamp >= hour_cut:
+                          in_hour += 1
+              if in_hour >= hourly_limit:
+                  refuse("hourly limit reached for this author",
+                         f"{actor} has already opened {in_hour} requests in the last hour; the limit is "
+                         f"{hourly_limit} an hour and {daily_limit} a day. Try again in an hour.\n\n"
+                         f"<!-- build-limit -->")
+              if in_day >= daily_limit:
                   refuse("daily limit reached for this author",
-                         f"{actor} has already opened {used} requests in the last 24 hours; "
-                         f"the limit is {limit}. Open a new issue tomorrow.\n\n"
+                         f"{actor} has already opened {in_day} requests in the last 24 hours; the limit "
+                         f"is {daily_limit} a day. Open a new issue tomorrow.\n\n"
                          f"<!-- build-limit -->")
 
           out("proceed", "true")

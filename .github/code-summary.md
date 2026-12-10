@@ -365,13 +365,14 @@ is defined. They share their defect classes, and the same bug has repeatedly app
   written before the wait so the issue is acknowledged immediately.
   **Not** a concurrency group: GitHub keeps one pending run per group and cancels the older pending ones,
   so queued requests would be dropped silently, and a cloud build is one shot per issue.
-- **Abuse is capped per author, not per label.** `DAILY_LIMIT` (3) counts the issues the author opened in
-  the last 24 h through the issues list API - not search, which lags behind indexing and would let a
-  burst through, and not the `firmware request` label, which only exists once a build has been claimed,
-  so a refusal never counted. `jq` filters `created_at` because `since` filters the update time, and the
-  current issue is excluded so the limit is exactly N. An `author_association` of `OWNER`, `MEMBER` or
-  `COLLABORATOR` skips the check. `CUSTOM_MAX_MB` (400) is a size limit for the Pages artifact, not a
-  rate limit: pruning oldest-first means pressure evicts other people's builds.
+- **Abuse is capped per author, in two windows.** `HOURLY_LIMIT` (3) and `DAILY_LIMIT` (20) both count
+  the issues the author opened, through one issues-list call: not search, which lags behind indexing and
+  would let a burst through, and not the `firmware request` label, which only exists once a build has
+  been claimed, so a refusal never counted. The list is `creator=<author>&since=<24 h>`; `created_at` is
+  compared in the script because `since` filters the update time, and the current issue is excluded so
+  each window allows exactly N. The refusal names the window that was hit. An `author_association` of
+  `OWNER`, `MEMBER` or `COLLABORATOR` skips the check. `CUSTOM_MAX_MB` (400) is a size limit for the
+  Pages artifact, not a rate limit: pruning oldest-first means pressure evicts other people's builds.
 - **A rejection is quoted back to the reporter**: the workflow passes `--reason <file>`, the validator
   writes one line there for any failure (including an unexpected exception), and the comment shows that
   line in bold plus the validator's output in a collapsed block. An empty log means the body never

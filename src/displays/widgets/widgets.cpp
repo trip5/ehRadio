@@ -762,24 +762,51 @@ void SliderWidget::init(FillConfig conf, uint16_t fgcolor, uint16_t bgcolor, uin
   Widget::init(conf.widget, fgcolor, bgcolor);
   _width = conf.width; _height = conf.height; _outlined = conf.outlined; _oucolor = oucolor, _max = maxval;
   _oldvalwidth = _value = 0;
+  _valPainted = false;   // init() paints nothing
+}
+
+// The fillable area inside the frame.  0 for a box too small to hold one, which every painter treats as "draw nothing".
+uint16_t SliderWidget::_innerW() const {
+  return (_width > _outlined * 2) ? (uint16_t)(_width - _outlined * 2) : 0;
+}
+uint16_t SliderWidget::_innerH() const {
+  return (_height > _outlined * 2) ? (uint16_t)(_height - _outlined * 2) : 0;
+}
+
+uint16_t SliderWidget::_valWidth() const {
+  const uint16_t innerWidth = _innerW();
+  if (innerWidth == 0 || _max == 0) return 0;
+  const uint32_t clampedValue = min(_value, _max);
+  return (uint16_t)map((long)clampedValue, 0L, (long)_max, 0L, (long)innerWidth);
 }
 
 void SliderWidget::setValue(uint32_t val) {
   _value = val;
-  if (_active && !_locked) _drawslider();
-
+  if (!_active || _locked) return;
+  // An unknown box needs the whole inner area: a sliver would leave whatever else was painted there standing.
+  if (!_valPainted) { _drawslider(); return; }
+  const uint16_t valwidth = _valWidth();
+  // The same pixels again is a blink on a panel that shows every write, so send nothing.
+  if (valwidth == _oldvalwidth) return;
+  // Otherwise paint only the sliver that changed, never erase the bar to repaint a level that moves.
+  const uint16_t x = _config.offset + _outlined;
+  const uint16_t y = _config.top + _outlined;
+  const uint16_t h = _innerH();
+  if (valwidth > _oldvalwidth) dsp.fillRect(x + _oldvalwidth, y, valwidth - _oldvalwidth, h, _fgcolor);
+  else                         dsp.fillRect(x + valwidth, y, _oldvalwidth - valwidth, h, _bgcolor);
+  _oldvalwidth = valwidth;
 }
 
 void SliderWidget::_drawslider() {
-  uint16_t innerWidth = _width - _outlined * 2;
-  uint16_t innerHeight = _height - _outlined * 2;
-  uint32_t clampedValue = (_max == 0) ? 0 : min(_value, _max);
-  uint16_t valwidth = (_max == 0) ? 0 : map(clampedValue, 0, _max, 0, innerWidth);
+  const uint16_t innerWidth = _innerW();
+  const uint16_t innerHeight = _innerH();
+  const uint16_t valwidth = _valWidth();
   dsp.fillRect(_config.offset + _outlined, _config.top + _outlined, innerWidth, innerHeight, _bgcolor);
   if (valwidth > 0) {
     dsp.fillRect(_config.offset + _outlined, _config.top + _outlined, valwidth, innerHeight, _fgcolor);
   }
   _oldvalwidth = valwidth;
+  _valPainted = true;
 }
 
 void SliderWidget::_draw() {
@@ -792,10 +819,12 @@ void SliderWidget::_draw() {
 
 void SliderWidget::_clear() {
   _oldvalwidth = 0;
+  _valPainted = true;   // the box really is background now, so a later fill can be a sliver
   dsp.fillRect(_config.offset, _config.top, _width, _height, _bgcolor);
 }
 void SliderWidget::_reset() {
   _oldvalwidth = 0;
+  _valPainted = false;  // nothing is known about the box until _clear() or _drawslider() runs
 }
 
 /************************

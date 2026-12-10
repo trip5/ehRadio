@@ -4969,8 +4969,10 @@ thinks the radio forgot everything. The loader-side wait was not built.
     per blob element + 1`, which reduces to `frame bytes + runway + 1` while the element stays one byte. Nothing here
     uses `Widget::_width`, which `Widget::init()` zeroes and `moveTo()` rewrites — sizing from that drew a completely
     blank line. `_scrolldelay` is set in `init()`; it was previously never initialised.
-  - `SliderWidget` buffer/volume bar rendering now repaints the full inner area each update to avoid stale pixels after
-    page/mode transitions.
+  - `SliderWidget` (both bars) paints only the sliver a level change occupies and sends nothing at all when the mapped
+    width is unchanged: the buffer bar is re-sent every 2 s by the DSPRSSI tick, and an identical full-inner repaint
+    there is a visible blink on a panel that shows every write. The full inner repaint is kept for a box whose content
+    is unknown - `init()`, `_reset()` (a hide), or a show that did not draw - which is the stale-pixel case.
 - `src/displays/widgets/pages.h`, `pages.cpp`
   - page and pager composition framework.
 

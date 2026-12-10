@@ -57,7 +57,7 @@ const char* Startup::icon() const {
 void Startup::sdOfflineMode() {
   network.status = SDOFFLINE;
   WiFi.mode(WIFI_OFF);
-  network.ctimer.attach(1, ticks);  // 1ms heartbeat for player audio callbacks (bitrate, etc.)
+  network.ctimer.attach(1, ticks);  // 1 s heartbeat: the counter logic in ticks() counts one tick as one second
 }
 
 void Startup::markBootStable(const char* reason) {

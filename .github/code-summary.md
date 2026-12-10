@@ -3504,12 +3504,18 @@ thinks the radio forgot everything. The loader-side wait was not built.
     the ring declares its own padding and full border shorthand.  **The general rule: anything inside a `.pleitem`
     inherits a 40px-wide, 8px-padded, 1px-bordered span box - override every one of those or the element will not be
     the size that was asked for.**
-  - **THE WEB FILES ARE NOT IN THE FIRMWARE BINARY.** `board_build.filesystem = littlefs` and the gzip scripts run
-    ONLY for filesystem targets - `builds/platformio_pre_gzip_www.py` tests SCons `COMMAND_LINE_TARGETS` for
-    `buildfs`/`uploadfs` - so `pio run -e <env>` builds the FIRMWARE and nothing else - an edit to
+  - **THE WEB FILES ARE NOT IN THE FIRMWARE BINARY.** `board_build.filesystem = littlefs` and
+    `builds/prepare_data_filesystem_flash.py` run ONLY for filesystem targets (it tests SCons `COMMAND_LINE_TARGETS` for
+    `buildfs`/`uploadfs`), so `pio run -e <env>` builds the FIRMWARE and nothing else - an edit to
     `data/www/*.html`, `*.js` or `*.css` is invisible until `-t buildfs` (and `uploadfs` to flash it). The two are a
     pair and are flashed separately. A build that reports no compilation and an unchanged flash size after a web edit
     is telling you the web edit is not in it.
+  - **The script stages, it does not patch.** It copies all of `data/` to `.pio/fsdata/<env>/` (so a user's
+    `data/data/` reaches `/data` verbatim), gzips `www/` except `rb_srvrs.json`, stamps every entry with one fixed
+    date, points `PROJECT_DATA_DIR` at the copy and drops the cached image. Nothing under `data/` is written, which is
+    why there is no restore step, no backup directory and no lock; each environment stages its own copy, so two
+    `buildfs` runs no longer race. The image itself is not byte-reproducible: mklittlefs stamps it with the time it
+    runs, and the two installed package versions disagree, so compare contents rather than hashes.
   - **A retry cadence note, measured, so it is not re-derived:** the log's `No chunks for ~1005ms - releasing` is
     `SDMAN_UPLOAD_STALL_FAILED_MS` (1000 ms), but it is NOT what sets the time between attempts. The page's upload
     watcher runs every **2000 ms** and `waitForRelease()` polls `/sdman/info?up=1` every **1000 ms**, so the PAGE
@@ -6202,11 +6208,12 @@ libraries embedded directly in the repository, mostly inherited from yoRadio and
   `src/locale/www/en_US.json` is the master `www_tool.py` diffs the other locales against, and the pages are its
   source, so the HTML is English and there is no build-time or runtime switch that makes it anything else.
 - No LittleFS files needed — all locale data is compile-time embedded. **Nothing is deployed into `data/www` for a
-  locale, and nothing is cleaned up afterwards.** `builds/platformio_pre_gzip_www.py` used to scan `myoptions.h` and
+  locale, and nothing is cleaned up afterwards.** The old pre-build www script used to scan `myoptions.h` and
   `CPPDEFINES` for `WEBUI_LANGUAGE_xx_XX` / `DSP_LANGUAGE_xx_XX` and copy `src/locale/webui/{code}.json` - a directory
-  that does not exist - into `data/www`, and `builds/platformio_post_gzip_www.py` then deleted `xx_XX.json` again
-  after packaging. Both halves are gone, and the `_LANGUAGE_` macros were never read by the firmware anyway: it
-  selects on `DSP_LOCALE` and `WEBUI_LOCALE`, so that removed build step was their only reader in the repo.
+  that does not exist - into `data/www`, and its post-build half then deleted `xx_XX.json` again after packaging. Both
+  halves are gone (that pair has since become the single staging script), and the `_LANGUAGE_` macros were never read
+  by the firmware anyway: it selects on `DSP_LOCALE` and `WEBUI_LOCALE`, so that removed build step was their only
+  reader in the repo.
 
 ## Locale build tools
 - `src/locale/make_dsplocale.py`: validates display JSONs, generates `dsplocale.h` with PROGMEM string tables + enum.

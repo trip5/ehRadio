@@ -158,7 +158,7 @@ This folder contains no files, only the 2 subfolders.
 
 This folder contains all needed file for the WebUI.
 
-The standard ehRadio `platformio.ini` file executes `extra_scripts` to gzip these files before being flashed, greatly reducing their size and increasing throughput for the WebUI.
+The standard ehRadio `platformio.ini` file runs `extra_scripts` to build a staged copy of this folder in `.pio/fsdata/`, gzipping every file except `rb_srvrs.json`. LittleFS is packed from that copy, so the source tree is never modified, and the smaller `.gz` files increase throughput for the WebUI.
 
 #### `/data/data`
 
@@ -436,7 +436,7 @@ There are notes in the `libraries` folder regarding some of the "Frankenstein" o
 
 | Date       | Release Notes    |
 | ---------- | ---------------- |
-| 2026.12.10 | Minor fixes to WebUI, buffer bar flicker fixed |
+| 2026.12.10 | Minor fixes to WebUI, buffer bar flicker fixed, `platformio.ini` stages `data` files |
 | 2026.12.03 | Online builds and flashing now possible, no DBcut on SD, minor fix to WebUI ᶠⁿᵒʳᵈ|
 | 2026.12.01 | Fixes to: buttons starting SD Offline Mode, new version check & auto-update, myoptions generator |
 | 2026.11.29 | Go-to buttons added, fixes to: scrolling text, playlist, SD pause, `DEEP_SLEEP_DISABLE`, I2C/SPI speeds |

@@ -159,7 +159,7 @@
 - **`myoptions.h` stays the user channel**: the header includes it first, so a user value beats every default here. That holds only in builds carrying the force-include (root `platformio.ini`, `builds/trip5/platformio.ini`).
 - **The `NETWORK_CORE` tree is duplicated here and in `options.h` on purpose**, and both copies must survive being evaluated twice. Keep them identical.
 - **A value change here may not rebuild libraries**: use `pio run -t clean -e <env>` when it must take effect.
-- **Run one `pio run` at a time.** The post-build step gzips `data/www` and two builds sharing it race into a spurious `FAILED`; re-run that environment alone before believing one.
+- **Filesystem builds stage into `.pio/fsdata/<env>/`; nothing writes to `data/`.** Each environment packs its own copy, so parallel `buildfs` runs no longer race - a `FAILED` from two builds sharing one `.pio/build/<env>` is still PlatformIO's own.
 - **A long card operation reachable from a web handler must feed the watchdog** (`sdFeedWatchdog()`), because handlers run in AsyncTCP's task, which is subscribed (`CONFIG_ASYNC_TCP_USE_WDT 1`).
 
 ## File Handles and Cross-Task State

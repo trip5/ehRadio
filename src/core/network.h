@@ -15,6 +15,7 @@ class MyNetwork {
     struct tm timeinfo = {0};
     bool firstRun = true, forceTimeSync = true, forceWeather = true;
     volatile bool lostPlaying = false, beginReconnect = false;  // volatile: accessed from multiple tasks/cores (WiFi callbacks, player loop, retry task)
+    volatile bool lostShown = false;  // the panel shows LOST and this module owns releasing it
     uint8_t lastBssid[6] = {0}; // captured for reconnect later
     uint8_t lastChannel = 0;
     bool lastBssidValid = false;
@@ -44,6 +45,8 @@ class MyNetwork {
     void ehDPinit();
     void cancelStreamRetry();
     void noteConnectFailure(const char* url);  // a failed user play: probe the stack and enter the ladder on WEDGED
+    void enterLost(const char* why);
+    void leaveLost();
   private:
     Ticker rtimer;
     void captureCurrentAp();

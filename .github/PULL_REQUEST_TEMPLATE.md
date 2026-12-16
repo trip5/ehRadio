@@ -26,4 +26,4 @@ Confirm (if applicable):
 - [ ] New `.cpp` modules follow the existing class pattern with a global instance declared `extern` in the header (not C-style free functions)
 - [ ] New user-visible settings are configurable from the Web UI, not locked behind a `#define`
 - [ ] Use `snprintf` instead of `sprintf` without size bound
-- [ ] `code-summary.md` updated if behavior, module flow, config flow, storage keys, WebUI logic, or build logic changed
+- [ ] the relevant `.github/code-summary/` area file updated if behavior, module flow, config flow, storage keys, WebUI logic, or build logic changed

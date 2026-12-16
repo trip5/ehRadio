@@ -47,6 +47,10 @@ static constexpr uint8_t  AP_PATIENCE_ROUNDS           = 2;      // reconnect ro
 static constexpr uint32_t AP_BAD_NODE_MS               = 60000;  // an association shorter than this marks its AP suspect
 static constexpr uint32_t AP_BAD_NODE_SETTLE_MS        = 120000; // associations that started inside the boot window are not judged
 static constexpr uint32_t STREAM_RETRY_SLOW_S          = 60;     // s between retries once the fast budget is spent
+static constexpr uint32_t STREAM_ATTEMPT_WAIT_MS       = 6000;   // ms an attempt may run before the ladder judges it
+static constexpr uint8_t  NET_WEDGED_CONFIRM           = 2;      // consecutive WEDGED verdicts before a link reset
+static constexpr uint8_t  STREAM_NO_SOCKET_MAX         = 3;      // consecutive no-socket probes before they count as a wedge
+static constexpr uint32_t NET_FAST_FAIL_MS             = 50;     // ms; a probe failing faster never left the stack
 static constexpr uint32_t STREAM_RETRY_RESPAWN_MS      = 5000;   // ms a resume may stay owed before ticks() starts a task
 static constexpr uint32_t WIFI_RECONN_RESPAWN_MS       = 5000;   // ms between retries of a failed wifiReconn spawn
 static constexpr uint8_t  WIFI_RECONN_SPAWN_FAIL_MAX   = 2;      // failed retries before a recovery restart
@@ -72,6 +76,12 @@ TaskHandle_t syncTaskHandle;
 TaskHandle_t streamRetryTaskHandle = NULL;
 static TaskHandle_t wifiReconnTaskHandle = NULL;
 static uint8_t streamResetsUsed = 0;
+static uint8_t wedgedVerdicts = 0;    // consecutive WEDGED probes; a reset needs NET_WEDGED_CONFIRM of them
+static uint8_t noSocketVerdicts = 0;  // consecutive probes that never left the stack
+// Outage bookkeeping for the one summary line ticks() logs when the outage ends.
+static uint16_t outageStreamAttempts = 0;
+static uint8_t  outageLinkResets = 0;
+static uint8_t  outageWifiRounds = 0;
 // Recovery AP preference.  Both counters are per outage: the task owns them and wifiBegin() reads them,
 // and both run on the same task, so no lock is needed.
 static uint8_t apPatienceRound = 0;         // rounds already spent waiting for the known BSSID
@@ -116,6 +126,9 @@ static void recoveryReboot(const char* why) {
 static bool forceLinkReset(const char* why) {
   if (streamResetsUsed >= STREAM_RESET_MAX) { recoveryReboot(why); return false; }
   streamResetsUsed++;
+  outageLinkResets++;
+  wedgedVerdicts = 0;
+  noSocketVerdicts = 0;
   FUNCTIONLOG("Network", "forcing a link reset %d/%d: %s", streamResetsUsed, STREAM_RESET_MAX, why);
   streamRetryTaskHandle = NULL;   // WiFiReconnected restarts this task, so it must look stopped
   WiFi.disconnect(true, false);   // wifioff: fires STA_DISCONNECTED, which runs the recovery chain
@@ -137,6 +150,25 @@ void MyNetwork::cancelStreamRetry() {
     streamRetryTaskHandle = NULL;
   }
   streamResetsUsed = 0;   // the user ended the outage, so the reset budget starts over
+  wedgedVerdicts = 0;
+  noSocketVerdicts = 0;
+  leaveLost();   // the outage was abandoned or ended, so the page must not outlive it
+}
+
+// One owner for the LOST page: a link reset deletes the ladder task and cancelStreamRetry() deletes it too,
+// so a flag local to that task cannot be trusted to put the panel back.
+void MyNetwork::enterLost(const char* why) {
+  if (lostShown) return;
+  lostShown = true;
+  FUNCTIONLOG("Network", "LOST page: %s", why);
+  display.putRequest(NEWMODE, LOST);
+}
+
+void MyNetwork::leaveLost() {
+  if (!lostShown) return;
+  lostShown = false;
+  FUNCTIONLOG("Network", "LOST page released");
+  display.putRequest(NEWMODE, PLAYER);
 }
 
 // The only place the ladder task is created.  The player's arm gate, WiFiReconnected and the self-heal in
@@ -209,6 +241,29 @@ static void refreshClock() {
 
 void ticks() {
   if (!display.ready()) return; //waiting for SD is ready
+  // A rebuilt link with audio playing ends the LOST page whoever asked for it: a reset deletes the ladder
+  // task, so the task's own release cannot be relied on.
+  if (network.lostShown && !network.lostPlaying && !network.beginReconnect &&
+      WiFi.status() == WL_CONNECTED && player.isRunning()) network.leaveLost();
+  // One line per outage: how long it lasted and what the recovery spent on it.
+  {
+    static bool inOutage = false;
+    static uint32_t outageStartMs = 0;
+    if (network.lostPlaying || network.beginReconnect) {
+      if (!inOutage) {
+        inOutage = true;
+        outageStartMs = millis();
+        outageStreamAttempts = 0;
+        outageLinkResets = 0;
+        outageWifiRounds = 0;
+      }
+    } else if (inOutage) {
+      inOutage = false;
+      FUNCTIONLOG("Network", "outage over after %lus: %u stream attempt(s), %u link reset(s), %u wifi round(s)",
+          (unsigned long)((millis() - outageStartMs) / 1000UL), (unsigned)outageStreamAttempts,
+          (unsigned)outageLinkResets, (unsigned)outageWifiRounds);
+    }
+  }
   // Self-heal the ladder.  lostPlaying is the IOU ("the user is owed a resume"): it is set BEFORE the task is
   // created, and a create can fail on a fragmented heap, while a task can also end early and leave the flag
   // set (a WiFi loss mid-outage does exactly that).  Either way the arm gate in player.loop() stays closed and
@@ -371,7 +426,7 @@ static uint32_t streamRetryWaitMs(uint16_t attempt) {
   if (attempt == 0) return 1000;      // essentially now: is this just a dropped connection?
   if (attempt == 1) return 3000;
   if (attempt == 2) return 6000;
-  if (attempt <= 4) return 12000;
+  if (attempt == 3) return 12000;
   if (attempt < 40) return 15000;     // steady cadence through the fast budget
   return (uint32_t)STREAM_RETRY_SLOW_S * 1000UL;   // then the slow, indefinite tail
 }
@@ -406,14 +461,28 @@ bool heapCanAffordTls(size_t bytes) {
 #endif
 
 // Probe verdicts: only WEDGED resets the link, everything else means leave it alone
-enum netVerdict_e : uint8_t { NET_STACK_OK, NET_STACK_WEDGED, NET_LINK_DOWN };
+enum netVerdict_e : uint8_t { NET_STACK_OK, NET_STACK_WEDGED, NET_LINK_DOWN, NET_NO_SOCKET };
 
 static const char* netVerdictName(netVerdict_e v) {
   switch (v) {
     case NET_STACK_OK:     return "stack ok - it can connect, so the stream host refused";
     case NET_STACK_WEDGED: return "STACK WEDGED - nothing can connect while the driver says connected";
+    case NET_NO_SOCKET:    return "no socket - the probe never left the stack";
     default:               return "link down";
   }
+}
+
+// Probe one LAN address on the first port that answers; a LAN connect is tens of ms.
+static bool lanProbe(uint32_t ip, uint16_t& portOut, uint32_t& msOut) {
+  const uint32_t t0 = millis();
+  for (uint8_t i = 0; i < (uint8_t)(sizeof(kGatewayProbePorts) / sizeof(kGatewayProbePorts[0])); i++) {
+    WiFiClient lan;
+    const bool ok = lan.connect(IPAddress(ip), kGatewayProbePorts[i], NETHEALTH_GATEWAY_TIMEOUT_MS);
+    lan.stop();
+    if (ok) { portOut = kGatewayProbePorts[i]; msOut = millis() - t0; return true; }
+  }
+  msOut = millis() - t0;
+  return false;
 }
 
 // Ask the stack if it is healthy: the driver saying connected while a bare-IP
@@ -421,41 +490,34 @@ static const char* netVerdictName(netVerdict_e v) {
 static netVerdict_e probeNetworkStack() {
   if (WiFi.status() != WL_CONNECTED) return NET_LINK_DOWN;
 
-  // Gateway first, with the shorter timeout: a LAN connect is tens of ms and if it answers nothing more
-  // can be learned, so the expensive internet probe never runs.
-  const uint32_t gwIp = (uint32_t)WiFi.gatewayIP();
-  bool gwOk = false;
-  uint32_t gwMs = 0;
-  uint16_t gwPort = 0;
-  if (gwIp) {
-    const uint32_t t0 = millis();
-    for (uint8_t i = 0; i < (uint8_t)(sizeof(kGatewayProbePorts) / sizeof(kGatewayProbePorts[0])); i++) {
-      WiFiClient lan;
-      if (lan.connect(IPAddress(gwIp), kGatewayProbePorts[i], NETHEALTH_GATEWAY_TIMEOUT_MS)) {
-        gwOk = true;
-        gwPort = kGatewayProbePorts[i];
-        lan.stop();
-        break;
-      }
-      lan.stop();
-    }
-    gwMs = millis() - t0;
-  }
-  if (gwOk) {
+  // Gateway, then the DHCP-provided DNS server: a router with no web port still answers DNS, and the
+  // WAN-only leg below cannot tell a silent router from a dead stack on its own.
+  const uint32_t gwIp  = (uint32_t)WiFi.gatewayIP();
+  const uint32_t dnsIp = (uint32_t)WiFi.dnsIP(0);
+  uint32_t gwMs = 0, dnsMs = 0;
+  uint16_t gwPort = 0, dnsPort = 0;
+  if (gwIp && lanProbe(gwIp, gwPort, gwMs)) {
     FUNCTIONLOG("Network", "stack probe: gateway ok on port %u, %lums - our stack can connect", (unsigned)gwPort, (unsigned long)gwMs);
     return NET_STACK_OK;
   }
+  if (dnsIp && dnsIp != gwIp && lanProbe(dnsIp, dnsPort, dnsMs)) {
+    FUNCTIONLOG("Network", "stack probe: dns ok on port %u, %lums - our stack can connect", (unsigned)dnsPort, (unsigned long)dnsMs);
+    return NET_STACK_OK;
+  }
 
-  // Gateway silent: one bare-IP TCP connect (no DNS, no TLS) exercises netif, route and socket pool at once
+  // LAN silent: one bare-IP TCP connect (no DNS, no TLS) exercises netif, route and socket pool at once
   WiFiClient probe;
   const uint32_t t0 = millis();
   const bool netOk = probe.connect(IPAddress(1, 1, 1, 1), 53, NETHEALTH_TIMEOUT_MS);
   const uint32_t netMs = millis() - t0;
   probe.stop();
-  FUNCTIONLOG("Network", "stack probe: gateway %s %lums, internet TCP %s %lums",
-      gwIp ? "FAIL" : "unknown", (unsigned long)gwMs, netOk ? "ok" : "FAIL", (unsigned long)netMs);
-
-  return netOk ? NET_STACK_OK : NET_STACK_WEDGED;
+  FUNCTIONLOG("Network", "stack probe: gateway %s %lums, dns %s %lums, internet TCP %s %lums",
+      gwIp ? "FAIL" : "unknown", (unsigned long)gwMs, dnsIp ? "FAIL" : "unknown", (unsigned long)dnsMs,
+      netOk ? "ok" : "FAIL", (unsigned long)netMs);
+  if (netOk) return NET_STACK_OK;
+  // A probe that returns this fast never left the stack: no socket to allocate, not a silent one.
+  if (gwMs < NET_FAST_FAIL_MS && dnsMs < NET_FAST_FAIL_MS && netMs < NET_FAST_FAIL_MS) return NET_NO_SOCKET;
+  return NET_STACK_WEDGED;
 }
 
 // A user-initiated play whose connect failed: the failure may be the wedge (the driver says connected while
@@ -474,75 +536,96 @@ void retryStreamConnection(void * pvParameters) {
   const uint16_t fastAttempts = 40;  // after this many the cadence slows down; it never gives up
   uint16_t attemptCount = 0;
   bool slowed = false;
-  bool lostShown = false;   // the panel is on the LOST page because THIS ladder asked for it
   for (;;) {
     // attemptCount is the number of attempts DONE, so it is also this attempt's index.
     delay(streamRetryWaitMs(attemptCount));
     // Check if we should still be retrying
     if (network.lostPlaying && WiFi.status() == WL_CONNECTED && !player.isRunning()) {
-      attemptCount++;
-      // The budget slows the cadence, it never ends the attempt: a LOST screen with a task still trying recovers by itself
-      if (!slowed && attemptCount > fastAttempts) {
-        slowed = true;
-        FUNCTIONLOG("Network", "Stream retry budget spent - continuing every %u s while the stream is down", (unsigned)STREAM_RETRY_SLOW_S);
-      }
+      const uint16_t thisAttempt = attemptCount + 1;
       // A link reset costs a scan, a reassociation and DHCP, so it is spent only on evidence (see the
       // verdict below); eraseap stays false on every path or the saved credentials are erased.
-      if (attemptCount <= fastAttempts) FUNCTIONLOG("Network", "Stream reconnect fast attempt %d/%d", attemptCount, fastAttempts);
-      // The connect runs on the main loop, so wait on the connect TIMESTAMP changing, not a fixed sleep:
-      // a fixed wait could expire early and the verdict would use the previous attempt's duration.
-      const uint32_t connectBefore = player.lastConnectMs;
+      if (thisAttempt <= fastAttempts) FUNCTIONLOG("Network", "Stream reconnect fast attempt %d/%d", thisAttempt, fastAttempts);
+      // The connect runs on the main task, so wait on its COMPLETION counter, not on the duration changing:
+      // two attempts can take the same ms, and a slow DNS or TLS can outlast any short cap.
+      const uint32_t seqBefore = player.connectSeq;
       player.resumeLastWebSource();
-      for (uint16_t waited = 0; waited < 2500 && !player.isRunning() && player.lastConnectMs == connectBefore; waited += 100) {
+      for (uint16_t waited = 0; waited < STREAM_ATTEMPT_WAIT_MS && !player.isRunning() && player.connectSeq == seqBefore; waited += 100) {
         delay(100);
       }
       // Check if it worked
       if (player.isRunning()) {
         FUNCTIONLOG("Network", "Stream reconnected successfully!");
         streamResetsUsed = 0;   // a working stream means the next outage starts with a full budget
+        wedgedVerdicts = 0;
+        noSocketVerdicts = 0;
         network.lostPlaying = false;
-        if (lostShown) display.putRequest(NEWMODE, PLAYER);   // this ladder covered the panel; give it back
+        network.leaveLost();    // the play already took the panel back; this drops the ownership
         streamRetryTaskHandle = NULL;
         vTaskDelete(NULL);
         return;
       }
-
+      if (player.connectSeq == seqBefore) {
+        // Still in flight: judging or probing now would read the previous attempt's duration.
+        FUNCTIONLOG("Network", "attempt still running after %u ms - not judging it", (unsigned)STREAM_ATTEMPT_WAIT_MS);
+        continue;
+      }
+      attemptCount = thisAttempt;
+      outageStreamAttempts++;
+      // The budget slows the cadence, it never ends the attempt: a LOST screen with a task still trying recovers by itself
+      if (!slowed && attemptCount > fastAttempts) {
+        slowed = true;
+        FUNCTIONLOG("Network", "Stream retry budget spent - continuing every %u s while the stream is down", (unsigned)STREAM_RETRY_SLOW_S);
+      }
       // The LINK never dropped, so WiFiLostConnection never ran and nothing told the user.  The LOST page itself is
       // requested below and only when the probe says the stack is the problem - see the verdict.
       if (attemptCount == 1) startup.deferBootStable("stream lost");   // no-op unless the boot is unproven
 
       // The verdict is asked for on every failure rather than inferred from how long the connect took.  A
       // refusal does return in tens of ms and does prove the path works - but so does a stack whose socket
-      // pool is exhausted, which is the wedge itself, and that shortcut is what let the first two attempts of
-      // a wedge pass as "the host refused".  The probe costs a gateway connect (~30 ms) or a bare-IP connect
-      // (<=700 ms), which is nothing beside an attempt, and it is the whole decision: only WEDGED is acted on.
+      // pool is exhausted, and that shortcut is what let the first two attempts of a wedge pass as refusals.
       const uint32_t connectMs = player.lastConnectMs;
-      const netVerdict_e verdict = probeNetworkStack();
+      netVerdict_e verdict = probeNetworkStack();
       FUNCTIONLOG("Network", "attempt %d/%d failed (connect %lums, %s): %s", attemptCount, fastAttempts,
           (unsigned long)connectMs, (connectMs && connectMs < NET_REFUSAL_MS) ? "refused" : "no answer",
           netVerdictName(verdict));
-      /* The LOST page belongs to a wedged stack, not to a refused stream.  The controls go inert on it by design -
-         the recovery path is the mode button -> reboot -> SD Offline - so showing it for a host that merely answered
-         403 is wrong twice over: it disables the knob for a fault the knob had nothing to do with, and when the
-         ladder ends without a play there is no later play to take the page off again.  Requested before the verdict
-         is known, it would stay for ever after a permanent refusal.  Hence here, released on every exit below. */
-      if (verdict == NET_STACK_WEDGED && !lostShown) {
-        display.putRequest(NEWMODE, LOST);
-        lostShown = true;
+      // A probe that never got a socket is the audio client's pool, not a wedged stack: the next attempt's
+      // setDefaults() frees it, so it neither resets nor shows LOST unless it persists.
+      if (verdict == NET_NO_SOCKET) {
+        if (++noSocketVerdicts >= STREAM_NO_SOCKET_MAX) {
+          FUNCTIONLOG("Network", "no socket for %u probes in a row - treating it as a wedge", (unsigned)noSocketVerdicts);
+          noSocketVerdicts = 0;
+          verdict = NET_STACK_WEDGED;
+        } else {
+          wedgedVerdicts = 0;
+        }
       }
-      if (verdict == NET_STACK_WEDGED && network.status == CONNECTED && !network.beginReconnect) {
-        // forceLinkReset() spends the budget and, past it, restarts.  A refused restart means retrying is all
-        // that is left, so the ladder carries on rather than deleting itself.
-        if (forceLinkReset("stream wedged")) { vTaskDelete(NULL); return; }
+      /* The LOST page belongs to a wedged stack, not to a refused stream: the controls go inert on it by design,
+         and showing it for a host that merely answered 403 disables the knob for a fault the knob had nothing to
+         do with.  ticks() and cancelStreamRetry() release it whatever happens to this task. */
+      if (verdict == NET_STACK_WEDGED) {
+        network.enterLost("stream wedged");
+        // One silent probe can be a hiccup, and a reset costs a scan, a reassociation and DHCP: two in a row.
+        if (++wedgedVerdicts < NET_WEDGED_CONFIRM) {
+          FUNCTIONLOG("Network", "stack looks wedged - confirming on the next attempt before a reset");
+          continue;
+        }
+        wedgedVerdicts = 0;
+        if (network.status == CONNECTED && !network.beginReconnect) {
+          // forceLinkReset() spends the budget and, past it, restarts.  A refused restart means retrying is all
+          // that is left, so the ladder carries on rather than deleting itself.
+          if (forceLinkReset("stream wedged")) { vTaskDelete(NULL); return; }
+        }
+      } else {
+        wedgedVerdicts = 0;
       }
     } else {
       // Conditions changed (user pressed stop, or already playing, or WiFi lost again)
       if (!network.lostPlaying || player.isRunning()) {
         network.lostPlaying = false;
       }
-      // Release the panel only if this ladder owns it: a WiFi drop re-requests LOST in WiFiLostConnection and that
-      // page has to survive until the link is back.
-      if (lostShown && !network.lostPlaying) display.putRequest(NEWMODE, PLAYER);
+      // Release the panel only when the outage is over: a WiFi drop re-enters LOST through WiFiLostConnection,
+      // and that page has to survive until the link is back.
+      if (!network.lostPlaying && !network.beginReconnect) network.leaveLost();
       streamRetryTaskHandle = NULL;
       vTaskDelete(NULL);
       return;
@@ -562,6 +645,7 @@ void MyNetwork::WiFiReconnected(WiFiEvent_t event, WiFiEventInfo_t info) {
   player.lockOutput = false;
   delay(100);
   display.putRequest(NEWMODE, PLAYER);
+  network.leaveLost();   // the panel is back on the player, so the LOST ownership is over
   if (config.getMode()==PM_SDCARD) {
     network.status=CONNECTED;
     display.putRequest(NEWIP, 0);
@@ -614,9 +698,7 @@ void MyNetwork::WiFiLostConnection(WiFiEvent_t event, WiFiEventInfo_t info) {
       network.lostPlaying = network.lostPlaying || player.isRunning();
       if (network.lostPlaying) { player.lockOutput = true; player.sendCommand({PR_STOP, 0}); }
       // when we're in the middle of an update, keep the UPDATING dialog active
-      if (display.mode() != UPDATING) {
-        display.putRequest(NEWMODE, LOST);
-      }
+      if (display.mode() != UPDATING) network.enterLost("wifi lost");
     }
     network.beginReconnect = true;
     // A link teardown inside the boot window proves nothing: re-arm the countdown instead of marking it stable
@@ -1011,6 +1093,7 @@ void wifiReconnectionTask(void * pvParameters) {
     }
     // Full cycle failed: wait the round's interval, polled each second so the task still aborts when the
     // link returns by another route or the user goes to AP mode
+    outageWifiRounds++;
     const uint16_t waitS = wifiReconnectWaitS(round);
     if (round < 255) round++;
     // A round spent waiting for the known AP is NOT an outage round and must not claim there is no network:

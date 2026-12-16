@@ -1,6 +1,12 @@
 # ёRadio Builds
 
+![image](images/yoradio/img0.jpg)
+
+![image](images/yoradio/img0_2.jpg)
+
 ![image](images/yoradio/img1.jpg)
+
+![image](images/yoradio/img2.jpg)
 
 ![image](images/yoradio/img3.jpg)
 

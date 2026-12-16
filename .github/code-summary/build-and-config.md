@@ -1,0 +1,350 @@
+> Part of the ehRadio code summary. Index: [code-summary.md](../code-summary.md)
+
+## Build and Configuration Files
+
+### `platformio.ini`
+- Core environment and dependency declaration. Platform pin: `espressif32@8.0.0` (Arduino/IDF next major, GCC 14).
+- Important behaviour:
+  - `build_src_filter` excludes all by default then re-includes selected folders/files.
+  - Board environments add display/audio library includes.
+  - `extra_scripts` are used for localization/font replacement and the gzip workflow, plus two lwIP hooks that are
+    inert unless a rebuilt archive exists (see `builds/patch/` below).
+  - `[ehradio] build_flags` carries `-include src/core/options_overrides.h`, so that file is placed at the top of
+    **every** translation unit - our own sources, every managed library, and the framework's `.c` files. It exists
+    because libraries never include `options.h` (see below).
+  - `[ehradio] build_flags` also carries `-fno-exceptions`: 8.0.0's Arduino/IDF is ~276 KB bigger than 7.1.3 and an
+    8 MB board's slots are 3.19 MB, so the ~82 KB it returns is the margin. `-flto` cannot be used - the IDF half
+    ships precompiled without fat LTO objects, so the link fails, and `-ffat-lto-objects` then disables it without
+    saying so.
+  - `[ehradio] build_flags` carries **`-O2`** and `build_unflags = -Os`. The framework hands our sources `-Os`, and
+    on 7.1.3 that reached GCC 8.4 while on 8.0.0 it reaches GCC 14.2 - the same flag, a different compiler, and the
+    MP3 decoder went from ~3,300 to ~8,100 cycles per frame: 0.66x realtime, which is every stream stuttering with
+    `auto_clear` padding the gaps. At `-O2` it returns to 5,300 cycles/frame and 44,100 frames/s. The image got **19
+    KB smaller** too, because `-Os` suppresses inlining rather than merely compressing. If a future platform bump
+    makes the same source run slower, check the optimisation level before anything else: the flag in the log looks
+    unchanged.
+- Risk:
+  - Wrong env can compile without required modules because files are source-filtered.
+  - Editing `options_overrides.h` may not rebuild library objects: only `src/` TUs were recompiled and every
+    `libXXX` object was left alone. A changed *value* can therefore stay inert until the affected env is cleaned
+    (`pio run -t clean -e <env>`).
+
+### `builds/patch/` (rebuilt ESP-IDF archives, and how they get linked)
+- lwIP's TCP receive window is a compile-time constant (`CONFIG_LWIP_TCP_WND_DEFAULT`, 5760 in the shipped package),
+  so a larger window requires recompiling `liblwip.a`. `setsockopt(SO_RCVBUF)` cannot do it: lwIP documents
+  `recv_bufsize` as "not used for TCP: adjust TCP_WND instead!", and `TCP_WND_MAX(pcb)` *is* `TCP_WND` while window
+  scaling is off.
+- `make_patch.py` does the one-off rebuild: reads the IDF version from each installed package's `versions.txt`,
+  clones ESP-IDF at that tag with submodules into `%TEMP%`, builds only the archives needed with `ninja`, and
+  copies them to `builds/patch/<mcu>/` next to a generated `patch-info.txt`. It never writes to the packages tree.
+  **With no `--target` it patches every installed `framework-arduinoespressif32-<mcu>-libs` package in one run**;
+  an explicit `--target` narrows it. Defaults are `--wnd 32768 --recvmbox 32`, a pair measured on hardware to hold
+  a stream buffer that used to empty out.
+- `post_patch.py` shadows the folder with `env.Prepend(LIBPATH=[builds/patch/<mcu>])` - the builder resolves
+  `-llwip` by name through `LIBPATH`, so the prepended directory wins - and prints one `Patch linked: liblwip.a
+  <sha> (N archive(s) ...)` line after the link. `pre_patch.py` compares `patch-info.txt` against the live package
+  (IDF version, `sdkconfig` hash, archive hash) and warns if the patch is stale. Both are silent/no-ops when no
+  archive exists, and both key off SCons `COMMAND_LINE_TARGETS` to skip a run whose only targets are
+  `buildfs`/`uploadfs`, since packing LittleFS never links.
+- Reverting is deleting a directory. Two measurement traps: the firmware **byte count does not change** when the
+  window does (`ili9488` was 3158691 either way), so compare binary hashes or count `firmware.map` references; and
+  `TCP_RECVMBOX_SIZE` (6) caps in-flight data at ~8.6 KB, so a window-only bump would appear to do nothing. The
+  window and the mailbox are a pair for the same reason: 32 KB of window is 23 segments at MSS 1436.
+- `--mbedtls` also rebuilds `libmbedcrypto/libmbedx509/libmbedtls` with `CONFIG_MBEDTLS_EXTERNAL_MEM_ALLOC=y`, which
+  moves `mbedtls_calloc` to PSRAM. **Every** TLS user then allocates its handshake buffers from PSRAM - audio
+  streams, `HTTPClient`, `WiFiClientSecure`, `ESPFileUpdater` - and the ~40 KB contiguous *internal* figure that
+  used to gate TLS work is obsolete. Any gate asking "can a handshake be paid for" must probe the allocator
+  (`mbedtls_calloc`, 16 KB + 16 KB + context held at once) rather than name a pool: that is what
+  `heapCanAffordTls()` in `network.cpp` and `checkHeapForSSL()` in the local ESPFileUpdater do. A version check
+  cannot answer it, because Arduino core 3.3.12 ships `CONFIG_MBEDTLS_INTERNAL_MEM_ALLOC=y` and cannot see a
+  rebuilt archive.
+
+### `src/libraries/I2S_utilities/` (diagnostic scripts, not firmware)
+- Python/PowerShell tools that read a captured stream off-device: `inspect_ogg_flac.py` walks an Ogg FLAC capture and
+  reports every packet and metadata block, `simulate_deogg.py` replays `FLACDeOgg()` over a capture, and
+  `test_hls_session.ps1` probes an HLS chain (entry, child playlist, segment) with and without a cookie jar.
+- The folder sits under `src/libraries/` but contains no C/C++ source, so the dependency finder ignores it. Captures
+  and `*.bin` artifacts do not belong in git.
+
+### `src/libraries/ESPFileUpdater/` (local copy of an external library)
+- Kept portable: it must work on cores and boards without PSRAM, and its default behaviour is what upstream would
+  ship.
+- `checkHeapForSSL()` asks the allocator instead of `ESP.getFreeHeap()`: three `mbedtls_calloc` blocks held at once,
+  compiled unchanged where `MBEDTLS_PLATFORM_MEMORY` is undefined. No project switch, no version table.
+- `copyBodyToFile()` reads chunk data, the chunk CRLF and the size line through helpers with one overall deadline
+  (`setReadDeadline()`, default 15 s). **A short read is not the end of the body**: `Stream::readBytes()` returns
+  early whenever the socket timeout fires, and the old code called that "framing invalid or truncated" and discarded
+  the download - which is why the 103,587-byte radio-browser search JSON aborted at 36,858 bytes every time while
+  curl read it in under a second. `setReadDeadline()` is deliberately *not* `setTimeout()`: the latter bounds one
+  socket read, the former bounds total waiting within a chunk. Changes are recorded in
+  `upstream-notes-2026.11.12.txt` for that repo.
+
+### `myoptions.h`
+- Board/profile selector and hardware wiring table.
+- Sets many user defaults that flow into `config_t` via macros.
+- Enables/disables many runtime features by compile-time macro presence.
+
+### Cloud build (`builds/cloud_build.py`, `.github/workflows/cloud-build.yml`)
+- **Contract**: an open issue whose title contains `firmware`, carrying both files between the marks
+  `MYOPTIONS_H_START/` ... `/MYOPTIONS_H_END` and `PLATFORMIO_INI_START/` ... `/PLATFORMIO_INI_END`, is built from
+  the current release tag (GitHub refuses `.h`/`.ini` uploads, so attachments are not an option and the body is the
+  only input). A block is either the file's text or - as the generator sends it - one line of deflate-raw in
+  base64url; `decode_block` tells them apart by that shape alone, since no source file is one unbroken line of
+  `A-Za-z0-9-_`, and inflates under the 64 KB cap with `unconsumed_tail` checked. The line above the marks is the
+  configuration link, which the workflow ignores. The build publishes three images - app, bootloader and
+  partitions - as an artifact of its own run; the Pages deploy downloads that one artifact, mirrors it into
+  `docs/custom/<issue>/`, and every later deploy re-reads the deployed site, so the site itself is the cache.
+- The issue gets **two comments and neither is edited**: a queued note from the build (carrying
+  `<!-- firmware-build-start -->`) and, once the site deploy is live, the result - carrying the
+  `flasher.html?build=<issue>&version=...&board=...&app=...&boot=...&part=...` link plus
+  `<!-- firmware-build: <asset> -->`. The result is posted by the **deploy** job, not the build: the build's own
+  completion is what starts the deploy, so waiting there would deadlock. Everything the message quotes arrives as
+  the mirror step's outputs, so no network guess decides what it says. The step is `continue-on-error` and never
+  fails, because a failed job marks its own Pages deployment failed and Pages reverts the site. A refusal or a
+  compile failure is posted by the build. One shot per issue: `issues: opened` is the only trigger, so a failed
+  build is retried by opening a new issue.
+- **The uploaded ini is never executed.** `cloud_build.py` emits the release's own `builds/generator/platformio.ini`
+  plus a board and an env section rebuilt from an allowlist: `board`, `board_build.*`, `board_upload.*`,
+  `upload_speed`, `-D...` flags (and `-mfix-esp32-psram-cache-issue`), `${library.X}` deps that exist in the
+  template, and `+<libraries/NAME/*>` filters whose folder exists. `extra_scripts`, a remote `lib_deps`, a foreign
+  section or a second env is refused with the offending key named. `myoptions.h` is capped at 64 KB, must carry the
+  `#ifndef myoptions_h` guard, may not `#include`, `#include_next` or `#pragma`, and has `#define FIRMWARE` and
+  `#define ENABLE_UPDATER` **stripped** - a cloud build has no online updater, and `options.h` #errors if the pair is
+  split. The asset name is `<github-user>_<env>_<issue>.bin`.
+- **A cloud build waits for the release pipeline.** Before resolving a tag, the build job polls
+  `actions/workflows/<wf>/runs` and waits while `build-release-firmware.yml`, `update-builds-in-release.yml` or
+  `build-deploy-page.yml` has a run that is not completed. Resolving a tag mid-publish, or stacking a deploy on a
+  half-published site, is what pairs a new binary with an old manifest - the names under `docs/firmware/` carry no
+  version. `WAIT_MINUTES` (45) bounds the wait and then proceeds with a warning, and the claim comment is written
+  before the wait so the issue is acknowledged immediately. **Not** a concurrency group: GitHub keeps one pending
+  run per group and cancels the older pending ones, and a cloud build is one shot per issue.
+- **Abuse is capped per author, in two windows.** `HOURLY_LIMIT` (3) and `DAILY_LIMIT` (20) both count the issues
+  the author opened, through one issues-list call: not search, which lags behind indexing, and not the `firmware
+  request` label, which only exists once a build has been claimed. The list is `creator=<author>&since=<24 h>`;
+  `created_at` is compared in the script because `since` filters the update time, and the current issue is excluded
+  so each window allows exactly N. An `author_association` of `OWNER`, `MEMBER` or `COLLABORATOR` skips the check.
+  `CUSTOM_MAX_MB` (400) is a size limit for the Pages artifact, not a rate limit: pruning oldest-first means
+  pressure evicts other people's builds.
+- **A rejection is quoted back to the reporter**: the workflow passes `--reason <file>`, the validator writes one
+  line there for any failure (including an unexpected exception), and the comment shows that line in bold plus the
+  validator's output in a collapsed block. An empty log means the body never reached a file.
+- **The generator writes the issue body itself.** A `body=` parameter *replaces* the template GitHub would fill in,
+  so `requestCloudBuild()` fetches `.github/ISSUE_TEMPLATE/cloud-build.md` from
+  `raw.githubusercontent.com/<repo>/main/` at click time (falling back to `CLOUD_BUILD_BARE_BODY`), strips the front
+  matter, writes `Firmware: <share link>` over the template's placeholder line, fills the two marks and opens the
+  issue in a window it opened during the click (so no popup blocker drops it). Compact means: no banner, no summary,
+  no pin diagram, no section titles, no end-of-line comments at all, `#define name value` with one space, and a
+  `platformio.ini` limited to the board and env sections with whole-line `;` comments removed. `FIRMWARE` and
+  `ENABLE_UPDATER` are never emitted, and the configuration link lives on the post's first line instead of in a
+  `FIRMWARE_NAME` comment - it costs 2-3 KB and a comment would carry it twice. Each block is then compressed with
+  `CompressionStream('deflate-raw')` and written as base64url without padding; where the browser has no
+  `CompressionStream` the blocks stay plain text. The guard is on the encoded URL - `CLOUD_BUILD_MAX_URL` (7500)
+  against `cloudBuildIssueUrl(body).length`, because GitHub refuses a request over 8192 characters and encoding
+  inflates a body by about half again - and when it is passed the template opens alone and the whole request goes
+  to the clipboard.
+- **The two codecs are pinned against each other.** `builds/cloud_build_compress_test.mjs` compresses the sample
+  files with the page's own `CompressionStream`, and the PR job runs `--extract` on that body and diffs both files.
+- **Retention is a date test at deploy time**: `CUSTOM_KEEP_DAYS` (7) and `CUSTOM_MAX_MB` (400) in
+  `build-deploy-page.yml` drop folders oldest-first, and the survivors become `custom/index.json`. `user-builds` is
+  no longer written; the pruning step in `build-release-firmware.yml` still skips that tag.
+- **A custom build is same-origin, which is the whole point.** The page reads `custom/<issue>/build.json` to tell
+  present from expired - a real 200/404, impossible against a release asset (`github.com` sends no CORS header on
+  the 302, measured 2026.12.02). It flashes the three images from the offsets carried in the link, with no manifest
+  and no picker, and lists them with the esptool command. The official path is unchanged: manifests, the version
+  selector, and the optional pre-packed filesystem image. Offsets come from the tag's partition table (`app0`), the
+  chip family (bootloader 0x0 on S3, 0x1000 otherwise) and the fixed 0x8000 partition table, computed by
+  `flash_offsets()`.
+
+### Release versions on the site (`docs/versions/<tag>/`, `versions/index.json`)
+- `build-deploy-page.yml` copies the newest `RELEASES_TO_KEEP` (10) non-prerelease releases into
+  `docs/versions/<tag>/` with today's layout (`firmware-info.json`, `manifests/`, `firmware/`), which is why the
+  manifests' `../firmware/...` paths need no change at all. The number matches `build-release-firmware.yml`'s
+  `KEEP_LATEST` (10), so the flasher offers every release that exists; at ~20-28 MB each that is ~250 MB of the 1 GB
+  Pages limit, next to the root copy and `CUSTOM_MAX_MB`. Every deploy re-fetches them all, so the count is a
+  deploy-time cost as well as a size one.
+- `versions/index.json` is written from folders that completed, newest first. Both `flasher.html` and
+  `firmware.html` read it, default to its first entry and use `?version=<tag>` to preselect; a missing index leaves
+  the page on the root copy, which is the pre-version behaviour.
+- The root `firmware-info.json`, `manifests/` and `firmware/` stay for old links, ESP Web Tools and the
+  preserve-published-assets logic. Cost: about 20 MB per version, against the 1 GB Pages limit.
+- Variants in `firmware-info.json` carry `board` (the board env) so `flasher.html?board=` can preselect a variant
+  without fetching every manifest.
+
+### `src/core/options.h`
+- Canonical fallback defaults and compile flags; includes `myoptions.h` when present; **owns all compile-time
+  guardrails** inline, right next to each respective define.
+- Holds only genuine user tweaks: hardware defaults, feature gates, and the one connection-attempt count worth
+  changing per site (`WIFI_ATTEMPTS`). Stable values that nobody tunes live with the code that reads them instead -
+  network timings in `network.cpp`, buffer sizes in `netserver.cpp` / `mqtt.cpp` / `config.h`, task delays in
+  `display.cpp` / `player.cpp`, and the two cross-cutting sizes (`STATION_FIELD_LENGTH` in `config.h`,
+  `MQTT_URL_SIZE` in `mqtt.h`).
+- Defines: hardware defaults (pins, feature gates); source URLs (`FILESURL` for every build, `UPDATEURL` /
+  `CHECKUPDATEURL` / `VERSIONSTRING` only with `ENABLE_UPDATER`); weather defaults and thresholds; battery
+  defaults/curve/thresholds; WebUI and localization defaults; curated list defaults. **Exception**: locale and
+  language options are handled by `locale.h`.
+- **SPI architecture - Named Bus System** (internals auto-derived; do NOT define `SPI_BUS_SECONDARY`, `SPIA` or
+  `VS1053_SPIBUS` in `myoptions.h`):
+  - **Bus A** = `SPIA` (alias for `&SPI`, the default ESP32 SPI instance). Pins configured by
+    `SPI.begin(SPIA_SCK, SPIA_MISO, SPIA_MOSI)` in `Config::init()` when `SPIA_SCK` is defined; otherwise
+    `SPI.begin()` uses hardware defaults.
+  - **Bus B** = `SPIB` (`SPIClass SPIB(SPI_BUS_SECONDARY)` declared and initialized in `config.cpp`). Only exists
+    when `SPIB_SCK` is defined. `SPI_BUS_SECONDARY` uses symbolic constants: `VSPI` (ESP32) / `FSPI` (ESP32-S3) for
+    the primary bus, `HSPI` for the secondary bus on all targets.
+  - **Bus pin defines** (set in `myoptions.h`): `SPIA_SCK/MISO/MOSI` manually, or `SPIA_DEFAULT` (chip default
+    pins), `SPIA_DEFAULT_XMISO` (chip default SCK/MOSI, MISO=255 - for display-only Bus A); `SPIB_SCK/MISO/MOSI`
+    manually, or `SPIB_DEFAULT`. `SPI.begin()` / `SPIB.begin()` are only called when the respective SCK is defined
+    and `!= 255`; I2C-only builds skip SPI init entirely.
+  - **Per-peripheral bus assignment** (char literals `'A'` or `'B'` - NOT strings): `SD_SPI`, `TS_SPI`,
+    `VS1053_SPI`. `VS1053_SPI` resolves `VS1053_SCK/MISO/MOSI` from the matching bus pins (soft - does not override
+    direct pin defines). SD and TS use the bus *object* directly (`SPIA`/`SPIB`).
+  - **`VSPI FSPI` shim** - defined when target is not ESP32 (`!CONFIG_IDF_TARGET_ESP32`) for third-party library
+    compatibility.
+  - **VS1053 bus assignment** - `VS1053_SPIBUS` auto-derived. `VS1053_CS != 255` requires `VS1053_SCK` to be set
+    (via `VS1053_SPI` or directly); `#error` if missing. Resolves to `SPIB` if `VS1053_SCK == SPIB_SCK`, otherwise
+    `SPIA`. Used as `&VS1053_SPIBUS` in the `Audio` constructor in `player.cpp`.
+  - **SD bus selection** - `SDREALSPI` macro in `sdmanager.cpp` (SPI transport only): `SPIB` when `SD_SPI == 'B'`
+    and `SPIB_SCK` is defined, otherwise `SPIA`.
+  - **Touchscreen bus selection** - inline in `touchscreen.cpp` `init()`: `SPIB` when `TS_SPI == 'B'` and `SPIB_SCK`
+    is defined; `SPIA` when `TS_SPI == 'A'`; `ts.begin()` (default `&SPI`) otherwise.
+- **SD card defines** (set in `myoptions.h`, fallback `255` = disabled in `options.h`): `SD_CS` (chip-select pin;
+  `255` disables SD entirely; **`254` is a sentinel meaning "SD present but on SDMMC"**, set automatically by
+  `options.h` when SDMMC pins are defined, so every pre-existing `SD_CS!=255` test keeps working); `SD_SPI 'A'/'B'`
+  (not required when `SD_USE_MMC` is set); `USE_SD` (feature presence macro, derived from `SD_CS!=255`).
+- **SDMMC transport (ESP32-S3 only)** - defining any of `SDMMC_CLK`/`SDMMC_CMD`/`SDMMC_D0`/`SDMMC_D1`/`SDMMC_D2`/
+  `SDMMC_D3` in `myoptions.h` defines `SD_USE_MMC` and switches the card from SPI to the native SD host.
+  `SDMMC_CLK`/`SDMMC_CMD`/`SDMMC_D0` are required; adding `SDMMC_D1`/`SDMMC_D2`/`SDMMC_D3` selects 4-bit mode. Only
+  all-six or first-three is accepted - a partial set, or any non-S3 target with SDMMC pins, is a compile `#error`.
+  `SDMMC_FREQ` (0 = driver default 40MHz high speed) overrides the mount frequency. The header comment records that
+  SD modules carrying a 74LVC125A/level-shifter cannot work, because CMD must be bidirectional.
+- **I2S internal DAC**: `USE_AUDIO_ESP32_DAC` - defined directly in `myoptions.h` to use the ESP32 internal DAC
+  (ESP32 only, not S3). `I2S_INTERNAL` boolean is removed.
+- **Guardrail conventions** (maintain these when adding new options):
+  - `#error` for hard-invalid values: wrong board type, mutually exclusive decoders, enum/constant out of range
+    (e.g. `TS_MODEL`, `RTC_MODULE`), bad logical cross-constraints (e.g. `BTN_PRESS_TICKS <= BTN_CLICK_TICKS`,
+    `BATTERY_CRITICAL_THRESHOLD >= BATTERY_LOW_THRESHOLD`).
+  - `#warning` + `#undef` for out-of-range tunables in `/* USER DEFAULTS */` (e.g. `SOUND_VOLUME`,
+    `SCREEN_BRIGHTNESS`): reverts silently to default but emits a visible warning in the build log.
+  - `static_assert` with `__builtin_strcmp` for enumerated string options (e.g. `WEATHER_API`,
+    `WEATHER_WIND_SPEED_UNITS`). **Update the `static_assert` whenever a new provider/value is added.**
+- **What is intentionally NOT guarded**: booleans (compiler error is obvious), pin numbers (board-dependent range),
+  free-form strings (`AP_SSID`, `MQTT_*`, URLs), colour macros (R,G,B triplets), `AUTOBACKLIGHT(x)` (C macro
+  function), `BATTERY_CURVE_MV/PCT` (already has `static_assert` in `battery.cpp`).
+- **PSRAM is mandatory** - `options.h` refuses any build without `BOARD_HAS_PSRAM` and accepts only
+  `ARDUINO_ESP32_DEV` / `ARDUINO_ESP32S3_DEV` (ESP32-C3 is rejected by name). Add `-DBOARD_HAS_PSRAM` to
+  `build_flags` in `platformio.ini`. The libraries keep their SRAM fallbacks as last-resort degradation, but a
+  PSRAM-less build is no longer supported.
+- **PSRAM budget** - the per-consumer sizes and the per-build totals are tabulated at the top of `options.h`, right
+  after the board/PSRAM guards. The display framebuffer and VU canvas lines are TFT-only (an OLED build has neither);
+  the WebUI cache is opportunistic and falls back to LittleFS, so it is headroom rather than a hard requirement.
+- **Buffer bar visual mapping**: `BUFFERBAR_VISUAL_FULL_KB` is the byte count at which `player.inBufferFilled()`
+  renders as a full bar (`1024 * 250`); the widget's `setValue()` is clamped to it by `normalizeBufferbarValue()` in
+  `display.cpp`. It is a fixed byte count on purpose: the bar shows fill, not listening time, so it saturates at a
+  different number of seconds on every bitrate. (`BUFFERBAR_VISUAL_FULL_PERCENT`, default 82, no longer exists.)
+- **The audio-risk display limiter was removed on 2026.11.27.** It multiplied `DSP_TASK_DELAY` by 4 while the audio
+  ring was thin (`AUDIO_RISK_ENGAGE_MS` / `AUDIO_RISK_RELEASE_MS`, `audioRingAtRisk()`, and the
+  `streamBytesPerSecond()` rate that only it read). `DSP_TASK_PRIORITY 5` gives the display the slices it needed, so
+  the throttle had nothing left to win and made the VU and scroll visibly stutter. `loopDspTask()` sleeps plain
+  `DSP_TASK_DELAY` again. The boot-phase slowdown, which is a different mechanism, is untouched.
+
+### `src/core/options_overrides.h` (the force-included config)
+- **Why it exists**: third-party libraries are their own translation units and never include `options.h`, so a value
+  defined only there never reaches them. `AsyncTCP.h` guards each macro with `#ifndef`, so anything defined before it
+  is first included wins; without this header the library's own defaults (`CONFIG_ASYNC_TCP_RUNNING_CORE -1`,
+  `CONFIG_ASYNC_TCP_USE_WDT 1`, `CONFIG_ASYNC_TCP_QUEUE_SIZE 64`) were what ran.
+- **`options.h` must never be force-included**: it is not library-safe. It `#include <SPI.h>` (a library TU's
+  compile line lacks the SPI include path: `options.h:273:10: fatal error: SPI.h: No such file or directory`, the
+  `Wire.cpp`/`libf41` failure) and uses C++-only `static_assert` while `build_flags` also apply to `.c` TUs.
+- **Rules for the file**: preprocessor only, no framework/library includes, no types, no C++ syntax, and only values
+  a library must agree with us about. `es3c28p` compiles the framework's `esp32-hal-*.c` files through it, which
+  proves it stays C-safe.
+- **Contents**: the `myoptions.h` include (first, so user values beat every default here), the `VS1053_CS 255`
+  default (the core rule needs it; `myoptions.h` defines it only for VS1053 builds), the `NETWORK_CORE` derivation,
+  and the `CONFIG_ASYNC_TCP_*` overrides: queue size (64 on S3, 32 otherwise), running core, WDT, priority (4) and
+  `CONFIG_ASYNC_TCP_STACK_SIZE 8192`.
+- **`CONFIG_ASYNC_TCP_STACK_SIZE 8192` is a raw `xTaskCreate` depth** (`AsyncTCP.cpp` passes it straight through).
+  Its comment here calls that depth **words** (library default `8192 * 2` = 64 KB, override 8192 = 32 KB), while
+  `netserver.cpp`'s `[Core.HWM]` comment reads the same default as 16 KB - the byte reading that matches the rest of
+  the tree, and see the stack section in [`architecture.md`](architecture.md). Going lower than the value set needs an
+  SD-upload HWM reading first, because the file manager's upload and OTA handlers also run on that task.
+- **⚠ Editing this header does not rebuild the libraries.** A plain `pio run` after a change here reuses a stale
+  `AsyncTCP.cpp.o`, so the new value silently does not take effect (observed: only the project's own TUs
+  recompiled). After any change here, `pio run -e <env> -t clean` first, and confirm the log shows
+  `Compiling .pio/build/<env>/libXXX/AsyncTCP/AsyncTCP.cpp.o`.
+- **The `NETWORK_CORE` derivation is written to be evaluated twice**, with no marker macro: this header is compiled
+  first, so `options.h` then meets the same lines with `NETWORK_CORE` already set. The `#ifndef NETWORK_CORE` guard
+  is what makes the second evaluation a no-op. Keep the two copies identical.
+- **`myoptions.h` is the user channel**: values set there (e.g. `CONFIG_ASYNC_TCP_USE_WDT 0`) reach the libraries
+  because it is read here before any default - only in builds carrying the force-include (root `platformio.ini` and
+  `builds/trip5/platformio.ini`; the other `builds/*` templates do not, and there the classic `options.h` copy is
+  live).
+- sdkconfig macros (`CONFIG_IDF_TARGET_ESP32S3`) are defined at force-include time, so a target check works here
+  without a board-macro proxy.
+- **The AsyncTCP core is pinned, not locked**: `CONFIG_ASYNC_TCP_RUNNING_CORE` defaults to `NETWORK_CORE` but both
+  may be overridden. Its task priority is overridden to 4 (the library default is 10), which puts it above every
+  task we create except the display; on a VS1053 build it shares core 0 with the audio decode.
+
+## Compile-Time Modularity and Build Variants (`#if` / `#ifdef` behaviour)
+
+This codebase is strongly compile-time modular. Runtime behaviour can differ significantly even with the same source,
+depending on the selected PlatformIO environment and macro definitions.
+
+### Where behaviour is selected
+- `platformio.ini`: which board/env is built; source inclusion via `build_src_filter`; build flags that
+  enable/disable subsystems.
+- `myoptions.h`: hardware profile pins and feature toggles; indirectly controls which code paths in `src/core/*` and
+  `src/displays/*` compile.
+- `src/core/options.h`: fallback defaults and many `#ifndef` guards; the central place where missing user macros are
+  filled.
+
+### What commonly changes between builds
+- Audio backend: I2S vs VS1053 are mutually exclusive - enforced via `#error` in `options.h`.
+- Display backend:
+  - `DSP_MODEL` = controller chip, `DSP_WIDTH`/`DSP_HEIGHT` = panel resolution; SPI or I2C may be detected by the
+    `I2C_SDA`/`I2C_SCL` pin defines. Resolution defaults per `DSP_MODEL` in `options.h`, overridable in
+    `myoptions.h`.
+  - **`dspcore.h`**: one `#elif` per `DSP_MODEL`, sets the feature flags (`PSFBUFFER` for the TFT class, `DSP_OLED`
+    for the monochrome class).
+  - **`dspfont.h`**: selects the bootlogo by resolution, and holds the system-font and clock-font tables (the clock
+    font and its size are runtime values, not resolution-derived ones).
+  - **`dspconf.h`**: selects `conf/display*conf.h` by resolution x display category. Display driver `.h` files
+    delegate conf/font/bootlogo to these central files - no per-file branches for resolution. Conf files no longer
+    define `DSP_WIDTH`/`DSP_HEIGHT` (set upstream in `options.h`).
+  - **Removed enum values** (collapsed into resolution variants): `DSP_ST7789_240`, `DSP_ST7789_76`,
+    `DSP_SSD1306x32`, `DSP_SSD1305I2C`, `DSP_SSD1327_64`. I2C variants are detected by `I2C_SDA` and `I2C_SCL`.
+    ST7735 `DTYPE` is still required for the library; resolution auto-derived from `DTYPE` in `displayST7735.h`.
+  - **Display-driver file style** (`display*.cpp`): all `#define`s (`SCREEN_ADDRESS`, `I2CFREQ_HZ`, `DEF_SPI_FREQ`)
+    sit at the top outside any `#if`; the one `#if I2C_SDA!=255 && I2C_SCL!=255` / `#else` holds a COMPLETE
+    constructor and a COMPLETE `initDisplay()` on each side (no function straddles the boundary); `#if` bodies are
+    indented like `if` bodies; the shared post-begin tail (palette + cp437/flip/invert/setTextWrap) is a file-local
+    `static void dspMonoTail(DspCore&)` called from both branches. A tail that needs a protected driver call
+    (SSD1327's `oled_command` brightness block) is duplicated inside each branch instead.
+  - **I2C/SPI frequencies**: `I2CFREQ_HZ` defaults to 800000 - 2x the 400 kHz most modules guarantee and below the
+    1 MHz I2C ceiling. The fontsize-2 meta line needs it (400 kHz dropped it to 23/28 px/s, 23 px behind). Every I2C
+    OLED constructor must PASS it as `clkDuring`; SH1107 and SSD1305 used to omit it and ran at the library's
+    400 kHz default. `DEF_SPI_FREQ` must be a clean divisor of the 80 MHz SPI source (8/16/20/40 MHz); 24 and 60
+    are not `80/integer` and silently fall back to the nearest achievable rate, so the declared number would lie.
+  - **How each SPI driver applies its speed** - three mechanisms, and the macro must be present in every file or a
+    `myoptions.h` override is dead:
+    - `Adafruit_SPITFT` family (GC9A01A, ST7735/89/96, NV3007, ILI9341): `begin(); if (DEF_SPI_FREQ > 0)
+      setSPISpeed(DEF_SPI_FREQ);` - a `0` default is valid here and means "keep the library default". ILI9341 was
+      the last one wired this way.
+    - Constructor `bitrate`/`clkDuring` arg (SSD1306, SSD1305, SH1106/7, SSD1327, Jamis SSD1322): speed is set at
+      construction, so the default **must be a real value** (8 or 16 MHz) - `0` is not valid there.
+    - ILI9486_SPI (ILI9488): the macro is used directly in `SPISettings`; it was called `SPI_SPEED` and was renamed
+      to `DEF_SPI_FREQ` on 2026.11.29. The file is ours now, so its own `#ifndef DEF_SPI_FREQ` supplies the default.
+    - ILI9225: `Adafruit_ILI9225` exposes no `setSPISpeed()`/`begin(freq)`; speed is the library default and has no
+      macro.
+- Network/update features: some online update and service behaviour is compiled out by feature flags.
+- Touch, RTC, SD, battery helper behaviour: each has compile gates that can remove handlers/routes or no-op logic.
+- **MQTT is the exception**: it is always compiled and gated at runtime by the `mqttenable` setting.
+
+### Build-variant risk pattern
+- A fix validated in one env may not compile or behave in another env because different source files are included,
+  different `#ifdef` branches are active, and defaults from `options.h` may mask missing `myoptions.h` values.
+
+### Practical checklist before merging a change
+1. Confirm which env(s) the change targets in `platformio.ini`.
+2. Check affected macro guards in touched files.
+3. Verify any new setting has safe defaults in `options.h`.
+4. Ensure mutually-exclusive hardware blocks still compile (audio/display especially).
+5. If possible, do at least one alternate-env compile sanity check.

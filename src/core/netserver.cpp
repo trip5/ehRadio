@@ -508,40 +508,40 @@ bool NetServer::begin(bool quiet) {
   return true;
 }
 
-size_t NetServer::chunkedHtmlPageCallback(uint8_t* buffer, size_t maxLen, size_t index) {
-  File requiredfile;
-  bool sdpl = strcmp(netserver.chunkedPathBuffer, PLAYLIST_SD_PATH) == 0;
-  if (sdpl) {
-    requiredfile = config.SDPLFS()->open(netserver.chunkedPathBuffer, "r");
-  } else {
-    requiredfile = LittleFS.open(netserver.chunkedPathBuffer, "r");
-  }
-  if (!requiredfile) return 0;
-  size_t filesize = requiredfile.size();
-  size_t needread = filesize - index;
-  if (!needread) {
-    requiredfile.close();
-    return 0;
-  }
-  #ifdef MAX_PL_READ_BYTES
-    if (maxLen>MAX_PL_READ_BYTES) maxLen=MAX_PL_READ_BYTES;
-  #endif
-  size_t canread = (needread > maxLen) ? maxLen : needread;
-  #ifdef NETSERVER_DEBUG
-    FUNCTIONLOG ("Netserver.debug", "[%s] seek to %d in %s and read %d bytes with maxLen=%d", __func__, index, netserver.chunkedPathBuffer, canread, maxLen);
-  #endif
-  requiredfile.seek(index, SeekSet);
-  requiredfile.read(buffer, canread);
-  index += canread;
-  if (requiredfile) requiredfile.close();
-  return canread;
-}
-
 void NetServer::chunkedHtmlPage(const String& contentType, AsyncWebServerRequest *request, const char * path) {
-  memset(chunkedPathBuffer, 0, sizeof(chunkedPathBuffer));
-  strlcpy(chunkedPathBuffer, path, sizeof(chunkedPathBuffer)-1);
-  AsyncWebServerResponse *response;
-  response = request->beginChunkedResponse(contentType, chunkedHtmlPageCallback);
+  // Per-response path and mount: the old shared member let a second chunked request (wifi.csv, index.dat,
+  // an SD pair) overwrite the path of one already in flight.
+  const String filePath(path);
+  const bool sdpl = strcmp(path, PLAYLIST_SD_PATH) == 0;
+  FS* fs = sdpl ? config.SDPLFS() : (FS*)&LittleFS;
+  // Probe before the headers go out: a missing file used to become a 200 with an empty body, which the
+  // WebUI read as an empty playlist rather than an error.
+  File probe = fs->open(filePath.c_str(), "r");
+  if (!probe) {
+    FUNCTIONLOG("Netserver", "chunked file unavailable: %s (%s)", filePath.c_str(), sdpl ? "SD" : "LittleFS");
+    request->send(404, "text/plain", "File not found");
+    return;
+  }
+  probe.close();
+  AsyncWebServerResponse *response = request->beginChunkedResponse(contentType,
+    [filePath, fs](uint8_t* buffer, size_t maxLen, size_t index) -> size_t {
+      File requiredfile = fs->open(filePath.c_str(), "r");
+      if (!requiredfile) return 0;
+      const size_t filesize = requiredfile.size();
+      if (index >= filesize) { requiredfile.close(); return 0; }
+      size_t needread = filesize - index;
+      #ifdef MAX_PL_READ_BYTES
+        if (maxLen>MAX_PL_READ_BYTES) maxLen=MAX_PL_READ_BYTES;
+      #endif
+      size_t canread = (needread > maxLen) ? maxLen : needread;
+      #ifdef NETSERVER_DEBUG
+        FUNCTIONLOG ("Netserver.debug", "chunked %s seek %u read %u maxLen %u", filePath.c_str(), (unsigned)index, (unsigned)canread, (unsigned)maxLen);
+      #endif
+      requiredfile.seek(index, SeekSet);
+      size_t got = requiredfile.read(buffer, canread);
+      requiredfile.close();
+      return got;   // the real count: a short read ends the response instead of repeating stale bytes
+    });
   request->send(response);
 }
 
@@ -556,6 +556,18 @@ const char *getFormat(BitrateFormat _format) {
     default:      return "";   // no codec info
   }
 }
+
+#ifdef USE_SD
+// changeMode() mounts/unmounts and may walk the card to build an index; on the queue task that silences
+// the WebSocket for the whole walk, so it runs in a one-shot task the way playback does.
+static void launchModeChangeTask(int newmode) {
+  if (xTaskCreatePinnedToCore(
+        [](void* pv) { config.changeMode((int)(intptr_t)pv); vTaskDelete(NULL); },
+        "modeChange", 8192, (void*)(intptr_t)newmode, LOW_TASK_PRIORITY, NULL, NETWORK_CORE) != pdPASS) {
+    FUNCTIONLOG("Netserver", "[Error] xTaskCreate failed for modeChange.");
+  }
+}
+#endif
 
 void NetServer::processQueue() {
   if (nsQueue==NULL) return;
@@ -871,7 +883,7 @@ void NetServer::processQueue() {
         break;
       }
       #ifdef USE_SD
-        case CHANGEMODE:    config.changeMode(config.newConfigMode); return; break;
+        case CHANGEMODE:    launchModeChangeTask(config.newConfigMode); return;
       #endif
       default:          break;
     }

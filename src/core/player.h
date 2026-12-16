@@ -39,6 +39,7 @@ class Player: public Audio {
     uint32_t sd_min, sd_max;
     bool remoteStationName = false;
     uint32_t lastConnectMs = 0;
+    volatile uint32_t connectSeq = 0;   // bumped when a connect attempt has ended; the ladder waits on this
     char burl[MQTT_URL_SIZE + 1];  /* buffer for browseUrl  */
   public:
     Player();
@@ -112,6 +113,7 @@ class Player: public Audio {
 
     void _stop(bool alreadyStopped = false);
     void _play(uint16_t stationId);
+    void _playInternal(uint16_t stationId);
     void _pauseLocal();
     bool _resumeLocal();
     void _loadVol(uint8_t volume);

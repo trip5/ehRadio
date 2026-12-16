@@ -115,7 +115,7 @@ bool CommandHandler::exec(const char *command, const char *value, uint8_t cid, C
       return true;
     }
   #endif // DEEP_SLEEP_DISABLE
-  if (cmdIs(command, "mode"))            { network.cancelStreamRetry(); config.changeMode(atoi(value)); return true; }
+  if (cmdIs(command, "mode"))            { network.cancelStreamRetry(); config.newConfigMode = atoi(value); netserver.requestOnChange(CHANGEMODE, cid); return true; }
   if (cmdIs(command, "submitplaylist"))  { network.cancelStreamRetry(); player.sendCommand({PR_STOP, 0}); return true; }
   if (cmdIs(command, "submitplaylistdone")) {
     char currentUrl[STATION_FIELD_LENGTH];

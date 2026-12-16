@@ -288,6 +288,10 @@ class SliderWidget: public Widget {
     uint16_t _height, _oucolor, _oldvalwidth;
     uint32_t _max, _value;
     bool _outlined;
+    bool _valPainted = false;
+    uint16_t _innerW() const;
+    uint16_t _innerH() const;
+    uint16_t _valWidth() const;   // the fill width _value maps to
     void _draw();
     void _drawslider();
     void _clear();

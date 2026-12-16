@@ -8,7 +8,7 @@ TwoWire RTCWire = TwoWire(0);
 RTC rtc;
 
 bool RTC::init() {
-	RTCWire.begin(RTC_SDA, RTC_SCL);
+	RTCWire.begin(RTC_SDA, RTC_SCL, 100000UL); // safe & slow speed (the default rate)
 	return begin(&RTCWire);
 }
 

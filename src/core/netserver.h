@@ -191,7 +191,6 @@ class NetServer {
   public:
     import_e importRequest = IMDONE;
     bool resumePlay = false;
-    char chunkedPathBuffer[40] = {0};
     bool irRecordEnable = false;
     String newVersion = String(RADIOVERSION);
     bool newVersionAvailable = false;
@@ -235,7 +234,6 @@ class NetServer {
     bool _muteSeen = false;   // last mute state broadcast, so loop() announces each transition once
     StaticFileCache fileCache;   /* PSRAM-backed WebUI file cache */
 
-    static size_t chunkedHtmlPageCallback(uint8_t* buffer, size_t maxLen, size_t index);
     void processQueue();
     void getPlaylist(uint8_t clientId);
     int _readPlaylistLine(File &file, char * line, size_t size);

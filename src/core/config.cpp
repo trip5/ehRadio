@@ -214,8 +214,7 @@ void Config::changeMode(int newmode) {
     FUNCTIONLOG("SD", "initPlaylistMode: %lums", millis() - _t_plinit);
     if (active) player.sendCommand({PR_PLAY, getMode()==PM_WEB?store.lastStation:store.lastSdStation});
     netserver.resetQueue();
-    netserver.requestOnChange(GETINDEX, 0);
-    netserver.requestOnChange(PLAYLISTREADY, 0);
+    netserver.requestOnChange(GETINDEX, 0);   // GETINDEX ends with PLAYLISTREADY, so the mode reaches the page first
     display.resetQueue();
     player.setReady();
     display.putRequest(NEWMODE, PLAYER);

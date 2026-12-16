@@ -2,7 +2,7 @@
 #define options_h
 #pragma once
 
-#define RADIOVERSION "2026.12.03"
+#define RADIOVERSION "2026.12.16"
 
 /*******************************************************
  

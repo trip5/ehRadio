@@ -39,14 +39,15 @@
 :root[data-theme="2"] {
   --theme-name:         "Elle (Trip5)";
   --actives:            #ffffff;
-  --fills:              #f000f0;
-  --highlights:         #ff00ff;
+  --fills:              #ff48ff;
+  --highlights:         #ff48ff;
+  --icons-outline:      #520552;
   --infotexts:          #cccccc;
-  --link-quiet:         #e300e3;
+  --link-quiet:         #ff80ff;
   --logo:               #ff80ff;
   --logo-shadow:        #ff00ff;
   --logo-text:          #ffffff;
-  --meter-track:        #200020;
+  --meter-track:        #520552;
   --outlines:           #ff00ff;
   --panel-gradient:     #200020;
   --playlist-hover:     #ff00ff;

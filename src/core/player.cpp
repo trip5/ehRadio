@@ -412,7 +412,7 @@ void Player::loop() {
       noteFatalStream();                     // no ladder, and the arm gate must not re-arm
       setError("decoder not responding");    // sets the title and logs the reason
       FUNCTIONLOG("Player", "decoder unresponsive: %u stalled feeds with SCI_MODE 0x0000 - LOST", (unsigned)chipDeadStrikes());
-      display.putRequest(NEWMODE, LOST);
+      network.enterLost("decoder dead");
     }
   #endif
 
@@ -550,6 +550,11 @@ void Player::setOutputPins(bool isPlaying) {
 }
 
 void Player::_play(uint16_t stationId) {
+  _playInternal(stationId);
+  connectSeq = connectSeq + 1;   // the attempt has ended, whatever its outcome
+}
+
+void Player::_playInternal(uint16_t stationId) {
   log_i("%s called, stationId=%d", __func__, stationId);
   _dbPhase = DB_IDLE;      // a new tune re-arms the learn; a stored cut skips it in _dbcutTick()
   _dbTickMs = 0;
@@ -723,6 +728,7 @@ void Player::playUrl(const char* url) {
   uint32_t _t_ctu = millis();
   const bool _urlConnected = connecttohost(url);
   lastConnectMs = millis() - _t_ctu;
+  connectSeq = connectSeq + 1;
   #ifdef AUDIO_DEBUG
     // _play() logs its own connect; this path never did, so a play that connected and then died looked like nothing had
     // happened at all.  Pairs with browseUrl() above.

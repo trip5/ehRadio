@@ -6,7 +6,7 @@
 
 ## Introduction
 
-<img src="images/Trip5_ILI9488.jpg" width="50%">
+<img src="images/Display_ILI9488_Trip5.jpg" width="50%">
 
 ehRadio runs on an ESP32-S3 to play Internet radio streams.
 
@@ -120,7 +120,9 @@ More screenshots from the WebUI are [here](WebUI.md).
 
 ## Documentation
 
-The best starting point (after reading this page and [Hardware Choices](Hardware.md)) is the [myoptions Generator](https://trip5.github.io/ehRadio/myoptions/generator.html).
+The best starting point is this README, followed by [Hardware Choices](Hardware.md).
+
+Also, many notes are included in the [myoptions Generator](https://trip5.github.io/ehRadio/myoptions/generator.html).
 
 This can assist in making a very good `myoptions.h` file, which should be placed in the root of the build folder next to `platformio.ini` (which the generator also makes).
 
@@ -149,50 +151,32 @@ Your firmware link will expire in a week or so, depending on various factors.
 
 No need to download and muck about with code at all!
 
-### `/data` Folder
+---
 
-This is the folder that platformio should flash when uploading the filesystem. ehRadio uses LittleFS.
-This folder contains no files, only the 2 subfolders.
+## Languages
 
-#### `/data/www`
-
-This folder contains all needed file for the WebUI.
-
-The standard ehRadio `platformio.ini` file runs `extra_scripts` to build a staged copy of this folder in `.pio/fsdata/`, gzipping every file except `rb_srvrs.json`. LittleFS is packed from that copy, so the source tree is never modified, and the smaller `.gz` files increase throughput for the WebUI.
-
-#### `/data/data`
-
-This folder contains files needed for operation. You can put your own files here that make the radio run "out of the box."
-None are mandatory.  All of these files should be exported directly from ehRadio.
-
-Examples of these files may be found in the `/builds/data` folder:
-  - `playlist.csv` contains a list of radio streams (up to 65,535 stations)
-  - `wifi.csv` is list of Wireless APs and passwords (up to 5 APs)
-  - `theme1.json`...`theme10.json` custom themes (must be single exported themes)
-  - `layout1.json`...`layout10.json` custom layouts (must be single exported layouts)
-
-### Languages
-
-Language-support is directly hardcoded into the firmware and use the [Matrix-Fonts 8x6-series fonts](https://github.com/trip5/Matrix-Fonts#8x6-series-fonts).
 Language-preference may be set using `myoptions.h` but all languages are available in all firmwares and are easily changeable in the WebUI.
 
 If using a display other than English (either on the display or in the WebUI), there may be errors in the translation.
-Mostly they were added as with machine-translation tools.
+Mostly they were added with machine-translation tools.
 Fixes or additions are always welcome.
 There are tools in the codebase to assist with translation work but hand-editing the `.json` files is not too hard.
 
-<img src="images/kle7rx_ST7796_ru.jpg" width="50%">
+<img src="images/Display_ST7796_Kle7rx.jpg" width="50%">
 
-### Serial Output
+Language-support is directly hardcoded into the firmware and use the [Matrix-Fonts 8x6-series fonts](https://github.com/trip5/Matrix-Fonts#8x6-series-fonts).
+In addition, [Unix X11](https://www.cl.cam.ac.uk/~mgk25/ucs-fonts.html), [HP 100LX](https://int10h.org/oldschool-pc-fonts/),
+and [ATI SmallW](https://int10h.org/oldschool-pc-fonts/) are also included.
 
-When in doubt or having issues, check the serial output.  Serial output logs show a lot of useful information.
-Check `options.h` for defines you can add to your `myoptions.h` to view extended diagnostic information.
-Connecting to the radio via telnet will also show serial logs.
-Be aware that logging can add delays to time-sensitve functions so expect decreased decoding speed and minor display glitches.
+While the Matrix-Fonts cover more characters than the others, it is still not complete.
+Characters not available in a font will be fallback to available characters using a substitution function.
+`ATI SmallW` in particular doesn't even have Cyrillic coverage so the results are amusing.
 
-### System Options
+---
 
-#### dBcut Auto
+## System Options
+
+### dBcut Auto
 
 The `playlist.csv` file has a 3rd column, formerly ovol (offset volume), used to "tame" loud streams. This is now `dBcut`.
 It will apply a cut to the dB volume of some streams so that when switching between, a user doesn't suddenly have to lower their volume.
@@ -209,19 +193,19 @@ You may hear slight volume changes as adjustments are made to `dBcut` during the
 
 If enabling it while playing a stream, stop and restart playback to begin learning that station.
 
-#### dBcut Auto Always
+### dBcut Auto Always
 
 Turning on "dBcut Auto Always" will continue re-calculating and updating streams even if they already have a valid `dBcut` value.
 Turn this off if you would rather have values set once automatically and only later adjusted by using the Playlist Editor
 (manually adjusting the playing stream will affect the audio).
 
-#### dBcut Enable
+### dBcut Enable
 
 This option is available when "dBcut Auto" is disabled.
 Turn it on to honor `dBcut` from the playlist without automatic calculation.
 Off will ignore `dBcut` numbers in the playlist completely.
 
-#### Scan for Best Wi-Fi on Boot
+### Scan for Best Wi-Fi on Boot
 
 Normally, the device will do a fast and blind connect to the local wireless network.
 For networks with only one access point, this is correct but unfortunately on mesh networks, may result in
@@ -229,7 +213,7 @@ your radio connecting to a distant, sub-optimal access point.
 
 Checking this will ensure it connects to the AP that has the strongest signal.
 
-#### eh Discovery Protocol
+### eh Discovery Protocol
 
 Although the radio can also advertise itself on the network using mDNS, ehDP ensures an easy way to connect to the radio's WebUI using an app.
 In simple terms, the app will send out a request over the network which devices with a WebUI can respond to.
@@ -285,13 +269,40 @@ Your radio will boot into whatever mode it did before.
 
 ---
 
-## Hardware Choices
+## Filesystem (`/data` Folder)
 
-There are many considerations to make when building a radio.
+This is the folder that platformio should flash when uploading the filesystem. ehRadio uses LittleFS.
+This folder contains no files, only the 2 subfolders.
 
-For a detailed guide to supported hardware and peripherals, wiring, and audio isolation, read [here](Hardware.md).
+### `/data/www`
+
+This folder contains all needed file for the WebUI.
+
+The standard ehRadio `platformio.ini` file runs `extra_scripts` to build a staged copy of this folder in `.pio/fsdata/`, gzipping every file except `rb_srvrs.json`. LittleFS is packed from that copy, so the source tree is never modified, and the smaller `.gz` files increase throughput for the WebUI.
+
+### `/data/data`
+
+This folder contains files needed for operation. You can put your own files here that make the radio run "out of the box."
+None are mandatory.  All of these files should be exported directly from ehRadio.
+
+Examples of these files may be found in the `/builds/data` folder:
+  - `playlist.csv` contains a list of radio streams (up to 65,535 stations)
+  - `wifi.csv` is list of Wireless APs and passwords (up to 5 APs)
+  - `theme1.json`...`theme10.json` custom themes (must be single exported themes)
+  - `layout1.json`...`layout10.json` custom layouts (must be single exported layouts)
 
 ---
+
+## Serial Output
+
+When in doubt or having issues, check the serial output.  Serial output logs show a lot of useful information.
+Check `options.h` for defines you can add to your `myoptions.h` to view extended diagnostic information.
+Connecting to the radio via telnet will also show serial logs.
+
+Be aware that logging can add delays to time-sensitve functions so expect decreased decoding speed and minor display glitches.
+
+---
+
 
 ## A Warning & Disclaimer
 
@@ -323,25 +334,21 @@ There is also a `no_display` build here if you just wish to test functionality.
 Note that if following this path, you don't necessarily to attach all peripherals (rotary, buttons, IR Receiver, SD card, display).
 The radio needs only the ESP board and the audio decoder to function... although your WebUI may show links to peripherals that don't exist.
 
-If you don't want to mess around with VS Code but would still like your own build added to the Releases, you can make a
-[firmware request](https://github.com/trip5/ehRadio/discussions/categories/firmware-requests).
-Please also do some research before requesting a firmware.
-
 ### Trip5's Radios
 
 These are a few I have made, using cheap Bluetooth speakers from Aliexpress, gutted, and fitted with plastic cases stuck where the Bluetooth control once was.
 
-![image](images/Trip5_ehRadio_family.jpg)
+![image](images/creations/Trip5_ehRadio_family.jpg)
 
 I exclusively use XH2.54 connectors to connect between components with headers and to the ESP32-S3.
 With a bit of practice, it becomes quite easy to make reliable conections that can also be (fairly) easily changed later.
 They are way more reliable than using breadboards and duPont connectors.
 
-![image](images/Trip5_SH1106_VS1053_3buttons1.jpg)
+![image](images/creations/Trip5_SH1106_VS1053_3buttons1.jpg)
 
 And painter's tape keeps the components from making contact with each other when I stuff them into the speaker.
 
-![image](images/Trip5_SH1106_VS1053_3buttons2.jpg)
+![image](images/creations/Trip5_SH1106_VS1053_3buttons2.jpg)
 
 Of course, switches will still require some soldering.
 
@@ -436,7 +443,7 @@ There are notes in the `libraries` folder regarding some of the "Frankenstein" o
 
 | Date       | Release Notes    |
 | ---------- | ---------------- |
-| 2026.12.10 | Minor fixes to WebUI, buffer bar flicker fixed, `platformio.ini` stages `data` files |
+| 2026.12.16 | Documentation updates (esp. RTC & Isolation), `platformio.ini` stages `data` files, fixes to: WebUI, buffer bar flicker, stream re-connect |
 | 2026.12.03 | Online builds and flashing now possible, no DBcut on SD, minor fix to WebUI ᶠⁿᵒʳᵈ|
 | 2026.12.01 | Fixes to: buttons starting SD Offline Mode, new version check & auto-update, myoptions generator |
 | 2026.11.29 | Go-to buttons added, fixes to: scrolling text, playlist, SD pause, `DEEP_SLEEP_DISABLE`, I2C/SPI speeds |
@@ -475,16 +482,16 @@ There are notes in the `libraries` folder regarding some of the "Frankenstein" o
 | 2025.07.23 | more options in WebUI |
 | 2025.07.19 | PR to ёRadio v0.9.533: EEProm storage changed to Preferences, fixes for screens that can't display certain characters, ESPFileUpdater added (updates timezones and Radio Browser servers), proper timezones, many macros added to `myoptions.h`, Radio station search, Playback queue now RTOS background task, improved JSON and CSV file importing, maleksm's backlightdown and decoder improvements, ESP8266 support removed |
 
-### Old Readme
+### Old ёRadio Readme
 
-A full history of ёRadio from v0.4.177 to v0.9.533 can be seen in the [old Readme](README.old.md).
+A full history of ёRadio from v0.4.177 to v0.9.533 can be viewed in the [old ёRadio Readme](README.old.md).
 
 ### Credit
 
 Thanks to:
 
   - [death-kiss78](https://github.com/death-kiss78) - `ro_RO` & `it_IT` translations, SDMMC testing, initiated SD File Manager, inspired screensaver info text & screensaver sleep, sleep command fixes
-  - [kle7rx](https://github.com/kle7rx) - good dialog and feedback, `ru_RU` translation, debugging, mute functionality, VS1053/I2S fixing, amplifier schematics, SSD1327 fixes, SD1322 fixes, NV3007 support, OLED128x64 Minimal & Compact layouts, Default layouts for OLED256x64 & TFT428x142, nice layouts for TFT480x320
+  - [kle7rx](https://github.com/kle7rx) - good dialog and feedback, `ru_RU` translation, debugging, mute functionality, VS1053/I2S fixing, schematics, SSD1327 fixes, SD1322 fixes, NV3007 support, OLED128x64 Minimal & Compact layouts, Default layouts for OLED256x64 & TFT428x142, nice layouts for TFT480x320
   - [Kasperaitis](https://github.com/kasperaitis) - `lt_LT` translation, initiating locales, battery support and widget, and a bunch of work for ES3C28P (including ES8311 decoder, FT6336 touchscreen)
   - [e2002](https://github.com/e2002) - for [ёRadio](https://github.com/e2002/yoradio/) without which ehRadio would not be possible
 

@@ -141,7 +141,11 @@ function wsWakeReconnect() {
 }
 window.addEventListener('online', wsWakeReconnect);
 window.addEventListener('focus', wsWakeReconnect);
-document.addEventListener('visibilitychange', function(){ if (document.visibilityState === 'visible') wsWakeReconnect(); });
+document.addEventListener('visibilitychange', function(){
+  if (document.visibilityState !== 'visible') return;
+  wsWakeReconnect();
+  if (websocket && websocket.readyState === 1) wsRequestPageState();   // re-ask state after a hidden tab
+});
 
 function onOpen(event) {
   if (event.target !== websocket) return;   // a socket that has already been replaced
@@ -630,8 +634,9 @@ function initPLEditor(){
 }
 function handlePlaylistData(fileData) {
   const ul = getId('playlist');
+  if (!ul) return;
+  if (!fileData) { alignPlaylistStripes(); return; }   // keep the rows we already have
   ul.innerHTML='';
-  if (!fileData) { alignPlaylistStripes(); return; }
   const lines = fileData.split(/\r?\n/);
   let li='', html='', row=0;
   for(var i = 0;i < lines.length;i++){
@@ -697,24 +702,36 @@ function setModeSwitching(on){
   _switchTimer = window.setTimeout(function(){
     _switchTimer = null;
     setModeSwitching(false);
-    generatePlaylist(`http://${hostname}/data/playlist.csv`+"?"+new Date().getTime());
+    wsRequestPageState();   // re-ask state: its playlistready re-fetches with the real mode
+    if (!websocket || websocket.readyState !== 1) generatePlaylist(`http://${hostname}/data/playlist.csv`+"?"+new Date().getTime());
   }, SWITCH_BACKSTOP_MS);
 }
 
+var plFetchSeq = 0;        // only the newest fetch may render; older responses are dropped
+const PL_FETCH_RETRIES = 2;
+const PL_FETCH_RETRY_MS = 500;
 function generatePlaylist(path){
-  getId('playlist').innerHTML='<div class="plloader"><span class="loader"></span></div>';
-  var xhr = new XMLHttpRequest();
-  xhr.onreadystatechange = function() {
-    if (xhr.readyState == 4) {
-      if (xhr.status == 200) {
+  const ul = getId('playlist');
+  if (!ul) return;
+  if (!ul.querySelector('li')) ul.innerHTML='<div class="plloader"><span class="loader"></span></div>';   // keep existing rows while fetching
+  const seq = ++plFetchSeq;
+  const attempt = function(n){
+    var xhr = new XMLHttpRequest();
+    xhr.onreadystatechange = function() {
+      if (xhr.readyState != 4) return;
+      if (seq !== plFetchSeq) return;             // a newer fetch has taken over
+      if (xhr.status == 200 && xhr.responseText) {
         handlePlaylistData(xhr.responseText);
-      } else {
-        handlePlaylistData(null);
+      } else if (n < PL_FETCH_RETRIES) {
+        setTimeout(function(){ if (seq === plFetchSeq) attempt(n + 1); }, PL_FETCH_RETRY_MS);
+      } else if (!ul.querySelector('li')) {
+        ul.innerHTML='';                          // drop only the loader we put there; never an existing list
       }
-    }
+    };
+    xhr.open("GET", path);
+    xhr.send(null);
   };
-  xhr.open("GET", path);
-  xhr.send(null);
+  attempt(0);
 }
 function uncheckSelectAll(){
   const checkbox = getId('selectAllCheckbox');

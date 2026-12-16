@@ -96,11 +96,11 @@ If you have a `160x128` and the default `BLACKTAB` doesn't work, try `GREENTAB` 
 
 #### NV3007
 
-![image](images/kle7rx_NV3007_ru.jpg)
+![image](images/Display_NV3007_Kle7rx.jpg)
 
 #### ST7796
 
-![image](images/kle7rx_ST7796_ru.jpg)
+![image](images/Display_ST7796_Kle7rx.jpg)
 
 ### Monochrome OLED Displays
 
@@ -120,11 +120,11 @@ Non-default width or height must be specified in `myoptions.h`.
 
 #### SSD1327
 
-![image](images/kle7rx_SSD1327_ru.jpg)
+![image](images/Display_SSD1327_Kle7rx.jpg)
 
 #### SSD1322 (Greyscale)
 
-![image](images/kle7rx_SSD1322xx_ru.jpg)
+![image](images/Display_SSD1322_Kle7rx.jpg)
 
 ---
 
@@ -330,7 +330,6 @@ Use the trim pots on the amplifier to attenuate/reduce input to match the speake
 Audio isolation transformers EI14 600:600Ω use galvanic isolation to physically separate the input and output circuits using magnetic induction.
 This breaks the conductive path for DC voltage and ground loop currents, effectively stopping the 50/60Hz hum caused by potential differences between devices.
 
-
 While the EI14 transformer breaks the ground loop and removes hum from the source, the amplifier itself can reintroduce noise
 if it generates high-frequency switching interference (common in Class-D amps) or if its power supply is noisy.
 For the cleanest result, pair the isolation transformer with a Class-AB amplifier or a well-filtered Class-D module.
@@ -363,7 +362,10 @@ That adds interference. The easy fix is to disable dimming and tie the BL pin to
 
 ### Full Audio/Power Isolation
 
-You can read some schematics to achieve [Audio/Power Isolation](Isolation.md).
+You can read some schematics to achieve full audio/power isolation:
+
+  - [Trip5's "Budget" Audio Isolation](Isolation-Trip5.md)
+  - [Kle7rx's "No Compromise" Audio/Power Isolation](Isolation-Kle7x.md)
 
 ---
 
@@ -375,7 +377,7 @@ The most basic physical control is a rotary encoder.  All major functions can be
 
 Buttons may also be used. Touch is swipe and tap motions only.
 
-Information on how the controls function detailed are [here](Controls.md).
+Information on how the controls function are [here](Controls.md).
 
 ### Wake from Deep Sleep
 
@@ -494,11 +496,45 @@ This folder contains special index files to enable faster file-seeking during pl
 
 If moving your files from one SD card to another, remove this folder.
 
-
 ---
 
-## RTC
+## RTC Modules
+
+⚠️ Read this carefully! Mistreated batteries can explode! ⚠️
 
 An I2C RTC module may be added to the build as well.  This will keep the time when in SD Offline Mode.
 
-Supported RTC modules include DS3231 and DS1307.
+Supported RTC modules include DS1307 and DS3231.
+
+Almost all known RTC boards contain a charging circuit so some modification is required to make them safe to use.
+
+RTC module boards are usually manufactured with trickle-charging circuits that continuously feed 5V to the battery.
+This is unhealthy for rechargeable LIR2032 batteries and extremely dangerous for CR2032 batteries which can explode.
+
+If using a module other than the ones listed here, chances are good that the presence of a diode means a basic charging circuit.
+The minimum fix is to remove the diode.
+
+Note also that the RTC initiates it's I2C speed at `100000UL` (100KHz) which keeps it reliable and probably removes any
+need for pull-up resistors so if possible, do not share its pins with other I2C devices.
+
+### DS1307 HW-111 "TinyRTC" board
+
+![image](images/hardware/DS1307_HW-111.jpg)
+
+To remove the charging circuit, remove `D1` zenor diode, `R4` and `R5` resistors, and replace `R6` resistor with a solder bridge or wire jumper.
+
+Resistors `R2` and `R3` are I2C pull-ups but because the board requires 4.5-5.5V, they pull up SDA and SCL lines to 5V which is unsafe for ESP boards.
+It is recommended to remove these resistor and use short wires to connect the module.
+
+If you notice glitches in time in SD Offline Mode, then add proper pull-up resistors
+on the devboard from 3V3 to the 2 pins: 4.7KΩ is ideal, anything in the 2.2-10KΩ is completely safe.
+
+Read more [here](https://community.home-assistant.io/t/support-for-rtc-and-ntp-on-pi-ha-core/245207/14).
+
+### DS3231 ZS-042 board
+
+To remove the charging circuit, remove the zenor diode and the resistor next to it, as indicated in the picture.
+
+![image](images/hardware/DS3231_ZS-042.jpg)
+
+Read more [here](https://community.home-assistant.io/t/support-for-rtc-and-ntp-on-pi-ha-core/245207/15).

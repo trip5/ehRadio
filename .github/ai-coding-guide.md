@@ -50,13 +50,13 @@
 
 **Rule #4**: **Code Interaction Documentation**
 - If your change affects **code interactions**, external APIs, storage keys, or external contracts:
-  - Ensure `.github/code-summary.md` is updated in the **same change set**.
+  - Ensure the relevant area file in `.github/code-summary/` is updated in the **same change set** (index: `.github/code-summary.md`).
 - **Bug fixes** do not require updates unless they modify external contracts.
 
 **Rule #5**: **Pre-edit Research Required**
 - For any non-trivial change (beyond an isolated one-line fix), first determine whether it touches the firmware:
   - **Firmware files** = any `*.c`, `*.cpp`, `*.h` file anywhere in the repo, plus anything under `src/`, `libraries/`, or `data/`.
-  - **If the change touches ANY firmware file**: You **MUST READ** `.github/code-summary.md` before writing code. Also check `.github/code-issues.md` for known issues in the affected area.
+  - **If the change touches ANY firmware file**: You **MUST READ** the index `.github/code-summary.md` and then the area file(s) in `.github/code-summary/` for the code you are touching, before writing code. Also check `.github/code-issues.md` for known issues in the affected area.
   - **Search `plans/` for a plan covering the area**, whatever kind of file it touches. A previous plan carries the exact detail - the numbers, the API quirk, the ordering rule - that `code-summary.md` deliberately does not (Rule #7).
   - **If the change touches ONLY non-firmware files** (workflows, docs, build scripts, config generators, Home Assistant, images, etc.): `code-summary.md` review is **NOT** required. Still check `code-issues.md` if relevant.
   - **One-line/trivial fixes** (typos, formatting) are exempt regardless of file type.
@@ -125,8 +125,8 @@
   1. Total lines across all files > 50? → Plan mode required (Rule #1)
   2. More than 1 file (not a .cpp/.h pair)? → Plan mode required (Rule #2)
   3. Touching `myoptions.h`, `options.h`, `platformio.ini`, this guide, or `code-issues.md`? → Get explicit confirmation / a request in this message (Rule #3)
-  4. Affecting external contracts/APIs/storage keys? → Update `code-summary.md` (Rule #4)
-  5. Touching any firmware file (`*.c`, `*.cpp`, `*.h`, `*.ino`, `src/`, `libraries/`, `data/`)? → Read `code-summary.md` first, and search `plans/` for the area (Rule #5)
+  4. Affecting external contracts/APIs/storage keys? → Update the relevant `.github/code-summary/` area file (Rule #4)
+  5. Touching any firmware file (`*.c`, `*.cpp`, `*.h`, `*.ino`, `src/`, `libraries/`, `data/`)? → Read the code-summary index and its area file(s) first, and search `plans/` for the area (Rule #5)
   6. Writing a comment longer than three lines? → It belongs in `code-summary.md`, or it is four shorter comments (Rule #6)
   7. Planning a change that needs more than a one-file edit? → Write it to `plans/` first, and keep it current as the code lands (Rule #7)
   8. Adding, renaming or removing a command in `commandhandler.cpp`? → `Commands.md` gets the entry in the **same block and the same position**, and its *Blocked in HTTP/MQTT/Telnet* column has to match `isBlockedForSource()` and nothing else. The file's order is its value: an audit is a walk down the two lists. The `CONFIG_KEY_ENTRY` names in `config.cpp` are store keys, not commands

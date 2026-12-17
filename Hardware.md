@@ -436,11 +436,12 @@ The peripherals will interfere with each other and you will hear random pops and
 
 An SDMMC module has major advantages:
 
-- It does not use an SPI bus at all which frees SPI buses for other peripherals.
-- It is faster and more reliable than SPI.
-  - Writing speed (uploads) are faster with 4-bit / 4-pin mode.
-  - For reading speed, 1-bit / 1-pin mode still works very well.
-- It is less picky about what kind of SD cards can be used.
+  - does not use SPI bus which frees SPI buses for other peripherals
+  - faster and more reliable than SPI
+  - less picky about what kind of SD cards can be used
+
+Note that 4-bit / 4-pin mode makes writing and uploading faster but has almost no effect on reading speed.
+So, 1-bit / 1-pin mode is still very reliable.
 
 There must be pull-ups on `CMD` and `D0`.
 

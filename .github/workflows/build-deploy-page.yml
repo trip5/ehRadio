@@ -122,14 +122,7 @@ jobs:
     if: always() && needs.firmware-gate.outputs.skip != 'true'
     runs-on: ubuntu-latest
     outputs:
-      custom_issue: ${{ steps.mirror.outputs.custom_issue }}
-      custom_asset: ${{ steps.mirror.outputs.custom_asset }}
-      custom_version: ${{ steps.mirror.outputs.custom_version }}
-      custom_board: ${{ steps.mirror.outputs.custom_board }}
-      custom_env: ${{ steps.mirror.outputs.custom_env }}
-      custom_app: ${{ steps.mirror.outputs.custom_app }}
-      custom_boot: ${{ steps.mirror.outputs.custom_boot }}
-      custom_part: ${{ steps.mirror.outputs.custom_part }}
+      custom_builds: ${{ steps.mirror.outputs.custom_builds }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v5
@@ -229,28 +222,19 @@ jobs:
           PY
           fi
 
-      # A custom build arrives as an artifact of the Cloud Build run that produced it; everything
-      # older is re-read from the deployed site, so the site itself is the cache - no release, no
-      # commit, no branch. Any deploy (a push, a release, a dispatch) also prunes.
-      - name: Download this run's custom build
-        if: github.event_name == 'workflow_run' && github.event.workflow_run.name == 'Cloud Build' && github.event.workflow_run.conclusion == 'success'
-        continue-on-error: true
-        uses: actions/download-artifact@v4
-        with:
-          name: custom-build
-          run-id: ${{ github.event.workflow_run.id }}
-          github-token: ${{ secrets.GITHUB_TOKEN }}
-          path: ${{ runner.temp }}/new-build
-
+      # A custom build is an artifact of the Cloud Build run that produced it, named for its issue. A
+      # deploy adopts every artifact the site does not have yet - a cancelled or failed deploy is the
+      # usual reason one is left over - and re-reads the rest from the deployed site, so the site is
+      # the cache: no release, no commit, no branch. Any deploy also prunes.
       - name: Mirror custom builds
         id: mirror
         env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           CUSTOM_KEEP_DAYS: ${{ env.CUSTOM_KEEP_DAYS }}
           CUSTOM_MAX_MB: ${{ env.CUSTOM_MAX_MB }}
-          NEW_BUILD_DIR: ${{ runner.temp }}/new-build
         run: |
           python3 - <<'PY'
-          import datetime, json, os, pathlib, shutil, urllib.request
+          import datetime, json, os, pathlib, shutil, subprocess, tempfile, urllib.request
 
           owner, repo = os.environ["GITHUB_REPOSITORY"].split("/", 1)
           base = f"https://{owner}.github.io/{repo}/"
@@ -284,28 +268,96 @@ jobs:
               }
 
           builds = {}
-          new_ids = []
+          imported = []
 
-          # 1. The build this deploy was triggered by, if any.
-          new = pathlib.Path(os.environ.get("NEW_BUILD_DIR", ""))
-          if new.is_dir():
-              for folder in sorted(p for p in new.iterdir() if p.is_dir()):
-                  shutil.copytree(folder, root / folder.name)
-                  new_ids.append(folder.name)
-                  entry = describe(folder.name)
-                  if entry:
-                      builds[folder.name] = entry
-                  else:
-                      shutil.rmtree(root / folder.name, ignore_errors=True)
-                      print(f"::warning title=New build ignored::{folder.name} has no build.json")
-
-          # 2. Everything the deployed site still lists.
+          # 1. What the deployed site still lists.
           try:
               with urllib.request.urlopen(base + "custom/index.json", timeout=30) as response:
                   live = json.load(response).get("builds", [])
           except Exception as exc:
               print(f"::notice title=No live custom builds::{exc}")
               live = []
+          live_ids = {str(entry.get("id", "")) for entry in live}
+
+          # Legacy artifacts (named before the issue was in the name) are checked by downloading them, so
+          # the runs already dealt with are remembered on the site and skipped next time.
+          handled = set()
+          try:
+              with urllib.request.urlopen(base + "custom/artifacts.json", timeout=30) as response:
+                  handled = set(json.load(response).get("handled", []))
+          except Exception:
+              pass
+          seen_legacy = []
+
+          # 2. Adopt every unmirrored artifact. A run is only cancelled because another deploy is queued
+          # or running, so this is what makes a cancellation harmless: that deploy picks the build up.
+          try:
+              listed = subprocess.run(
+                  ["gh", "api", f"repos/{owner}/{repo}/actions/artifacts?per_page=100"],
+                  capture_output=True, text=True).stdout or ""
+              if not listed.strip():
+                  raise RuntimeError("the artifacts list came back empty")
+              artifacts = json.loads(listed).get("artifacts", [])
+          except Exception as exc:
+              print(f"::warning title=Artifacts not listed::{exc}")
+              artifacts = []
+
+          for artifact in artifacts:
+              name = artifact.get("name", "")
+              if artifact.get("expired"):
+                  continue
+              # Artifacts from before the issue was in the name are still out there until they expire;
+              # only the last week of them can still be wanted, and their id is inside the files.
+              legacy = name == "custom-build"
+              if legacy:
+                  run_id = str(artifact.get("workflow_run", {}).get("id", ""))
+                  if run_id in handled:
+                      continue
+                  try:
+                      created = stamp(str(artifact.get("created_at", ""))[:19] + "Z")
+                  except ValueError:
+                      continue
+                  if (now - created).days > keep_days:
+                      continue
+                  seen_legacy.append(run_id)
+                  bid = None
+              elif name.startswith("custom-build-"):
+                  bid = name.split("custom-build-", 1)[1]
+                  if bid in builds or bid in live_ids:
+                      continue
+              else:
+                  continue
+              stage = pathlib.Path(tempfile.mkdtemp())
+              try:
+                  got = subprocess.run(
+                      ["gh", "run", "download", str(artifact.get("workflow_run", {}).get("id", "")),
+                       "-R", f"{owner}/{repo}", "-n", name, "-D", str(stage)],
+                      capture_output=True, text=True)
+                  if got.returncode != 0:
+                      print(f"::warning title=Build not adopted::{name}: "
+                            f"{(got.stderr or '').strip()[:160]}")
+                      continue
+                  folder = stage / bid if bid else None
+                  if folder is None:
+                      stage_dirs = sorted(p for p in stage.iterdir() if p.is_dir())
+                      folder = stage_dirs[0] if stage_dirs else None
+                  if folder is None or not (folder / "build.json").is_file():
+                      print(f"::warning title=Build not adopted::{name}: no build.json inside")
+                      continue
+                  bid = folder.name
+                  if bid in builds or bid in live_ids:
+                      continue
+                  shutil.copytree(folder, root / bid)
+                  entry = describe(bid)
+                  if entry:
+                      imported.append(bid)
+                      builds[bid] = entry
+                  else:
+                      shutil.rmtree(root / bid, ignore_errors=True)
+              finally:
+                  shutil.rmtree(stage, ignore_errors=True)
+
+          # 3. Everything the site lists is re-read from the site itself.
 
           for entry in live:
               bid = str(entry.get("id", ""))
@@ -343,6 +395,11 @@ jobs:
               total += entry["size"]
               kept.append(entry)
 
+          if seen_legacy:
+              (root / "artifacts.json").write_text(
+                  json.dumps({"handled": sorted(handled | set(seen_legacy))}, indent=2) + "\n",
+                  encoding="utf-8")
+
           kept.sort(key=lambda e: e["created"])
           (root / "index.json").write_text(
               json.dumps({"builds": kept}, indent=2) + "\n", encoding="utf-8")
@@ -350,25 +407,19 @@ jobs:
           for entry in kept:
               print(f"  {entry['id']}  {entry['created']}  {entry['version']}  {entry['asset']}")
 
-          # The deploy job posts the result, so it needs everything the message quotes - taken from the
-          # build's own build.json rather than from the site, which is not live yet - and only if the
-          # build survived pruning.
-          announced = next((e for e in kept if new_ids and e["id"] == new_ids[-1]), None)
+          # The deploy job posts one comment per build this deploy adopted, and it needs everything the
+          # message quotes from the build's own build.json - not from the site, which is not live yet.
+          announced = [e for e in kept if e["id"] in imported]
           if announced:
-              offsets = announced["offsets"]
-              values = {
-                  "custom_issue": announced["id"],
-                  "custom_asset": announced["asset"],
-                  "custom_version": announced["version"],
-                  "custom_board": announced["board"],
-                  "custom_env": announced["env"],
-                  "custom_app": offsets.get("app", ""),
-                  "custom_boot": offsets.get("boot", ""),
-                  "custom_part": offsets.get("part", ""),
-              }
+              payload = [{
+                  "id": e["id"], "asset": e["asset"], "version": e["version"],
+                  "board": e["board"], "env": e["env"],
+                  "app": e["offsets"].get("app", ""), "boot": e["offsets"].get("boot", ""),
+                  "part": e["offsets"].get("part", ""),
+              } for e in announced]
               with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as handle:
-                  for key, value in values.items():
-                      handle.write(f"{key}={value}\n")
+                  handle.write("custom_builds=" + json.dumps(payload) + "\n")
+              print(f"[OK] announcing {len(payload)} build(s): {', '.join(e['id'] for e in announced)}")
           PY
 
       - name: Convert relative repo links to GitHub URLs
@@ -557,38 +608,28 @@ jobs:
         uses: actions/deploy-pages@v5
 
       # The cloud build posts nothing on success: its own completion is what starts this deploy, so it
-      # cannot know when the page is live. Here it can, so the link is handed out after the deploy - and
-      # the message is quoted from the mirror step's outputs, never from the site, so no network guess
-      # can decide what the comment says. This step must never fail: a failed job marks the deployment
-      # itself as a failure, which reverts the site and takes the new build with it (2026.12.03).
-      - name: Post the new build's flasher link
-        if: needs.build-deploy.outputs.custom_issue != ''
+      # cannot know when the page is live. This job can, so each build the mirror step adopted gets its
+      # comment - quoted from that step's outputs, never from the site. This must never fail: a failed
+      # job marks its own Pages deployment failed, and Pages then reverts the site (2026.12.03).
+      - name: Post the new builds' flasher links
+        if: needs.build-deploy.outputs.custom_builds != ''
         continue-on-error: true
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GH_REPO: ${{ github.repository }}
-          ISSUE: ${{ needs.build-deploy.outputs.custom_issue }}
-          ASSET: ${{ needs.build-deploy.outputs.custom_asset }}
-          VERSION: ${{ needs.build-deploy.outputs.custom_version }}
-          BOARD: ${{ needs.build-deploy.outputs.custom_board }}
-          ENV_NAME: ${{ needs.build-deploy.outputs.custom_env }}
-          APP: ${{ needs.build-deploy.outputs.custom_app }}
-          BOOT: ${{ needs.build-deploy.outputs.custom_boot }}
-          PART: ${{ needs.build-deploy.outputs.custom_part }}
+          CUSTOM_BUILDS: ${{ needs.build-deploy.outputs.custom_builds }}
           CUSTOM_KEEP_DAYS: ${{ env.CUSTOM_KEEP_DAYS }}
         run: |
           python3 - <<'PY'
-          import os, subprocess, time, urllib.request
+          import json, os, subprocess, time, urllib.request
 
           repo = os.environ["GH_REPO"]
-          issue = os.environ["ISSUE"]
+          builds = json.loads(os.environ.get("CUSTOM_BUILDS") or "[]")
           keep_days = os.environ.get("CUSTOM_KEEP_DAYS", "7")
           owner, name = repo.split("/", 1)
           base = f"https://{owner}.github.io/{name}/"
-          link = (f"{base}flasher.html?build={issue}&version={os.environ['VERSION']}"
-                  f"&board={os.environ['BOARD']}&name={os.environ['ASSET']}"
-                  f"&app={os.environ['APP']}&boot={os.environ['BOOT']}"
-                  f"&part={os.environ['PART']}&issue={issue}")
+          if not builds:
+              raise SystemExit(0)
 
           # Best effort only: the deployment is live when this job finishes, but the edge can serve the
           # previous site - or a cached 404 - for up to ten minutes, and the query defeats the latter.
@@ -596,44 +637,50 @@ jobs:
           for _ in range(60):
               try:
                   with urllib.request.urlopen(
-                          f"{base}custom/{issue}/build.json?cb={int(time.time())}", timeout=30):
+                          f"{base}custom/{builds[0]['id']}/build.json?cb={int(time.time())}", timeout=30):
                       live = True
                       break
               except Exception:
                   time.sleep(10)
           print("the page answers" if live else "the page has not caught up yet")
 
-          posted = subprocess.run(
-              ["gh", "api", f"repos/{repo}/issues/{issue}/comments?per_page=100", "--jq", ".[].body"],
-              capture_output=True, text=True).stdout or ""
-          if "<!-- firmware-build:" in posted:
-              print("the result is already on the issue")
-              raise SystemExit(0)
+          for build in builds:
+              issue = str(build["id"])
+              link = (f"{base}flasher.html?build={issue}&version={build['version']}"
+                      f"&board={build['board']}&name={build['asset']}"
+                      f"&app={build['app']}&boot={build['boot']}&part={build['part']}&issue={issue}")
 
-          body = [
-              f"Built **{os.environ['ASSET']}** for board `{os.environ['BOARD']}` "
-              f"(env `{os.environ['ENV_NAME']}`) from release `{os.environ['VERSION']}`.",
-              "",
-              f"[Flash it now]({link}) - the page also lists the bootloader, partitions and firmware "
-              "files with the esptool command, if you would rather write them yourself.",
-              "",
-          ]
-          if not live:
-              body += ["If that page says the build has expired, the new site is still rolling out - "
-                       "reload it in a minute.", ""]
-          body += [
-              f"The files are kept for up to {keep_days} days, and sooner if the site's "
-              "custom-build budget fills.",
-              "",
-              "Please consider giving the ehRadio repository a ⭐.",
-              "",
-              f"<!-- firmware-build: {os.environ['ASSET']} -->",
-          ]
-          comment = subprocess.run(["gh", "issue", "comment", issue, "--body", "\n".join(body)],
-                                   capture_output=True, text=True)
-          if comment.returncode != 0:
-              print("the comment was not posted:", (comment.stderr or "").strip())
-              raise SystemExit(0)
-          subprocess.run(["gh", "issue", "close", issue, "--reason", "completed"], check=False)
-          print("posted", link)
+              posted = subprocess.run(
+                  ["gh", "api", f"repos/{repo}/issues/{issue}/comments?per_page=100", "--jq", ".[].body"],
+                  capture_output=True, text=True).stdout or ""
+              if "<!-- firmware-build:" in posted:
+                  print(issue, "the result is already on the issue")
+                  continue
+
+              body = [
+                  f"Built **{build['asset']}** for board `{build['board']}` "
+                  f"(env `{build['env']}`) from release `{build['version']}`.",
+                  "",
+                  f"[Flash it now]({link}) - the page also lists the bootloader, partitions and firmware "
+                  "files with the esptool command, if you would rather write them yourself.",
+                  "",
+              ]
+              if not live:
+                  body += ["If that page says the build has expired, the new site is still rolling out - "
+                           "reload it in a minute.", ""]
+              body += [
+                  f"The files are kept for up to {keep_days} days, and sooner if the site's "
+                  "custom-build budget fills.",
+                  "",
+                  "Please consider giving the ehRadio repository a ⭐.",
+                  "",
+                  f"<!-- firmware-build: {build['asset']} -->",
+              ]
+              comment = subprocess.run(["gh", "issue", "comment", issue, "--body", "\n".join(body)],
+                                       capture_output=True, text=True)
+              if comment.returncode != 0:
+                  print(issue, "the comment was not posted:", (comment.stderr or "").strip())
+                  continue
+              subprocess.run(["gh", "issue", "close", issue, "--reason", "completed"], check=False)
+              print("posted", link)
           PY

@@ -338,11 +338,13 @@ jobs:
           PY
           ls -l "$DIR"
 
+      # The issue is in the name so any later deploy can tell which builds are already on the site
+      # without downloading them.
       - name: Upload the artifact
         if: steps.pio.outcome == 'success'
         uses: actions/upload-artifact@v4
         with:
-          name: custom-build
+          name: custom-build-${{ github.event.issue.number }}
           path: dist/
           retention-days: 14
 

@@ -92,14 +92,20 @@
   base64url; `decode_block` tells them apart by that shape alone, since no source file is one unbroken line of
   `A-Za-z0-9-_`, and inflates under the 64 KB cap with `unconsumed_tail` checked. The line above the marks is the
   configuration link, which the workflow ignores. The build publishes three images - app, bootloader and
-  partitions - as an artifact of its own run; the Pages deploy downloads that one artifact, mirrors it into
-  `docs/custom/<issue>/`, and every later deploy re-reads the deployed site, so the site itself is the cache.
+  partitions - as an artifact named `custom-build-<issue>`, kept 14 days. **Any** deploy adopts every artifact
+  the site does not have yet and mirrors it into `docs/custom/<issue>/`, then re-reads the rest from the
+  deployed site, so the site itself is the cache. That is what makes a cancelled deploy harmless: GitHub
+  keeps one pending run per concurrency group, so a merge can cancel a cloud build's deploy, and the next
+  deploy picks the orphan artifact up. Artifacts from before the rename are still named `custom-build`;
+  those are downloaded to read the id, and the runs already dealt with are listed in
+  `custom/artifacts.json` on the site so they are not fetched twice.
 - The issue gets **two comments and neither is edited**: a queued note from the build (carrying
   `<!-- firmware-build-start -->`) and, once the site deploy is live, the result - carrying the
   `flasher.html?build=<issue>&version=...&board=...&app=...&boot=...&part=...` link plus
   `<!-- firmware-build: <asset> -->`. The result is posted by the **deploy** job, not the build: the build's own
-  completion is what starts the deploy, so waiting there would deadlock. Everything the message quotes arrives as
-  the mirror step's outputs, so no network guess decides what it says. The step is `continue-on-error` and never
+  completion is what starts the deploy, so waiting there would deadlock. It posts one comment per build the
+  mirror step adopted, using `custom_builds` - a JSON list of id, asset, version, board, env and offsets from the
+  step's outputs - so no network guess decides what a message says. The step is `continue-on-error` and never
   fails, because a failed job marks its own Pages deployment failed and Pages reverts the site. A refusal or a
   compile failure is posted by the build. One shot per issue: `issues: opened` is the only trigger, so a failed
   build is retried by opening a new issue.

@@ -49,8 +49,9 @@ var gData = {
 };
 
 var gPioIni = '';  // platformio.ini template text
-var gVersion = '2026.18';   // bump with any behaviour change; generator.html carries it as ?v=
+var gVersion = '2026.19';   // bump with any behaviour change; generator.html carries it as ?v=
 var gCompact = false;       // the cloud-build request drops comments and the pin diagram
+var gPinErrors = 0;         // pins that would fail to build; gates the cloud build
 
 // ============================================================
 // Extended Firmware File block: builder name + release metadata
@@ -1679,15 +1680,17 @@ function validateAllPins() {
     });
   });
 
+  var pinErrors = 0;
+
   visiblePins.forEach(function(el) {
     var val = parseInt(el.value);
     var define = (el.dataset.define || el.dataset.pin || '').toUpperCase();
 
-    // Blank / empty — no highlight (stays dark)
-    if (el.value.trim() === '') return;
+    // Blank — red: a visible pin box belongs to a chosen device and needs a value
+    if (el.value.trim() === '') { el.classList.add('pin-error'); pinErrors++; return; }
 
     // NaN — red (invalid number)
-    if (isNaN(val)) { el.classList.add('pin-error'); return; }
+    if (isNaN(val)) { el.classList.add('pin-error'); pinErrors++; return; }
 
     // 255 — no highlight (unused sentinel, stays dark)
     if (val === 255) return;
@@ -1698,6 +1701,7 @@ function validateAllPins() {
     // Check valid_pins — red if not in list
     if (validPins && !validPins.includes(val)) {
       el.classList.add('pin-error');
+      pinErrors++;
       return;
     }
 
@@ -1708,7 +1712,8 @@ function validateAllPins() {
       if (isI2c) {
         el.classList.add('pin-i2c'); // orange — allowed but warn
       } else {
-        el.classList.add('pin-dup'); // yellow — error
+        el.classList.add('pin-dup'); // yellow — compiles, but the hardware will not work
+        pinErrors++;
       }
       return;
     }
@@ -1720,6 +1725,26 @@ function validateAllPins() {
       el.classList.add('pin-ok');   // valid but requires caution
     }
   });
+
+  gPinErrors = pinErrors;
+  updateCloudBuildGate();
+}
+
+// A cloud build costs a runner, so it stays off while a pin would fail the compile
+function updateCloudBuildGate() {
+  var bad = gPinErrors > 0;
+  var btn = document.getElementById('cloud-build-btn');
+  if (btn) {
+    btn.disabled = bad;
+    btn.title = bad ? 'Fix the highlighted pins first' : '';
+  }
+  var note = document.getElementById('cloud-gate-note');
+  if (note) {
+    note.textContent = bad
+      ? gPinErrors + (gPinErrors === 1 ? ' pin needs' : ' pins need') + ' to be fixed!'
+      : '';
+    note.classList.toggle('hidden', !bad);
+  }
 }
 
 function isElementVisible(el) {
@@ -2897,6 +2922,8 @@ var CLOUD_BUILD_BARE_BODY = 'Firmware: <generator link here>\n\n'
   + 'MYOPTIONS_H_START/\n\n/MYOPTIONS_H_END\n\nPLATFORMIO_INI_START/\n\n/PLATFORMIO_INI_END\n';
 
 function requestCloudBuild() {
+  // The button is disabled while a pin is wrong, but a handler can still be reached stale
+  if (gPinErrors > 0) { updateCloudBuildGate(); return; }
   // Opened here, in the click, so a fetch that finishes a moment later cannot be blocked as a popup.
   var win = window.open('', '_blank');
   var template = fetch(CLOUD_BUILD_TEMPLATE_URL).then(function (response) {

@@ -497,6 +497,18 @@
     .gen-btn.json { background-color: #f81c00; }
     .gen-btn.json:hover { background-color: #ff4a33; }
     .gen-btn.json:active { background-color: #c81400; }
+    .gen-btn:disabled, .gen-btn:disabled:hover, .gen-btn:disabled:active {
+      background-color: #444;
+      color: #999;
+      cursor: not-allowed;
+    }
+    .cloud-gate-note {
+      text-align: center;
+      color: #ffc0c0;
+      font-size: 1.1rem;
+      font-weight: bold;
+      margin-top: 10px;
+    }
 
     /* Alert */
     #alert-bar {
@@ -645,8 +657,9 @@
     <button class="gen-btn" onclick="copyFile('platformio')">Copy platformio.ini</button>
     <button class="gen-btn" onclick="copyLink()">Copy Link</button>
     <button class="gen-btn" id="copy-local-btn" style="display:none" onclick="copyLocalLink()">Copy Local Link</button>
-    <button class="gen-btn" onclick="requestCloudBuild()">Build in the Cloud</button>
+    <button class="gen-btn" id="cloud-build-btn" onclick="requestCloudBuild()">Build in the Cloud</button>
   </div>
+  <div class="cloud-gate-note hidden" id="cloud-gate-note"></div>
 
   <!-- Pin Configuration Preview -->
   <div class="gen-section hidden" id="preview-section">
@@ -666,6 +679,6 @@
   </div>
 </div>
 
-<script src="generator.js?v=2026.18"></script>
+<script src="generator.js?v=2026.19"></script>
 </body>
 </html>

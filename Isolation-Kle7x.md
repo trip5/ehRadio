@@ -48,20 +48,20 @@ but uses commodity parts for the filtering, take a look at [Trip5's "Budget" bui
 
 1. **Power Domain Separation & Common-Mode Filtering:**
 
-   - The primary 5 V power supply (`MEAN WELL RS-15-5` or a 5 V USB PD trigger) is buffered by a `1000 µF` electrolytic capacitor and a `0.1 µF` ceramic capacitor.
-   - Power is split into **4 independent branches** (`AUDIO`, `DIGITAL`, `DISPLAY`, `LED`), each isolated by a **PLY17BN9612R0B2B** common-mode choke and local decoupling capacitors.
+    - The primary 5 V power supply (`MEAN WELL RS-15-5` or a 5 V USB PD trigger) is buffered by a `1000 µF` electrolytic capacitor and a `0.1 µF` ceramic capacitor.
+    - Power is split into **4 independent branches** (`AUDIO`, `DIGITAL`, `DISPLAY`, `LED`), each isolated by a **PLY17BN9612R0B2B** common-mode choke and local decoupling capacitors.
 
 2. **Full Galvanic Isolation Between Digital & Audio Domains:**
 
-   - The digital domain is powered through an isolated **MORNSUN F0505S-3WR2** DC-DC converter followed by a Pi-filter (`10 µF` → `RCH664NP-100M` inductor → `470 µF` + `0.1 µF`), establishing an isolated **`DGND`** reference.
-   - Analog audio outputs are decoupled from the **LTK5128** Class AB mono amplifiers (powered from the clean `AUDIO` branch) via **EI14 600:600 Ω** audio isolation transformers, eliminating ground loops and isolating the virtual `GBUF` midpoint on the `VS1053`.
+    - The digital domain is powered through an isolated **MORNSUN F0505S-3WR2** DC-DC converter followed by a Pi-filter (`10 µF` → `RCH664NP-100M` inductor → `470 µF` + `0.1 µF`), establishing an isolated **`DGND`** reference.
+    - Analog audio outputs are decoupled from the **LTK5128** Class AB mono amplifiers (powered from the clean `AUDIO` branch) via **EI14 600:600 Ω** audio isolation transformers, eliminating ground loops and isolating the virtual `GBUF` midpoint on the `VS1053`.
 
 3. **Bus Decoupling & Peripheral Protection:**
 
-   - All 11 mechanical control lines (`2 × EC11` and `5 × Go-To`) in both builds are mapped strictly within the **RTC GPIO (`4–21`)** domain for reliable `Deep Sleep` wake-up and protected by **`33 Ω` + `0.1 µF`** RC filters to `DGND`. Core system interfaces—the onboard **RGB LED (`GPIO 48`)**, native **USB (`GPIO 19, 20`)**, **UART0 (`GPIO 43, 44`)**, and **Octal PSRAM (`GPIO 35, 36, 7`)**—remain completely free.
-   - In **Option 1 (`I2S / PCM5102`)**, `I2S` signal lines (`BCK`, `DIN`, `LRCK`) are filtered by **XRR6H-6*10-3T** ferrite beads placed directly at the `GY-PCM5102` board inputs.
-   - In **Option 2 (`SPI B / VS1053`)**, the green *LC Technology* board is powered from `+5V / DGND` via `XRR6H-6*10-3T` + `100 µF` + `0.1 µF` (supporting its onboard `AMS1117-3.3` and `AMS1117-1.8` regulators), while `MISO` (`GPIO 38`) is wired directly without a series resistor to preserve sharp signal edges during patch uploads (`VS_PATCH_ENABLE`).
-   - Peripherals on the `+3V3` rail use dedicated supply filters: `XRR6H-6*10-3T` + `100 µF` + `0.1 µF` for the SD card, `100 Ω` + `47 µF` + `0.1 µF` for the `VS1838B` IR receiver, and `33 Ω` + `10 µF` + `0.1 µF` for the `DS3231`.
+    - All 11 mechanical control lines (`2 × EC11` and `5 × Go-To`) in both builds are mapped strictly within the **RTC GPIO (`4–21`)** domain for reliable `Deep Sleep` wake-up and protected by **`33 Ω` + `0.1 µF`** RC filters to `DGND`. Core system interfaces—the onboard **RGB LED (`GPIO 48`)**, native **USB (`GPIO 19, 20`)**, **UART0 (`GPIO 43, 44`)**, and **Octal PSRAM (`GPIO 35, 36, 7`)**—remain completely free.
+    - In **Option 1 (`I2S / PCM5102`)**, `I2S` signal lines (`BCK`, `DIN`, `LRCK`) are filtered by **XRR6H-6*10-3T** ferrite beads placed directly at the `GY-PCM5102` board inputs.
+    - In **Option 2 (`SPI B / VS1053`)**, the green *LC Technology* board is powered from `+5V / DGND` via `XRR6H-6*10-3T` + `100 µF` + `0.1 µF` (supporting its onboard `AMS1117-3.3` and `AMS1117-1.8` regulators), while `MISO` (`GPIO 38`) is wired directly without a series resistor to preserve sharp signal edges during patch uploads (`VS_PATCH_ENABLE`).
+    - Peripherals on the `+3V3` rail use dedicated supply filters: `XRR6H-6*10-3T` + `100 µF` + `0.1 µF` for the SD card, `100 Ω` + `47 µF` + `0.1 µF` for the `VS1838B` IR receiver, and `33 Ω` + `10 µF` + `0.1 µF` for the `DS3231`.
 
 ---
 

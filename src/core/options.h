@@ -76,7 +76,7 @@ or examine the examples in builds/trip5 and make your own!
 #define DSP_ILI9225     3  // 220x176 (default)
 #define DSP_ILI9341     4  // 320x240 (fixed in displayILI9341.h)
 #define DSP_ILI9488     5  // 480x320 (default)
-#define DSP_ILI9486     6  // 480x320 (default) (not fully tested - see notes inside the library regarding gamma correction)
+#define DSP_ILI9486     6  // 480x320 (default) (not fully tested - see notes below regarding gamma correction)
 #define DSP_NV3007      7  // 428x142 (fixed in displayNV3007.h)
 #define DSP_ST7735      8  // 160x128 / 128x128 / 160x80 (dimensions derived from DTYPE in displayST7735.h)
 #define DSP_ST7789      9  // 320x240 (default)
@@ -183,6 +183,15 @@ or examine the examples in builds/trip5 and make your own!
   #endif
 #endif
 
+/* ILI9486 Gamma Correction */
+// Add this to your myoptions.h to use Gamma correction
+// #define  ILI9486_GAMMA_CORRECTION true
+#if (DSP_MODEL==DSP_ILI9488 || DSP_MODEL==DSP_ILI9486)
+  #ifndef ILI9486_GAMMA_CORRECTION
+    #define  ILI9486_GAMMA_CORRECTION false
+  #endif
+#endif
+
 /* Can the display be dimmed? This enables / disables the ability */
 #if defined(DSP_DIMMING_ENABLED) && DSP_DIMMING_ENABLED && BRIGHTNESS_PIN==255
   #warning DSP_DIMMING_ENABLED is true but BRIGHTNESS_PIN is not set so setting DSP_DIMMING_ENABLED false
@@ -206,7 +215,6 @@ or examine the examples in builds/trip5 and make your own!
 #endif
 
 /* --- DISPLAY TRANSFORM --- */
-
 #ifndef DSP_INVERT_QUIRK
   #define DSP_INVERT_QUIRK false // if a display shows inverted colors by default, override it by setting this to true
 #endif

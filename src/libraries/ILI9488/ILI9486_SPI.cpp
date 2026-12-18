@@ -5,9 +5,14 @@
 //
 // License: GNU GENERAL PUBLIC LICENSE V3, see LICENSE
 //
-// edited for ehRadio 2026.11.29
+// edited for ehRadio 2026.12.18
 //
 #include "../../core/options.h"
+
+#ifndef ILI9486_GAMMA_CORRECTION
+  #define  ILI9486_GAMMA_CORRECTION false
+#endif
+
 #if DSP_MODEL==DSP_ILI9488 || DSP_MODEL==DSP_ILI9486
 
 #include <SPI.h>
@@ -345,7 +350,7 @@ void ILI9486_SPI::init(void)
     _writeCommand(0x36);
     _writeData(0x48);  // MX, BGR == rotation 0
     // PGAMCTRL(Positive Gamma Control)
-#if DSP_MODEL==DSP_ILI9486 && false // gamma correction for ILI9486 (false disables it... needs testing!)
+#if ILI9486_GAMMA_CORRECTION // gamma correction for ILI9486 (false disables it... needs testing!)
     _writeCommand(0xE0);
     _writeData(0x0F);
     _writeData(0x1F);

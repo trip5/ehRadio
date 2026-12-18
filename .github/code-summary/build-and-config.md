@@ -85,6 +85,12 @@
 - Enables/disables many runtime features by compile-time macro presence.
 
 ### Cloud build (`builds/cloud_build.py`, `.github/workflows/cloud-build.yml`)
+- **Both workflows refuse to run on a copy.** A `repository` job starts each run: it hashes
+  `$GITHUB_REPOSITORY` with sha256 and compares it to a constant, so any other repository fails before
+  anything else runs. In `build-deploy-page.yml` the `always()` on `build-deploy` also checks
+  `needs.repository.result == 'success'`, or a failed guard would be stepped around. The owner is not
+  written in the guard, so a find-and-replace of the name does not find it. This deters the copy-and-rename
+  case; it is not a boundary, since the workflows are public and the job can be deleted.
 - **Contract**: an open issue whose title contains `firmware`, carrying both files between the marks
   `MYOPTIONS_H_START/` ... `/MYOPTIONS_H_END` and `PLATFORMIO_INI_START/` ... `/PLATFORMIO_INI_END`, is built from
   the current release tag (GitHub refuses `.h`/`.ini` uploads, so attachments are not an option and the body is the

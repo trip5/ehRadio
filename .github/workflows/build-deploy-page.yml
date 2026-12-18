@@ -35,6 +35,23 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # A copy in another repository must not run: the digest below is the one repository this workflow
+  # was written for, and anything else fails here before a runner does any real work.
+  repository:
+    name: Repository check
+    runs-on: ubuntu-latest
+    steps:
+      - name: This workflow belongs to one repository
+        env:
+          SLUG: ${{ github.repository }}
+        run: |
+          expected=8878b3a0a2cdea8772ab30485bb474433c42a475d4f0dd3b53db09aefdc6346e
+          actual=$(printf '%s' "$SLUG" | sha256sum | cut -d' ' -f1)
+          if [ "$actual" != "$expected" ]; then
+            echo "::error title=Wrong repository::this workflow only runs on the repository it was written for"
+            exit 1
+          fi
+
   # The site must not advertise a version whose firmware is not published yet: the flasher and the
   # firmware page read firmware-info.json from this site, so publishing early shows a new version
   # with nothing behind it.  Both firmware workflows trigger this one when they complete, so a run
@@ -44,6 +61,7 @@ jobs:
     name: Firmware release gate
     if: github.event_name != 'workflow_dispatch'
     runs-on: ubuntu-latest
+    needs: repository
     outputs:
       skip: ${{ steps.gate.outputs.skip }}
     steps:
@@ -118,8 +136,8 @@ jobs:
           echo "skip=false" >> "$GITHUB_OUTPUT"
 
   build-deploy:
-    needs: firmware-gate
-    if: always() && needs.firmware-gate.outputs.skip != 'true'
+    needs: [repository, firmware-gate]
+    if: always() && needs.repository.result == 'success' && needs.firmware-gate.outputs.skip != 'true'
     runs-on: ubuntu-latest
     outputs:
       custom_builds: ${{ steps.mirror.outputs.custom_builds }}

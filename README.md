@@ -490,8 +490,10 @@ A full history of ёRadio from v0.4.177 to v0.9.533 can be viewed in the [old ё
 
 Thanks to:
 
-  - [death-kiss78](https://github.com/death-kiss78) - `ro_RO` & `it_IT` translations, SDMMC testing, initiated SD File Manager, inspired screensaver info text & screensaver sleep, sleep command fixes
-  - [kle7rx](https://github.com/kle7rx) - good dialog and feedback, `ru_RU` translation, debugging, mute functionality, VS1053/I2S fixing, schematics, SSD1327 fixes, SD1322 fixes, NV3007 support, OLED128x64 Minimal & Compact layouts, Default layouts for OLED256x64 & TFT428x142, nice layouts for TFT480x320
+  - [kle7rx](https://github.com/kle7rx) - the best debugger and stress-tester a dev would never ask for... 😉
+    `ru_RU` translation, mute functionality, VS1053/I2S fixing, Isolation schematics, SSD1327 fixes, SD1322 fixes, NV3007 support, OLED128x64 Minimal & Compact layouts, Default layouts for OLED256x64 & TFT428x142, nice layouts for TFT480x320
+  - [death-kiss78](https://github.com/death-kiss78) - some `ro_RO` & `it_IT` translations, SDMMC testing, initiated SD File Manager, inspired screensaver info text & screensaver sleep, sleep command fixes
+    <!-- "Thievery is the highest form of flattery" -->
   - [Kasperaitis](https://github.com/kasperaitis) - `lt_LT` translation, initiating locales, battery support and widget, and a bunch of work for ES3C28P (including ES8311 decoder, FT6336 touchscreen)
   - [e2002](https://github.com/e2002) - for [ёRadio](https://github.com/e2002/yoradio/) without which ehRadio would not be possible
 

@@ -26,10 +26,28 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # A copy in another repository must not run: the digest below is the one repository this workflow
+  # was written for, and anything else fails here before a runner does any real work.
+  repository:
+    name: Repository check
+    runs-on: ubuntu-latest
+    steps:
+      - name: This workflow belongs to one repository
+        env:
+          SLUG: ${{ github.repository }}
+        run: |
+          expected=8878b3a0a2cdea8772ab30485bb474433c42a475d4f0dd3b53db09aefdc6346e
+          actual=$(printf '%s' "$SLUG" | sha256sum | cut -d' ' -f1)
+          if [ "$actual" != "$expected" ]; then
+            echo "::error title=Wrong repository::this workflow only runs on the repository it was written for"
+            exit 1
+          fi
+
   request:
     name: Check the request
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    needs: repository
     outputs:
       proceed: ${{ steps.scan.outputs.proceed }}
     steps:

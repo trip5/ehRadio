@@ -448,7 +448,7 @@ There are notes in the `libraries` folder regarding some of the "Frankenstein" o
 | ---------- | ---------------- |
 | 2026.12.20 | Generator updated (shorter URLs), ILI9488/9486 gamma fix added |
 | 2026.12.16 | Documentation updates (esp. RTC & Isolation), `platformio.ini` stages `data` files, fixes to: WebUI, buffer bar flicker, stream re-connect |
-| 2026.12.03 | Online builds and flashing now possible, no DBcut on SD, minor fix to WebUI ᶠⁿᵒʳᵈ|
+| 2026.12.03 | Online builds and flashing now possible, no dBcut on SD, minor fix to WebUI ᶠⁿᵒʳᵈ|
 | 2026.12.01 | Fixes to: buttons starting SD Offline Mode, new version check & auto-update, myoptions generator |
 | 2026.11.29 | Go-to buttons added, fixes to: scrolling text, playlist, SD pause, `DEEP_SLEEP_DISABLE`, I2C/SPI speeds |
 | 2026.11.26 | Fixes to: WebUI, bug fixes to display issues (priority, scroll timing, bitrate) |

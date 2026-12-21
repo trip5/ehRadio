@@ -2,7 +2,7 @@
 #define options_h
 #pragma once
 
-#define RADIOVERSION "2026.12.16"
+#define RADIOVERSION "2026.12.20"
 
 /*******************************************************
  
@@ -75,8 +75,8 @@ or examine the examples in builds/trip5 and make your own!
 #define DSP_GC9106      2  // 160x80 (fixed in displayGC9106.h)
 #define DSP_ILI9225     3  // 220x176 (default)
 #define DSP_ILI9341     4  // 320x240 (fixed in displayILI9341.h)
-#define DSP_ILI9488     5  // 480x320 (default)
-#define DSP_ILI9486     6  // 480x320 (default) (not fully tested - see notes below regarding gamma correction)
+#define DSP_ILI9488     5  // 480x320 (default) (see notes below regarding ILI9486_GAMMA_CORRECTION)
+#define DSP_ILI9486     6  // 480x320 (default) (not fully tested - see notes below regarding ILI9486_GAMMA_CORRECTION)
 #define DSP_NV3007      7  // 428x142 (fixed in displayNV3007.h)
 #define DSP_ST7735      8  // 160x128 / 128x128 / 160x80 (dimensions derived from DTYPE in displayST7735.h)
 #define DSP_ST7789      9  // 320x240 (default)
@@ -1136,6 +1136,9 @@ or examine the examples in builds/trip5 and make your own!
     #error ENABLE_UPDATER defined but FIRMWARE is not
   #endif
   // #define FIRMWARE_NAME "Trip5's Big Screen Radio" optional name of the firmware (appears only in eh Device Protocol and will appear as the filename (without .bin) by default if not defined)
+  #ifdef FIRMWARE_NAME
+    static_assert(sizeof(FIRMWARE_NAME) - 1 >= 7, "FIRMWARE_NAME must be 7 characters or more");
+  #endif
   #ifndef UPDATEURL
     #define UPDATEURL GITHUBURL "/releases/latest/download/" // + FIRMWARE for the file
   #endif

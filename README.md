@@ -127,7 +127,10 @@ Also, many notes are included in the [myoptions Generator](https://trip5.github.
 This can assist in making a very good `myoptions.h` file, which should be placed in the root of the build folder next to `platformio.ini` (which the generator also makes).
 
 The generator contains almost all supported hardware peripherals and build options which can be used when building an ehRadio, as well as many notes.
-It can generate a shareable link (json is encoded in the URL) and can even contain advanced options and notes.
+It can generate a shareable link (the configuration is compressed into the URL) and can even contain advanced options and notes.
+
+The generator page and its script are licensed separately from the rest of ehRadio: forking and local
+use are allowed, public hosting is not. See [docs/myoptions/LICENSE.txt](docs/myoptions/LICENSE.txt).
 
 If you need to get more advanced options, there are more build options and comments and notes in `options.h`.
 You can use these notes to further customize your `myoptions.h`.
@@ -443,6 +446,7 @@ There are notes in the `libraries` folder regarding some of the "Frankenstein" o
 
 | Date       | Release Notes    |
 | ---------- | ---------------- |
+| 2026.12.22 | Generator updated (shorter URLs), ILI9488/9486 gamma fix added |
 | 2026.12.16 | Documentation updates (esp. RTC & Isolation), `platformio.ini` stages `data` files, fixes to: WebUI, buffer bar flicker, stream re-connect |
 | 2026.12.03 | Online builds and flashing now possible, no DBcut on SD, minor fix to WebUI ᶠⁿᵒʳᵈ|
 | 2026.12.01 | Fixes to: buttons starting SD Offline Mode, new version check & auto-update, myoptions generator |
@@ -493,7 +497,6 @@ Thanks to:
   - [kle7rx](https://github.com/kle7rx) - the best debugger and stress-tester a dev would never ask for... 😉
     `ru_RU` translation, mute functionality, VS1053/I2S fixing, Isolation schematics, SSD1327 fixes, SD1322 fixes, NV3007 support, OLED128x64 Minimal & Compact layouts, Default layouts for OLED256x64 & TFT428x142, nice layouts for TFT480x320
   - [death-kiss78](https://github.com/death-kiss78) - some `ro_RO` & `it_IT` translations, SDMMC testing, initiated SD File Manager, inspired screensaver info text & screensaver sleep, sleep command fixes
-    <!-- "Thievery is the highest form of flattery" -->
   - [Kasperaitis](https://github.com/kasperaitis) - `lt_LT` translation, initiating locales, battery support and widget, and a bunch of work for ES3C28P (including ES8311 decoder, FT6336 touchscreen)
   - [e2002](https://github.com/e2002) - for [ёRadio](https://github.com/e2002/yoradio/) without which ehRadio would not be possible
 

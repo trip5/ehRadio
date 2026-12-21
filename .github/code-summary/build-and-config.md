@@ -84,6 +84,57 @@
 - Sets many user defaults that flow into `config_t` via macros.
 - Enables/disables many runtime features by compile-time macro presence.
 
+### myoptions generator (`docs/myoptions/generator.html`, `generator.js`)
+- **Separate license.** These two files are **not** under the repo's GPLv3; see
+  [`docs/myoptions/LICENSE.txt`](../../docs/myoptions/LICENSE.txt) (source-available: copy, fork,
+  modify and redistribute with attribution; no public hosting), effective 2026-12-20 and every later
+  version. Other files in the folder (`*.json`, `platformio.ini`) stay under GPLv3 or their own terms;
+  generated `myoptions.h` and `platformio.ini` are unrestricted.
+- **Host guard.** `hostAllowed()` runs before the JSON bootstrap and permits only the official
+  `https://trip5.github.io/ehRadio/myoptions/generator.html`, `file:`, localhost, private IPv4 ranges
+  and loopback/ULA/link-local IPv6. Anything else is replaced by a blocked notice linking to the
+  official page and `LICENSE.txt`. It is a visible deterrent, not a lock: the JS is public.
+- **State URL.** `serializeState()` -> JSON -> `deflate-raw` + base64url with a leading `~` when
+  `CompressionStream` exists; otherwise the exact legacy `encodeURIComponent(base64(JSON))` is written
+  so an older page can still open it. The optional `*` extended-mode marker comes before `~`.
+- **Backward compatibility.** Legacy links (no `~`) still decode through
+  `decodeStateFragment()`; `recoverStateFromHash()` (cut-short repair) runs only for them. A truncated
+  `~` link is undecodable by design. `normalizeStateForDiff()` maps legacy `co`/`cd` + `v` to the new
+  `cm` shape for the JSON debug panel, so legacy links do not raise the URL warning. A `v` entry whose
+  optional/default checkbox is unchecked (e.g. Trip5 line 64's orphan `v.ENC_STEPS`) is ignored for
+  the diff; the raw payload text stays visible.
+- **New state shape.** `cm` replaces `co` + `cd` and carries the control value, or boolean `true` for
+  pins and flags; a unique display/audio define omits its duplicate `dn`/`an` name. The decoder
+  accepts both shapes.
+- **Unknown payload keys are ignored, not preserved.** A link from a fork or older generator can carry
+  defines/items not in this folder's JSON. `applyStateNew()` finds no matching DOM control and does
+  nothing; `serializeState()` rewrites the URL without them; `updateJsonDebug()` still shows them in the
+  raw JSON and reports them as payload errors (`v.X`, `p.X`, normalized `cm.X`; an unknown entry in
+  `ci`/`cp`/`cs` names the whole array; unknown `bn`/`dd`/`ad` fall back to index 0 and report the key).
+  This is intentional: unknown data is dropped rather than guessed or carried forward.
+- **Firmware Name minimum.** `validateNameFields()` (renamed from `validateBuilderName()`) enforces the
+  7-character minimum of `options.h`'s `FIRMWARE_NAME` static_assert on the trimmed value, on load and
+  on every input. Blank shows the `#name-warning` line grey (`muted`) as a hint and leaves the gate
+  alone; 1-6 characters shows it red and sets `gNameError`. Builder Name and missing
+  `board_build.mcu` warnings stay red and combine with the name message. `updateCloudBuildGate()`
+  and the stale-handler guard in `requestCloudBuild()` disable the cloud build while `gNameError` is
+  set, with a combined note/title when pins also fail.
+- **Optional-control reset leak (fixed 2026-12-20).** `clearAllSections()` now selects item checkboxes
+  by `[data-item-id]`; the old `#input-section`/`#peripherals-section` checkbox queries also matched
+  `data-opt-for` boxes, unchecked them before their own reset block, and left optional cells visible.
+  `clearStateQuiet()` then put defaults into those controls and `serializeState()` wrote them into
+  `v` (the `v.ENC_STEPS` leak after same-tab hash changes). Item, optional, default and SPI resets are
+  unconditional; optional cells hide their `div[id]`, clear `.opt-label.checked`, and uncheck nested
+  `data-type="flag"` boxes. `applyDefaultSelectObject()` also always applies the hidden state when a
+  default-select entry is disabled.
+- **Async share URL.** `stateHash()`, `buildShareUrl()`, `buildLocalUrl()` and `updateAddressBar()`
+  return promises; `shareUrls()` computes the hash once per action, and
+  `generateOptionsH(shareUrl)`, `generatePlatformioIni(shareUrl)` and
+  `assembleRequest(template, parts, shareUrl)` take the precomputed link.
+- **Measured sizes (2026-12-20, 9 embedded links):** legacy 16,208 chars; deflate-raw 8,115;
+  deflate-raw + `cm`/name slimming 7,298; LZString 10,960 (rejected - no library bundled). The
+  Another-Taipan sample link is 1,550 -> 689 chars in the page.
+
 ### Cloud build (`builds/cloud_build.py`, `.github/workflows/cloud-build.yml`)
 - **Both workflows refuse to run on a copy.** A `repository` job starts each run: it hashes
   `$GITHUB_REPOSITORY` with sha256 and compares it to a constant, so any other repository fails before
@@ -156,6 +207,8 @@
   to the clipboard.
 - **The two codecs are pinned against each other.** `builds/cloud_build_compress_test.mjs` compresses the sample
   files with the page's own `CompressionStream`, and the PR job runs `--extract` on that body and diffs both files.
+  It tests only the two file blocks: the `Firmware:` line is filler that `extract_blocks()` never reads, and the
+  generator state-link codec is browser-only, so it is not part of this test.
 - **Retention is a date test at deploy time**: `CUSTOM_KEEP_DAYS` (7) and `CUSTOM_MAX_MB` (400) in
   `build-deploy-page.yml` drop folders oldest-first, and the survivors become `custom/index.json`. `user-builds` is
   no longer written; the pruning step in `build-release-firmware.yml` still skips that tag.

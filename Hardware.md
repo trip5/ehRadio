@@ -65,8 +65,12 @@ Big thanks to kle7rx for the great photos!
 ### TFT TN / IPS Color Displays
 
 SPI color TFT displays all look pretty good.
+
 IPS versions offer much wider viewing angles and generally better color accuracy,
 though some TN panels viewed straight-on can appear punchier depending on factory gamma calibration and backlight tone.
+
+If you're using an IPS display and see inverted colors, use `DSP_INVERT_QUIRK true` in `myoptions.h`, which can be selected in the generator.
+This may be required to use certain TN models as well (but not confirmed).
 
 | Display | Default Resolution | Other Resolutions Supported | Note |
 | ------- | ------------------ | --------------------------- | ---- |
@@ -74,8 +78,8 @@ though some TN panels viewed straight-on can appear punchier depending on factor
 | GC9106  | 160x80             | No                          |      |
 | ILI9225 | 220x176            | Yes                         |      |
 | ILI9341 | 320x240            | No                          |      |
-| ILI9488 | 480x320            | Yes                         | uses a 24-bit bus so can be slow to update (choose the ST7796 if you want a big display with a better refresh rate) |
-| ILI9486 | 480x320            | Yes                         | may require gamma correction |
+| ILI9488 | 480x320            | Yes                         | uses a 24-bit bus so can be slow to update (choose the ST7796 if you want a big display with a better refresh rate), may require `ILI9486_GAMMA_CORRECTION` |
+| ILI9486 | 480x320            | Yes                         | may require `ILI9486_GAMMA_CORRECTION` |
 | NV3007  | 428x142            | No                          |      |
 | ST7735  | 160x128            | * see below *               | works well, cheap |
 | ST7789  | 320x240            | Yes                         |      |

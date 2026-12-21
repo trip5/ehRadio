@@ -1,8 +1,10 @@
 // @ts-nocheck
 /*  ehRadio myoptions Generator - generator.js
+ *  Copyright (C) 2026 Trip5. Licensed from 2026-12-20 and later versions under LICENSE.txt.
+ *  Not covered by the repository's GPLv3 LICENSE.
  *  Reads JSON config files and builds a dynamic hardware configuration page.
- *  State is serialized via LZ-string into the URL hash for shareable links.
- * 
+ *  State is serialized into the URL hash for shareable links.
+ *
  * Sorry if it looks vibe-coded... it pretty much is.
  * 
  * The .json architecture is more important than how well-coded this javascript / html is
@@ -12,25 +14,70 @@
 'use strict';
 
 // ============================================================
-// State encoding helpers (base64 + URI encoding for URL-safe storage)
-// URL hash can hold thousands of characters; typical config ~1500-2000 chars.
+// State encoding helpers
+// Legacy: base64 of UTF-8 JSON, URI-encoded. New: '~' + deflate-raw as base64url.
 // ============================================================
-var LZString = {
-  compressToBase64: function(str) {
-    try {
-      return btoa(unescape(encodeURIComponent(str)));
-    } catch(e) {
-      return btoa(str);
-    }
-  },
-  decompressFromBase64: function(b64) {
-    try {
-      return decodeURIComponent(escape(atob(b64)));
-    } catch(e) {
-      return atob(b64);
-    }
+var STATE_COMPRESSED_PREFIX = '~';
+
+function legacyCompress(str) {
+  try {
+    return btoa(unescape(encodeURIComponent(str)));
+  } catch(e) {
+    return btoa(str);
   }
-};
+}
+
+function legacyDecompress(b64) {
+  try {
+    return decodeURIComponent(escape(atob(b64)));
+  } catch(e) {
+    return atob(b64);
+  }
+}
+
+function bytesToBase64Url(bytes) {
+  var binary = '';
+  for (var i = 0; i < bytes.length; i++) binary += String.fromCharCode(bytes[i]);
+  return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
+function base64UrlToBytes(b64) {
+  var s = b64.replace(/-/g, '+').replace(/_/g, '/');
+  while (s.length % 4) s += '=';
+  var binary = atob(s);
+  var bytes = new Uint8Array(binary.length);
+  for (var i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+  return bytes;
+}
+
+function encodeStateFragment(json) {
+  var legacy = encodeURIComponent(legacyCompress(json));
+  if (typeof CompressionStream === 'undefined') return Promise.resolve(legacy);
+  try {
+    var stream = new Blob([json]).stream().pipeThrough(new CompressionStream('deflate-raw'));
+    return new Response(stream).arrayBuffer().then(function(buffer) {
+      return STATE_COMPRESSED_PREFIX + bytesToBase64Url(new Uint8Array(buffer));
+    }, function() {
+      return legacy;
+    });
+  } catch (e) {
+    return Promise.resolve(legacy);
+  }
+}
+
+function decodeStateFragment(raw) {
+  try {
+    if (raw.charAt(0) === STATE_COMPRESSED_PREFIX) {
+      if (typeof DecompressionStream === 'undefined') throw new Error('no DecompressionStream');
+      var bytes = base64UrlToBytes(raw.substring(1));
+      var stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
+      return new Response(stream).text().then(function(text) { return JSON.parse(text); });
+    }
+    return Promise.resolve(JSON.parse(legacyDecompress(decodeURIComponent(raw))));
+  } catch (e) {
+    return Promise.reject(e);
+  }
+}
 
 // ============================================================
 // Global state
@@ -49,9 +96,11 @@ var gData = {
 };
 
 var gPioIni = '';  // platformio.ini template text
-var gVersion = '2026.19';   // bump with any behaviour change; generator.html carries it as ?v=
+var gVersion = '2026.20';   // bump with any behaviour change; generator.html carries it as ?v=
 var gCompact = false;       // the cloud-build request drops comments and the pin diagram
 var gPinErrors = 0;         // pins that would fail to build; gates the cloud build
+var gNameError = false;     // FIRMWARE_NAME under 7 chars; gates the cloud build
+var CANONICAL_URL = 'https://trip5.github.io/ehRadio/myoptions/generator.html';
 
 // ============================================================
 // Extended Firmware File block: builder name + release metadata
@@ -99,52 +148,85 @@ function fetchText(url) {
   });
 }
 
-Promise.all([
-  fetchJSON('boards.json'),
-  fetchJSON('spi.json'),
-  fetchJSON('display.json'),
-  fetchJSON('audio.json'),
-  fetchJSON('input.json'),
-  fetchJSON('peripherals.json'),
-  fetchJSON('locale.json'),
-  fetchJSON('timezones.json'),
-  fetchJSON('defaults.json'),
-  fetchText('platformio.ini')
-]).then(function(results) {
-  gData.boards     = results[0];
-  gData.spi        = results[1];
-  gData.display    = results[2];
-  gData.audio      = results[3];
-  gData.input      = results[4];
-  gData.peripherals= results[5];
-  gData.locale     = results[6];
-  var tzRaw        = results[7];
-  gData.defaults   = results[8];
-  gPioIni          = results[9];
-
-  // timezones.json: ["Time Zone", {"Africa/Abidjan":"GMT0"}, {"Africa/Accra":"GMT0"}, ...]
-  // Each timezone is its own object in the array. Merge them all.
-  gData.timezones = {};
-  if (Array.isArray(tzRaw)) {
-    for (var ti = 1; ti < tzRaw.length; ti++) {
-      if (tzRaw[ti] && typeof tzRaw[ti] === 'object') {
-        Object.assign(gData.timezones, tzRaw[ti]);
-      }
-    }
-  } else if (typeof tzRaw === 'object') {
-    gData.timezones = tzRaw;
+// Public hosting is forbidden by LICENSE.txt; only the official page and local use run.
+function hostAllowed() {
+  var proto = location.protocol;
+  if (proto === 'file:') return true;
+  var host = location.hostname.toLowerCase().replace(/^\[|\]$/g, '');
+  if (host === 'trip5.github.io') {
+    return proto === 'https:' && location.pathname === '/ehRadio/myoptions/generator.html';
   }
+  if (host === 'localhost' || host === '0.0.0.0' || host === '::1') return true;
+  if (/^127\./.test(host)) return true;
+  if (/^10\./.test(host)) return true;
+  if (/^192\.168\./.test(host)) return true;
+  if (/^172\.(1[6-9]|2\d|3[01])\./.test(host)) return true;
+  if (/^169\.254\./.test(host)) return true;
+  if (/^f[cd][0-9a-f]{2}:/.test(host) || /^fe80:/.test(host)) return true;
+  return false;
+}
 
-  buildPage();
-  loadStateFromHash();
-  // A fragment-only navigation does not reload the page, so a shared link would
-  // otherwise need an F5. Re-run the loader whenever the hash changes.
-  window.addEventListener('hashchange', loadStateFromHash);
-}).catch(function(err) {
-  document.getElementById('gen-root').innerHTML =
-    '<div style="color:#C80C02;padding:20px;text-align:center;">Error loading configuration files: ' +
-    err.message + '<br>Please serve this page via a local HTTP server.</div>';
-});
+function blockHostedCopy() {
+  document.getElementById('content').innerHTML =
+    '<h1>ehRadio - myoptions Generator</h1>' +
+    '<div id="topinfo">This copy of the generator may only run locally or at ' +
+    '<a href="' + CANONICAL_URL + '">the official page</a>.</div>' +
+    '<div class="gen-section"><div class="gen-section-title"><span>Not permitted here</span></div>' +
+    '<p style="text-align:center">Hosting this page publicly is not permitted by ' +
+    '<a href="LICENSE.txt">LICENSE.txt</a>. Use the official generator at ' +
+    '<a href="' + CANONICAL_URL + '">' + CANONICAL_URL + '</a>.</p></div>';
+}
+
+if (!hostAllowed()) {
+  blockHostedCopy();
+} else {
+  Promise.all([
+    fetchJSON('boards.json'),
+    fetchJSON('spi.json'),
+    fetchJSON('display.json'),
+    fetchJSON('audio.json'),
+    fetchJSON('input.json'),
+    fetchJSON('peripherals.json'),
+    fetchJSON('locale.json'),
+    fetchJSON('timezones.json'),
+    fetchJSON('defaults.json'),
+    fetchText('platformio.ini')
+  ]).then(function(results) {
+    gData.boards     = results[0];
+    gData.spi        = results[1];
+    gData.display    = results[2];
+    gData.audio      = results[3];
+    gData.input      = results[4];
+    gData.peripherals= results[5];
+    gData.locale     = results[6];
+    var tzRaw        = results[7];
+    gData.defaults   = results[8];
+    gPioIni          = results[9];
+
+    // timezones.json: ["Time Zone", {"Africa/Abidjan":"GMT0"}, {"Africa/Accra":"GMT0"}, ...]
+    // Each timezone is its own object in the array. Merge them all.
+    gData.timezones = {};
+    if (Array.isArray(tzRaw)) {
+      for (var ti = 1; ti < tzRaw.length; ti++) {
+        if (tzRaw[ti] && typeof tzRaw[ti] === 'object') {
+          Object.assign(gData.timezones, tzRaw[ti]);
+        }
+      }
+    } else if (typeof tzRaw === 'object') {
+      gData.timezones = tzRaw;
+    }
+
+    buildPage();
+    loadStateFromHash();
+    // A fragment-only navigation does not reload the page, so a shared link would
+    // otherwise need an F5. Re-run the loader whenever the hash changes.
+    window.addEventListener('hashchange', loadStateFromHash);
+  }).catch(function(err) {
+    document.getElementById('gen-root').innerHTML =
+      '<div style="color:#C80C02;padding:20px;text-align:center;">Error loading configuration files: ' +
+      err.message + '<br>Please serve this page via a local HTTP server.</div>';
+  });
+}
 
 // ============================================================
 // Unique ID counter for inputs
@@ -198,6 +280,7 @@ function buildPage() {
 
   // 1. Firmware File section (declared in firmwareFileFields)
   root.appendChild(buildNameSection());
+  validateNameFields();
 
   // 2. Board section
   root.appendChild(buildBoardSection());
@@ -258,7 +341,7 @@ function firmwareFileFields() {
 
 function buildNameSection() {
   var sec = makeSection('Firmware File',
-    'Give your build a name!\n\nDo not use short words like: check, data, debug, error, mode, name, ok, run, state, status, test, type, value!');
+    'Give your build a name! It must be 7 characters or more.');
 
   firmwareFileFields().forEach(function(def) {
     var row = document.createElement('div');
@@ -293,6 +376,8 @@ function buildNameSection() {
 
   var builderCtl = sec.querySelector('[data-define="BUILDER_NAME"]');
   if (builderCtl) builderCtl.addEventListener('input', refreshExtendedMode);
+  var nameCtl = sec.querySelector('[data-define="FIRMWARE_NAME"]');
+  if (nameCtl) nameCtl.addEventListener('input', validateNameFields);
 
   var warn = document.createElement('div');
   warn.className = 'name-warning hidden';
@@ -710,14 +795,17 @@ function applyDefaultSelectObject(obj) {
     var optChk = document.querySelector('input[type="checkbox"][data-opt-for="' + defName + '"]');
     if (optChk) {
       var enable = (val !== false && val !== 'false');
-      if (enable !== optChk.checked) {
-        optChk.checked = enable;
-        var ctrlCell = optChk.closest('.ctrl-cell');
-        if (ctrlCell) {
-          var innerDiv = ctrlCell.querySelector('div[id]');
-          var lbl = ctrlCell.querySelector('.opt-label');
-          if (innerDiv) innerDiv.classList[enable ? 'remove' : 'add']('hidden');
-          if (lbl) lbl.classList[enable ? 'add' : 'remove']('checked');
+      optChk.checked = enable;
+      var ctrlCell = optChk.closest('.ctrl-cell');
+      if (ctrlCell) {
+        var innerDiv = ctrlCell.querySelector('div[id]');
+        var lbl = ctrlCell.querySelector('.opt-label');
+        if (innerDiv) innerDiv.classList[enable ? 'remove' : 'add']('hidden');
+        if (lbl) lbl.classList[enable ? 'add' : 'remove']('checked');
+        if (!enable) {
+          ctrlCell.querySelectorAll('input[type="checkbox"][data-type="flag"]').forEach(function(flagChk) {
+            flagChk.checked = false;
+          });
         }
       }
       if (!enable) return; // explicitly disabled — nothing more to do
@@ -728,15 +816,13 @@ function applyDefaultSelectObject(obj) {
     var defChk = document.querySelector('input[type="checkbox"][data-def-item="' + defName + '"]');
     if (defChk) {
       var enable2 = (val !== false && val !== 'false');
-      if (enable2 !== defChk.checked) {
-        defChk.checked = enable2;
-        var defItem = defChk.closest('.default-item');
-        if (defItem) {
-          var defCtrl = defItem.querySelector('.default-item-ctrl');
-          if (defCtrl) defCtrl.classList[enable2 ? 'remove' : 'add']('hidden');
-          var defLbl = defChk.nextElementSibling;
-          if (defLbl) defLbl.style.color = enable2 ? '#fff' : '';
-        }
+      defChk.checked = enable2;
+      var defItem = defChk.closest('.default-item');
+      if (defItem) {
+        var defCtrl = defItem.querySelector('.default-item-ctrl');
+        if (defCtrl) defCtrl.classList[enable2 ? 'remove' : 'add']('hidden');
+        var defLbl = defChk.nextElementSibling;
+        if (defLbl) defLbl.style.color = enable2 ? '#fff' : '';
       }
       if (!enable2) return; // explicitly disabled — nothing more to do
       // Fall through to set the control value below
@@ -1730,20 +1816,30 @@ function validateAllPins() {
   updateCloudBuildGate();
 }
 
-// A cloud build costs a runner, so it stays off while a pin would fail the compile
+// A cloud build costs a runner, so it stays off while a pin or the name would fail the compile
 function updateCloudBuildGate() {
-  var bad = gPinErrors > 0;
+  var pinBad = gPinErrors > 0;
+  var bad = pinBad || gNameError;
   var btn = document.getElementById('cloud-build-btn');
   if (btn) {
     btn.disabled = bad;
-    btn.title = bad ? 'Fix the highlighted pins first' : '';
+    btn.title = bad
+      ? (pinBad && gNameError ? 'Fix the highlighted pins and Firmware Name first'
+        : (pinBad ? 'Fix the highlighted pins first' : 'Fix the Firmware Name first'))
+      : '';
   }
   var note = document.getElementById('cloud-gate-note');
   if (note) {
-    note.textContent = bad
-      ? gPinErrors + (gPinErrors === 1 ? ' pin needs' : ' pins need') + ' to be fixed!'
-      : '';
-    note.classList.toggle('hidden', !bad);
+    var msg = '';
+    if (pinBad && gNameError) {
+      msg = gPinErrors + (gPinErrors === 1 ? ' pin' : ' pins') + ' and the Firmware Name need fixing!';
+    } else if (pinBad) {
+      msg = gPinErrors + (gPinErrors === 1 ? ' pin needs' : ' pins need') + ' to be fixed!';
+    } else if (gNameError) {
+      msg = 'Firmware Name needs 7 characters or more!';
+    }
+    note.textContent = msg;
+    note.classList.toggle('hidden', !msg);
   }
 }
 
@@ -1762,14 +1858,12 @@ function isElementVisible(el) {
 function clearAllSections() {
   // SPI bus checkboxes
   document.querySelectorAll('input[type="checkbox"][data-spi-bus]').forEach(function(chk) {
-    if (chk.checked) {
-      chk.checked = false;
-      var bus = chk.dataset.spiBus;
-      var pinsWrap = document.getElementById('spi-pins-' + bus);
-      if (pinsWrap) pinsWrap.classList.add('hidden');
-      var nl = chk.nextElementSibling;
-      if (nl && nl.tagName === 'SPAN') nl.style.color = '';
-    }
+    chk.checked = false;
+    var bus = chk.dataset.spiBus;
+    var pinsWrap = document.getElementById('spi-pins-' + bus);
+    if (pinsWrap) pinsWrap.classList.add('hidden');
+    var nl = chk.nextElementSibling;
+    if (nl && nl.tagName === 'SPAN') nl.style.color = '';
   });
 
   // Display dropdown — reset to first item
@@ -1786,62 +1880,52 @@ function clearAllSections() {
     onAudioChange();
   }
 
-  // Input item checkboxes
-  document.querySelectorAll('#input-section input[type="checkbox"]').forEach(function(chk) {
-    if (chk.checked) {
-      chk.checked = false;
-      var itemId = chk.dataset.itemId;
-      var body = document.getElementById(itemId + '-body');
-      if (body) body.classList.add('hidden');
-      var nl = chk.nextElementSibling;
-      if (nl && nl.tagName === 'SPAN') nl.style.color = '';
-    }
+  // Item checkboxes only: optional and flag checkboxes live inside these sections too
+  document.querySelectorAll('#input-section input[type="checkbox"][data-item-id]').forEach(function(chk) {
+    chk.checked = false;
+    var body = document.getElementById(chk.dataset.itemId + '-body');
+    if (body) body.classList.add('hidden');
+    var nl = chk.nextElementSibling;
+    if (nl && nl.tagName === 'SPAN') nl.style.color = '';
   });
 
-  // Peripheral item checkboxes
-  document.querySelectorAll('#peripherals-section input[type="checkbox"]').forEach(function(chk) {
-    if (chk.checked) {
-      chk.checked = false;
-      var itemId = chk.dataset.itemId;
-      var body = document.getElementById(itemId + '-body');
-      if (body) body.classList.add('hidden');
-      var nl = chk.nextElementSibling;
-      if (nl && nl.tagName === 'SPAN') nl.style.color = '';
-    }
+  document.querySelectorAll('#peripherals-section input[type="checkbox"][data-item-id]').forEach(function(chk) {
+    chk.checked = false;
+    var body = document.getElementById(chk.dataset.itemId + '-body');
+    if (body) body.classList.add('hidden');
+    var nl = chk.nextElementSibling;
+    if (nl && nl.tagName === 'SPAN') nl.style.color = '';
   });
 
   // Optional sub-define checkboxes
   document.querySelectorAll('input[type="checkbox"][data-opt-for]').forEach(function(chk) {
-    if (chk.checked) {
-      chk.checked = false;
-      var ctrlCell = chk.closest('.ctrl-cell');
-      if (ctrlCell) {
-        var innerDiv = ctrlCell.querySelector('div[id]');
-        var lbl = ctrlCell.querySelector('.opt-label');
-        if (innerDiv) innerDiv.classList.add('hidden');
-        if (lbl) lbl.classList.remove('checked');
-      }
-    }
+    chk.checked = false;
+    var ctrlCell = chk.closest('.ctrl-cell');
+    if (!ctrlCell) return;
+    var innerDiv = ctrlCell.querySelector('div[id]');
+    var lbl = ctrlCell.querySelector('.opt-label');
+    if (innerDiv) innerDiv.classList.add('hidden');
+    if (lbl) lbl.classList.remove('checked');
+    ctrlCell.querySelectorAll('input[type="checkbox"][data-type="flag"]').forEach(function(flagChk) {
+      flagChk.checked = false;
+    });
   });
 
   // Default item checkboxes
   document.querySelectorAll('input[type="checkbox"][data-def-item]').forEach(function(chk) {
-    if (chk.checked) {
-      chk.checked = false;
-      var defItem = chk.closest('.default-item');
-      if (defItem) {
-        var defCtrl = defItem.querySelector('.default-item-ctrl');
-        if (defCtrl) defCtrl.classList.add('hidden');
-        var defLbl = chk.nextElementSibling;
-        if (defLbl) defLbl.style.color = '';
-      }
-    }
+    chk.checked = false;
+    var defItem = chk.closest('.default-item');
+    if (!defItem) return;
+    var defCtrl = defItem.querySelector('.default-item-ctrl');
+    if (defCtrl) defCtrl.classList.add('hidden');
+    var defLbl = chk.nextElementSibling;
+    if (defLbl) defLbl.style.color = '';
   });
 
   // Extra defines
   ['extra-defines-chk'].forEach(function(id) {
     var chk = document.getElementById(id);
-    if (chk && chk.checked) chk.checked = false;
+    if (chk) chk.checked = false;
     var ctrl = document.getElementById(id.replace('-chk', '-ctrl'));
     if (ctrl) ctrl.classList.add('hidden');
     if (chk) {
@@ -1931,7 +2015,7 @@ function buildPreviewText() {
 function updatePreview() {
   var el = document.getElementById('preview-text');
   if (el) el.textContent = buildPreviewText();
-  validateBuilderName();
+  validateNameFields();
   updateJsonDebug();   // same debounce as the pin preview
 }
 
@@ -1943,7 +2027,7 @@ function schedulePreviewUpdate() {
 // ============================================================
 // Output generation: myoptions.h
 // ============================================================
-function generateOptionsH() {
+function generateOptionsH(shareUrl) {
   var bd = gData.boardData;
   var out = '#ifndef myoptions_h\n#define myoptions_h\n\n';
 
@@ -1988,7 +2072,7 @@ function generateOptionsH() {
   }
 
   // --- Sections ---
-  out += outputNameSection();
+  out += outputNameSection(shareUrl);
   out += outputSpiSection();
   out += outputSingleSelectSection(gData.display, 'display-section', 'dsp-sel', 'Display');
   out += outputSingleSelectSection(gData.audio, 'audio-section', 'aud-sel', 'Audio Decoder');
@@ -2028,12 +2112,12 @@ function outputFlagLine(define) {
   return '#define ' + define + '\n';
 }
 
-function outputNameSection() {
+function outputNameSection(shareUrl) {
   if (gCompact) {
     // The configuration link is the first line of the issue, so the file carries only the name.
     return '#define FIRMWARE_NAME "' + textControlValue('FIRMWARE_NAME') + '"\n';
   }
-  if (extendedActive()) return outputExtendedFirmwareBlock('Firmware File');
+  if (extendedActive()) return outputExtendedFirmwareBlock('Firmware File', shareUrl);
   var def = firmwareFileFields()[0];   // FIRMWARE_NAME is the whole old-style block
   var out = sectionHeader('Firmware File');
   var ctrl = findVisibleControl(def.define, null);
@@ -2044,14 +2128,14 @@ function outputNameSection() {
 }
 
 // The release pipeline parses these lines: spacing and the // are not cosmetic
-function outputExtendedFirmwareBlock(title) {
+function outputExtendedFirmwareBlock(title, shareUrl) {
   var bd = gData.boardData || {};
   var builder = builderNameValue();
   var out = sectionHeader(title || 'Firmware File');
   out += '#define FIRMWARE "' + builder + '_' + firmwareEnvName() + '.bin" // "' +
          (bd.env || '') + '", "' + boardMcu(bd) + '", "' + builder + '"\n';
   out += '#define FIRMWARE_NAME "' + textControlValue('FIRMWARE_NAME') + '" // "' +
-         buildShareUrl() + '"\n';
+         shareUrl + '"\n';
   out += '#define ENABLE_UPDATER // enables online updates\n';
   return out;
 }
@@ -2391,23 +2475,34 @@ function firmwareEnvName() {
   return name.toLowerCase().replace(/[^a-z0-9_]/g, '_').replace(/^_+|_+$/g, '') || 'my_ehradio';
 }
 
+// FIRMWARE_NAME needs 7 characters (options.h static_assert); blank is a grey hint, not a gate.
 // A builder name becomes a folder and an asset prefix, so it must be a plain segment.
-// Empty is not an error: the * link exists to open the field so it can be filled in.
-function validateBuilderName() {
+function validateNameFields() {
   var el = document.getElementById('name-warning');
   if (!el) return true;
-  var msg = '';
+  var msgs = [];
+  var name = textControlValue('FIRMWARE_NAME');
+  var nameShort = name.length > 0 && name.length < 7;
+  if (nameShort) msgs.push('Firmware Name must be 7 characters or more.');
   if (_extendedMode) {
     var b = builderNameValue();
     if (b && !/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(b)) {
-      msg = 'Builder Name must be a folder name: letters, digits, dot, dash or underscore, no spaces.';
+      msgs.push('Builder Name must be a folder name: letters, digits, dot, dash or underscore, no spaces.');
     } else if (!boardMcu(gData.boardData)) {
-      msg = 'This board has no board_build.mcu, so the FIRMWARE chip field cannot be written.';
+      msgs.push('This board has no board_build.mcu, so the FIRMWARE chip field cannot be written.');
     }
   }
-  el.textContent = msg;
-  el.classList.toggle('hidden', !msg);
-  return msg === '';
+  var muted = false;
+  if (!msgs.length && name === '') {
+    msgs.push('Firmware Name must be 7 characters or more.');
+    muted = true;
+  }
+  el.textContent = msgs.join(' ');
+  el.classList.toggle('muted', muted);
+  el.classList.toggle('hidden', msgs.length === 0);
+  gNameError = nameShort;
+  updateCloudBuildGate();
+  return msgs.length === 0;
 }
 
 // The extended block needs a builder name: without one the output is the old style
@@ -2444,7 +2539,7 @@ function refreshExtendedMode() {
     updatePreview();
   }
   setUpdaterVisible(_extendedMode && builderNameValue() !== '');
-  validateBuilderName();
+  validateNameFields();
 }
 
 // ============================================================
@@ -2614,7 +2709,7 @@ function padLeft(str, width) {
 // ============================================================
 // platformio.ini generation
 // ============================================================
-function generatePlatformioIni() {
+function generatePlatformioIni(shareUrl) {
   var bd = gData.boardData;
   if (!bd) return '; No board selected\n';
 
@@ -2622,12 +2717,8 @@ function generatePlatformioIni() {
   var firmwareName = textControlValue('FIRMWARE_NAME') || 'my_ehradio';
   var envName = firmwareEnvName();
 
-  // Compute shareable URL to embed in the platformio.ini header comment
-  // Same URL the Copy Link button produces, * included when it is needed
-  var shareableUrl = buildShareUrl();
-
   // Build the header using simple [radio_name] / [url] placeholder replacement
-  var header = buildPioHeader(firmwareName, shareableUrl);
+  var header = buildPioHeader(firmwareName, shareUrl);
 
   // Board section
   var boardSection = buildBoardSection_pio(bd);
@@ -2807,24 +2898,26 @@ function resolveLibraryRef(val) {
 // File download / copy helpers
 // ============================================================
 function getFile(type) {
-  if (type === 'options') {
-    var content = generateOptionsH();
-    downloadFile('myoptions.h', content);
-  } else {
-    var content2 = generatePlatformioIni();
-    downloadFile('platformio.ini', content2);
-  }
-  updateAddressBar();
+  shareUrls().then(function(urls) {
+    if (type === 'options') {
+      downloadFile('myoptions.h', generateOptionsH(urls.canonical));
+    } else {
+      downloadFile('platformio.ini', generatePlatformioIni(urls.canonical));
+    }
+    window.location.href = urls.local;
+  });
 }
 
 function copyFile(type) {
-  var content = type === 'options' ? generateOptionsH() : generatePlatformioIni();
-  navigator.clipboard.writeText(content).then(function() {
-    updateAddressBar();
-    showAlert('info', type === 'options' ? 'myoptions.h copied to clipboard!' : 'platformio.ini copied to clipboard!', 2500);
-  }, function() {
-    updateAddressBar();
-    showAlert('error', 'Could not copy to clipboard.', 3000);
+  shareUrls().then(function(urls) {
+    var content = type === 'options' ? generateOptionsH(urls.canonical) : generatePlatformioIni(urls.canonical);
+    navigator.clipboard.writeText(content).then(function() {
+      window.location.href = urls.local;
+      showAlert('info', type === 'options' ? 'myoptions.h copied to clipboard!' : 'platformio.ini copied to clipboard!', 2500);
+    }, function() {
+      window.location.href = urls.local;
+      showAlert('error', 'Could not copy to clipboard.', 3000);
+    });
   });
 }
 
@@ -2888,9 +2981,9 @@ function replaceBlock(text, start, end, inner) {
 }
 
 // The link is the first line of the request; the workflow parses the blocks and never the link.
-function assembleRequest(template, parts) {
+function assembleRequest(template, parts, shareUrl) {
   var body = template.replace(/^---[\s\S]*?---\s*/, '');
-  body = body.replace(/^Firmware:.*$/m, function () { return 'Firmware: ' + buildShareUrl(); });
+  body = body.replace(/^Firmware:.*$/m, function () { return 'Firmware: ' + shareUrl; });
   body = replaceBlock(body, 'MYOPTIONS_H_START/', '/MYOPTIONS_H_END', parts.header);
   return replaceBlock(body, 'PLATFORMIO_INI_START/', '/PLATFORMIO_INI_END', parts.ini);
 }
@@ -2922,8 +3015,8 @@ var CLOUD_BUILD_BARE_BODY = 'Firmware: <generator link here>\n\n'
   + 'MYOPTIONS_H_START/\n\n/MYOPTIONS_H_END\n\nPLATFORMIO_INI_START/\n\n/PLATFORMIO_INI_END\n';
 
 function requestCloudBuild() {
-  // The button is disabled while a pin is wrong, but a handler can still be reached stale
-  if (gPinErrors > 0) { updateCloudBuildGate(); return; }
+  // The button is disabled while a pin or name is wrong, but a handler can still be reached stale
+  if (gPinErrors > 0 || gNameError) { updateCloudBuildGate(); return; }
   // Opened here, in the click, so a fetch that finishes a moment later cannot be blocked as a popup.
   var win = window.open('', '_blank');
   var template = fetch(CLOUD_BUILD_TEMPLATE_URL).then(function (response) {
@@ -2931,8 +3024,8 @@ function requestCloudBuild() {
     return response.text();
   }, function () { return CLOUD_BUILD_BARE_BODY; });
 
-  Promise.all([cloudBuildBlocks(), template]).then(function (results) {
-    var body = assembleRequest(results[1], results[0]);
+  Promise.all([cloudBuildBlocks(), template, buildShareUrl()]).then(function (results) {
+    var body = assembleRequest(results[1], results[0], results[2]);
     var url = cloudBuildIssueUrl(body);
     // The limit is on the encoded URL, not on the body: every newline and space costs three bytes.
     if (url.length > CLOUD_BUILD_MAX_URL) openCloudBuildIssue(win, cloudBuildIssueUrl(null), body);
@@ -2951,28 +3044,35 @@ function downloadFile(filename, text) {
 }
 
 // ============================================================
-// Copy link (state -> LZ-string -> URL hash)
+// Copy link (state -> encoded URL hash)
 // ============================================================
-var CANONICAL_URL = 'https://trip5.github.io/ehRadio/myoptions/generator.html';
-
 function stateHash() {
   // Never writes the * prefix: it is an input-only unlock for one editing session
-  return encodeURIComponent(LZString.compressToBase64(JSON.stringify(serializeState())));
+  return encodeStateFragment(JSON.stringify(serializeState()));
+}
+
+function shareUrls() {
+  return stateHash().then(function(hash) {
+    return {
+      canonical: CANONICAL_URL + '#' + hash,
+      local: window.location.href.split('#')[0] + '#' + hash
+    };
+  });
 }
 
 // What gets copied, and written into myoptions.h: always the published page
 function buildShareUrl() {
-  return CANONICAL_URL + '#' + stateHash();
+  return shareUrls().then(function(urls) { return urls.canonical; });
 }
 
 // Where this browser actually lives
 function buildLocalUrl() {
-  return window.location.href.split('#')[0] + '#' + stateHash();
+  return shareUrls().then(function(urls) { return urls.local; });
 }
 
 // Never navigate with the canonical URL, or a local copy jumps to the live site
 function updateAddressBar() {
-  window.location.href = buildLocalUrl();
+  return shareUrls().then(function(urls) { window.location.href = urls.local; });
 }
 
 function pageBase() {
@@ -2986,6 +3086,7 @@ function isLocalPage() {
 var _checkUrlOnNext = false;   // set when a link is opened; the next panel update reports it
 var _urlProblem = false;       // sticky until the page matches the payload again
 var _urlRecovered = null;      // payload salvaged from a cut-short link, kept per page load
+var _payloadFromUrl = null;    // decoded payload currently in the URL hash
 
 var URL_WARNING_TEXT = 'The URL has a problem. Check the decoded JSON at the bottom of this page before making edits!';
 var URL_INCOMPLETE_TEXT = 'The URL was incomplete so some elements are missing.';
@@ -3026,15 +3127,9 @@ function hashFragment() {
   return { present: body.length > 0, raw: body, starred: starred };
 }
 
-// The payload currently in the URL bar, or null when there is none
+// The payload currently in the URL bar, or null when there is none (set by loadStateFromHash)
 function stateFromHash() {
-  var frag = hashFragment();
-  if (!frag.present) return null;
-  try {
-    return JSON.parse(LZString.decompressFromBase64(decodeURIComponent(frag.raw)));
-  } catch (e) {
-    return null;
-  }
+  return _payloadFromUrl;
 }
 
 // Bytes to text, backing off a cut inside a multi-byte character
@@ -3088,6 +3183,7 @@ function repairJsonPrefix(text) {
 function recoverStateFromHash() {
   var frag = hashFragment();
   if (!frag.present) return null;
+  if (frag.raw.charAt(0) === STATE_COMPRESSED_PREFIX) return null;
   var raw, keep = 0;
   try { raw = decodeURIComponent(frag.raw); } catch (e) { return null; }
 
@@ -3102,6 +3198,39 @@ function recoverStateFromHash() {
   var text = utf8Prefix(bin);
   if (!text) return null;
   return repairJsonPrefix(text);
+}
+
+// Legacy co/cd + v and the newer cm map compare as the same shape
+function normalizeStateForDiff(state) {
+  if (!state || typeof state !== 'object') return state;
+  var s = JSON.parse(JSON.stringify(state));
+  if (s.dd && s.dn) delete s.dn;
+  if (s.ad && s.an) delete s.an;
+  var checks = [].concat(s.co || [], s.cd || []);
+  if (checks.length) {
+    s.cm = s.cm || {};
+    checks.forEach(function(k) {
+      if (s.cm[k] === undefined) {
+        s.cm[k] = (s.v && s.v[k] !== undefined) ? s.v[k] : true;
+      }
+      if (s.v) delete s.v[k];
+    });
+    delete s.co;
+    delete s.cd;
+  }
+  // A visible control with an unchecked optional/default box is stale DOM, not state
+  if (s.v) {
+    var checkedKeys = document.querySelectorAll('input[type="checkbox"][data-opt-for], input[type="checkbox"][data-def-item]');
+    var optional = {};
+    checkedKeys.forEach(function(chk) {
+      optional[chk.dataset.optFor || chk.dataset.defItem] = true;
+    });
+    Object.keys(s.v).forEach(function(k) {
+      if (optional[k] && !(s.cm && s.cm[k] !== undefined)) delete s.v[k];
+    });
+    if (!Object.keys(s.v).length) delete s.v;
+  }
+  return s;
 }
 
 // Keys whose value differs, descending into the pin and value maps
@@ -3164,7 +3293,7 @@ function updateJsonDebug() {
   }
 
   el.textContent = JSON.stringify(payload, null, 2);
-  var diff = stateDiffKeys(payload, current);
+  var diff = stateDiffKeys(normalizeStateForDiff(payload), normalizeStateForDiff(current));
   var shown = diff.slice(0, 8).join(', ') + (diff.length > 8 ? ' +' + (diff.length - 8) + ' more' : '');
 
   // A cut-short link: what survived is applied, the rest is gone
@@ -3203,39 +3332,39 @@ function updateJsonDebug() {
 // The share link is the published page; on failure hand the text over, never
 // silently leave the address bar holding a link that will not work for anyone else
 function copyLink() {
-  var url = buildShareUrl();
+  buildShareUrl().then(function(url) {
+    if (!navigator.clipboard) {
+      updateAddressBar();
+      window.prompt('Clipboard unavailable - copy this share link:', url);
+      return;
+    }
 
-  if (!navigator.clipboard) {
-    updateAddressBar();
-    window.prompt('Clipboard unavailable - copy this share link:', url);
-    return;
-  }
-
-  navigator.clipboard.writeText(url).then(function() {
-    updateAddressBar();
-    showAlert('info', 'Share link copied (published generator page).', 2500);
-  }, function() {
-    updateAddressBar();
-    window.prompt('Could not copy - here is the share link:', url);
+    navigator.clipboard.writeText(url).then(function() {
+      updateAddressBar();
+      showAlert('info', 'Share link copied (published generator page).', 2500);
+    }, function() {
+      updateAddressBar();
+      window.prompt('Could not copy - here is the share link:', url);
+    });
   });
 }
 
 // Same as before this change: the URL of the page this browser is on
 function copyLocalLink() {
-  var url = buildLocalUrl();
+  buildLocalUrl().then(function(url) {
+    if (!navigator.clipboard) {
+      updateAddressBar();
+      window.prompt('Clipboard unavailable - copy this local link:', url);
+      return;
+    }
 
-  if (!navigator.clipboard) {
-    updateAddressBar();
-    window.prompt('Clipboard unavailable - copy this local link:', url);
-    return;
-  }
-
-  navigator.clipboard.writeText(url).then(function() {
-    updateAddressBar();
-    showAlert('info', 'Local link copied (it only opens on this machine).', 2500);
-  }, function() {
-    updateAddressBar();
-    window.prompt('Could not copy - here is the local link:', url);
+    navigator.clipboard.writeText(url).then(function() {
+      updateAddressBar();
+      showAlert('info', 'Local link copied (it only opens on this machine).', 2500);
+    }, function() {
+      updateAddressBar();
+      window.prompt('Could not copy - here is the local link:', url);
+    });
   });
 }
 
@@ -3282,6 +3411,14 @@ function itemHasPinValue(item, pinValues) {
   return pins.some(function(name) { return pinValues[name] === true; });
 }
 
+// A display/audio define can be shared (e.g. SH1106 sizes), so its name stays when not unique
+function defineIsUnique(items, def) {
+  if (!def) return false;
+  var n = 0;
+  items.forEach(function(it) { if (it.define === def) n++; });
+  return n === 1;
+}
+
 // ============================================================
 // State serialization / deserialization
 // ============================================================
@@ -3295,25 +3432,33 @@ function serializeState() {
     if (gData.boards[_bi]) state.bn = gData.boards[_bi].name;
   }
 
-  // Display: define (most stable) + name (2nd) — no positional index
+  // Display: a unique define replaces the name, otherwise keep both for resolution
   var dspSel = document.getElementById('dsp-sel');
   if (dspSel) {
     var _di = parseInt(dspSel.value);
     var _dspItems = gData.display.slice(1);
     if (_dspItems[_di]) {
-      if (_dspItems[_di].define) state.dd = _dspItems[_di].define;
-      state.dn = _dspItems[_di].name;
+      if (defineIsUnique(_dspItems, _dspItems[_di].define)) {
+        state.dd = _dspItems[_di].define;
+      } else {
+        if (_dspItems[_di].define) state.dd = _dspItems[_di].define;
+        state.dn = _dspItems[_di].name;
+      }
     }
   }
 
-  // Audio: define (most stable) + name
+  // Audio: a unique define replaces the name, otherwise keep both for resolution
   var audSel = document.getElementById('aud-sel');
   if (audSel) {
     var _ai = parseInt(audSel.value);
     var _audItems = gData.audio.slice(1);
     if (_audItems[_ai]) {
-      if (_audItems[_ai].define) state.ad = _audItems[_ai].define;
-      state.an = _audItems[_ai].name;
+      if (defineIsUnique(_audItems, _audItems[_ai].define)) {
+        state.ad = _audItems[_ai].define;
+      } else {
+        if (_audItems[_ai].define) state.ad = _audItems[_ai].define;
+        state.an = _audItems[_ai].name;
+      }
     }
   }
 
@@ -3345,7 +3490,6 @@ function serializeState() {
   document.querySelectorAll('input[type="checkbox"][data-opt-for]').forEach(function(chk) {
     if (chk.checked) co.push(chk.dataset.optFor);
   });
-  if (co.length) state.co = co;
 
   // Checked default items (by define name); the updater only exists with a builder
   var cd = [];
@@ -3354,7 +3498,6 @@ function serializeState() {
     if (chk.dataset.defItem === 'ENABLE_UPDATER' && !extendedActive()) return;
     cd.push(chk.dataset.defItem);
   });
-  if (cd.length) state.cd = cd;
 
   // The two Firmware File fields travel at the top level, not in the value map
   var fnValue = textControlValue('FIRMWARE_NAME');
@@ -3395,6 +3538,17 @@ function serializeState() {
     if (inp.dataset.type === 'pin') return;
     if (isElementVisible(inp)) v[inp.dataset.define] = inp.value;
   });
+  // Checked defines travel once: string value when a control supplies it, true for pins and flags
+  var checked = co.concat(cd);
+  if (checked.length) {
+    var cm = {};
+    checked.forEach(function(defName) {
+      if (Object.prototype.hasOwnProperty.call(cm, defName)) return;
+      cm[defName] = Object.prototype.hasOwnProperty.call(v, defName) ? v[defName] : true;
+      delete v[defName];
+    });
+    state.cm = cm;
+  }
   if (Object.keys(v).length) state.v = v;
 
   // Extra custom text (enabled flag + text)
@@ -3411,38 +3565,40 @@ var _stateGen = 0;
 function loadStateFromHash() {
   var gen = ++_stateGen;
   _urlRecovered = null;
+  _payloadFromUrl = null;
   _payloadExtended = false;
   var frag = hashFragment();
   if (!frag.present) {
     // No state - trigger initial board load
     _urlStarred = false;
     onBoardChange(false);
-    return;
+    return Promise.resolve();
   }
   _urlStarred = frag.starred;
-  try {
-    var json = LZString.decompressFromBase64(decodeURIComponent(frag.raw));
-    var state = JSON.parse(json);
+  return decodeStateFragment(frag.raw).then(function(state) {
+    if (gen !== _stateGen) return;
+    _payloadFromUrl = state;
     _payloadExtended = stateHasExtended(state);
     // Blank baseline: nothing the link omits may be filled in from board defaults.
     clearStateQuiet();
     _checkUrlOnNext = true;
     applyState(state, gen);
-  } catch (e) {
-    // A cut-short link still carries a prefix worth applying
+  }).catch(function(err) {
+    if (gen !== _stateGen) return;
+    // A cut-short legacy link still carries a prefix worth applying
     var salvaged = recoverStateFromHash();
     _checkUrlOnNext = true;
     if (salvaged) {
-      console.warn('State in the URL hash was incomplete; recovered what survived.', e);
+      console.warn('State in the URL hash was incomplete; recovered what survived.', err);
       _urlRecovered = salvaged.payload;
       _payloadExtended = stateHasExtended(salvaged.payload);
       clearStateQuiet();
       applyState(salvaged.payload, gen);
       return;
     }
-    console.warn('Could not load state from URL hash:', e);
+    console.warn('Could not load state from URL hash:', err);
     onBoardChange(false);
-  }
+  });
 }
 
 function applyState(state, gen) {
@@ -3558,33 +3714,39 @@ function applyStateNew(state) {
     });
   }
 
-  // 3. Check optional sub-define checkboxes
-  if (state.co) {
-    state.co.forEach(function(defName) {
-      document.querySelectorAll('input[type="checkbox"][data-opt-for="' + defName + '"]').forEach(function(chk) {
-        chk.checked = true;
-        var cell = chk.closest('.ctrl-cell');
-        var ctrlDiv = cell ? cell.querySelector('div[id]') : null;
-        var lbl = chk.closest('.opt-label');
-        if (ctrlDiv) ctrlDiv.classList.remove('hidden');
-        if (lbl) lbl.classList.add('checked');
-      });
+  // 3. Checked defines: legacy co/cd arrays plus the newer cm map
+  var optDefs = (state.co || []).slice();
+  var defDefs = (state.cd || []).slice();
+  if (state.cm) {
+    Object.keys(state.cm).forEach(function(defName) {
+      optDefs.push(defName);
+      defDefs.push(defName);
     });
   }
 
-  // 4. Check default items
-  if (state.cd) {
-    state.cd.forEach(function(defName) {
-      var chk = document.querySelector('input[type="checkbox"][data-def-item="' + defName + '"]');
-      if (!chk) return;
+  // 3a. Optional sub-define checkboxes
+  optDefs.forEach(function(defName) {
+    document.querySelectorAll('input[type="checkbox"][data-opt-for="' + defName + '"]').forEach(function(chk) {
       chk.checked = true;
-      var defItem = chk.closest('.default-item');
-      var ctrlDiv = defItem ? defItem.querySelector('.default-item-ctrl') : null;
+      var cell = chk.closest('.ctrl-cell');
+      var ctrlDiv = cell ? cell.querySelector('div[id]') : null;
+      var lbl = chk.closest('.opt-label');
       if (ctrlDiv) ctrlDiv.classList.remove('hidden');
-      var lbl = chk.nextElementSibling;
-      if (lbl) lbl.style.color = '#fff';
+      if (lbl) lbl.classList.add('checked');
     });
-  }
+  });
+
+  // 3b. Default items
+  defDefs.forEach(function(defName) {
+    var chk = document.querySelector('input[type="checkbox"][data-def-item="' + defName + '"]');
+    if (!chk) return;
+    chk.checked = true;
+    var defItem = chk.closest('.default-item');
+    var ctrlDiv = defItem ? defItem.querySelector('.default-item-ctrl') : null;
+    if (ctrlDiv) ctrlDiv.classList.remove('hidden');
+    var lbl = chk.nextElementSibling;
+    if (lbl) lbl.style.color = '#fff';
+  });
 
   // 5. Apply pin values - plain define key, or scope|define when the define repeats
   if (state.p) {
@@ -3601,10 +3763,15 @@ function applyStateNew(state) {
     });
   }
 
-  // 6. Apply non-pin values (selects, radios, text/number inputs)
-  if (state.v) {
-    Object.keys(state.v).forEach(function(defName) {
-      var val = String(state.v[defName]);
+  // 6. Apply non-pin values from v and the string entries of cm
+  var values = {};
+  if (state.v) Object.keys(state.v).forEach(function(k) { values[k] = state.v[k]; });
+  if (state.cm) Object.keys(state.cm).forEach(function(k) {
+    if (typeof state.cm[k] === 'string') values[k] = state.cm[k];
+  });
+  if (Object.keys(values).length) {
+    Object.keys(values).forEach(function(defName) {
+      var val = String(values[defName]);
       document.querySelectorAll('select[data-define="' + defName + '"]')
         .forEach(function(sel) {
           // An option dropped from a JSON must not leave the control lying about its value

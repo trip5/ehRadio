@@ -17,7 +17,7 @@
       { "define": "TFT_RST", "type": "pin", "default": -1, "optional": true, "comment": "pin RST is attached to (-1 = EN pin)" },
       { "define": "BRIGHTNESS_PIN", "type": "pin", "default": 255, "optional": true, "comment": "pin that controls brightness / backlight (255 = unused)" },
       { "define": "DSP_DIMMING_ENABLED", "type": "boolean", "default": true, "comment": "enable screen dimming (depends on brightness pin)"},
-      { "define": "DSP_INVERT_QUIRK", "type": "boolean", "default": false, "optional": true, "comment": "fixes display inversion quirk (very common)" },
+      { "define": "DSP_INVERT_QUIRK", "type": "boolean", "default": false, "optional": true, "comment": "fixes display inversion quirk (very common in IPS models)" },
       { "define": "ROTATE_90", "type": "boolean", "default": false, "optional": true, "comment": "rotates display 90° (width MUST equal height)" }
     ],
     "lib_deps": "${library.gc9a01a}"
@@ -31,7 +31,7 @@
     "defines": [
       { "define": "TFT_CS", "type": "pin", "default": 255, "optional": false, "comment": "pin CS is attached to (255 = tied to GND)" },
       { "define": "TFT_RST", "type": "pin", "default": -1, "optional": true, "comment": "pin RST is attached to (-1 = EN pin)" },
-      { "define": "DSP_INVERT_QUIRK", "type": "boolean", "default": false, "optional": true, "comment": "fixes display inversion quirk (very common)" }
+      { "define": "DSP_INVERT_QUIRK", "type": "boolean", "default": false, "optional": true, "comment": "fixes display inversion quirk (very common in IPS models)" }
     ],
     "build_src_filter": "+<libraries/Adafruit_GC9106Ex/*>"
   },
@@ -46,7 +46,7 @@
       { "define": "TFT_RST", "type": "pin", "default": -1, "optional": true, "comment": "pin RST is attached to (-1 = EN pin)" },
       { "define": "BRIGHTNESS_PIN", "type": "pin", "default": 255, "optional": true, "comment": "pin that controls brightness / backlight (255 = unused)" },
       { "define": "DSP_DIMMING_ENABLED", "type": "boolean", "default": true, "optional": true, "comment": "enable screen dimming (depends on brightness pin)" },
-      { "define": "DSP_INVERT_QUIRK", "type": "boolean", "default": false, "optional": true, "comment": "fixes display inversion quirk (very common)" }
+      { "define": "DSP_INVERT_QUIRK", "type": "boolean", "default": false, "optional": true, "comment": "fixes display inversion quirk (very common in IPS models)" }
     ],
     "build_src_filter": "+<libraries/ILI9225Fix/*>"
   },
@@ -61,7 +61,7 @@
       { "define": "TFT_RST", "type": "pin", "default": -1, "optional": true, "comment": "pin RST is attached to (-1 = EN pin)" },
       { "define": "BRIGHTNESS_PIN", "type": "pin", "default": 255, "optional": true, "comment": "pin that controls brightness / backlight (255 = unused)" },
       { "define": "DSP_DIMMING_ENABLED", "type": "boolean", "default": true, "optional": true, "comment": "enable screen dimming (depends on brightness pin)" },
-      { "define": "DSP_INVERT_QUIRK", "type": "boolean", "default": false, "optional": true, "comment": "fixes display inversion quirk (very common)" }
+      { "define": "DSP_INVERT_QUIRK", "type": "boolean", "default": false, "optional": true, "comment": "fixes display inversion quirk (very common in IPS models)" }
     ],
     "lib_deps": "${library.ili9341}"
   },
@@ -76,7 +76,8 @@
       { "define": "TFT_RST", "type": "pin", "default": -1, "optional": true, "comment": "pin RST is attached to (-1 = EN pin)" },
       { "define": "BRIGHTNESS_PIN", "type": "pin", "default": 255, "optional": true, "comment": "pin that controls brightness / backlight (255 = unused)" },
       { "define": "DSP_DIMMING_ENABLED", "type": "boolean", "default": true, "comment": "enable screen dimming (depends on brightness pin)"},
-      { "define": "DSP_INVERT_QUIRK", "type": "boolean", "default": false, "optional": true, "comment": "fixes display inversion quirk (very common)" },
+      { "define": "DSP_INVERT_QUIRK", "type": "boolean", "default": false, "optional": true, "comment": "fixes display inversion quirk (very common in IPS models)" },
+      { "define": "ILI9486_GAMMA_CORRECTION", "type": "boolean", "default": false, "optional": true, "comment": "needed on certain ILI9486 or ILI9488 displays" },
       { "define": "BIG_BOOT_LOGO", "type": "boolean", "default": true, "optional": true, "comment": "set to false to save space" }
     ],
     "build_src_filter": "+<libraries/ILI9488/*>"
@@ -92,7 +93,8 @@
       { "define": "TFT_RST", "type": "pin", "default": -1, "optional": true, "comment": "pin RST is attached to (-1 = EN pin)" },
       { "define": "BRIGHTNESS_PIN", "type": "pin", "default": 255, "optional": true, "comment": "pin that controls brightness / backlight (255 = unused)" },
       { "define": "DSP_DIMMING_ENABLED", "type": "boolean", "default": true, "comment": "enable screen dimming (depends on brightness pin)"},
-      { "define": "DSP_INVERT_QUIRK", "type": "boolean", "default": false, "optional": true, "comment": "fixes display inversion quirk (very common)" },
+      { "define": "DSP_INVERT_QUIRK", "type": "boolean", "default": false, "optional": true, "comment": "fixes display inversion quirk (very common in IPS models)" },
+      { "define": "ILI9486_GAMMA_CORRECTION", "type": "boolean", "default": false, "optional": true, "comment": "needed on certain ILI9486 or ILI9488 displays" },
       { "define": "BIG_BOOT_LOGO", "type": "boolean", "default": true, "optional": true, "comment": "set to false to save space" }
     ],
     "build_src_filter": "+<libraries/ILI9488/*>"
@@ -108,7 +110,7 @@
       { "define": "TFT_RST", "type": "pin", "default": -1, "optional": true, "comment": "pin RST is attached to (-1 = EN pin)" },
       { "define": "BRIGHTNESS_PIN", "type": "pin", "default": 255, "optional": true, "comment": "pin that controls brightness / backlight (255 = unused)" },
       { "define": "DSP_DIMMING_ENABLED", "type": "boolean", "default": true, "comment": "enable screen dimming (depends on brightness pin)"},
-      { "define": "DSP_INVERT_QUIRK", "type": "boolean", "default": false, "optional": true, "comment": "fixes display inversion quirk (very common)" }
+      { "define": "DSP_INVERT_QUIRK", "type": "boolean", "default": false, "optional": true, "comment": "fixes display inversion quirk (very common in IPS models)" }
     ],
     "build_src_filter": "+<libraries/NV3007/Adafruit_NV3007.cpp>",
     "lib_deps": "${library.st7789}"
@@ -286,7 +288,7 @@
       { "define": "TFT_RST", "type": "pin", "default": -1, "optional": true, "comment": "pin RST is attached to (-1 = EN pin)" },
       { "define": "BRIGHTNESS_PIN", "type": "pin", "default": 255, "optional": true, "comment": "pin that controls brightness / backlight (255 = unused)" },
       { "define": "DSP_DIMMING_ENABLED", "type": "boolean", "default": true, "comment": "enable screen dimming (depends on brightness pin)"},
-      { "define": "DSP_INVERT_QUIRK", "type": "boolean", "default": false, "optional": true, "comment": "fixes display inversion quirk (very common)" },
+      { "define": "DSP_INVERT_QUIRK", "type": "boolean", "default": false, "optional": true, "comment": "fixes display inversion quirk (very common in IPS models)" },
       { "define": "ROTATE_90", "type": "boolean", "default": false, "optional": true, "comment": "rotates display 90° (width MUST equal height so only INITR_144GREENTAB)" }
     ],
     "lib_deps": "${library.st7735}"
@@ -304,7 +306,7 @@
       { "define": "TFT_RST", "type": "pin", "default": -1, "optional": true, "comment": "pin RST is attached to (-1 = EN pin)" },
       { "define": "BRIGHTNESS_PIN", "type": "pin", "default": 255, "optional": true, "comment": "pin that controls brightness / backlight (255 = unused)" },
       { "define": "DSP_DIMMING_ENABLED", "type": "boolean", "default": true, "comment": "enable screen dimming (depends on brightness pin)"},
-      { "define": "DSP_INVERT_QUIRK", "type": "boolean", "default": false, "optional": true, "comment": "fixes display inversion quirk (very common)" },
+      { "define": "DSP_INVERT_QUIRK", "type": "boolean", "default": false, "optional": true, "comment": "fixes display inversion quirk (very common in IPS models)" },
       { "define": "ROTATE_90", "type": "boolean", "default": false, "optional": true, "comment": "rotates display 90° (width MUST equal height)" }
     ],
     "lib_deps": "${library.st7789}"
@@ -320,7 +322,7 @@
       { "define": "TFT_RST", "type": "pin", "default": -1, "optional": true, "comment": "pin RST is attached to (-1 = EN pin)" },
       { "define": "BRIGHTNESS_PIN", "type": "pin", "default": 255, "optional": true, "comment": "pin that controls brightness / backlight (255 = unused)" },
       { "define": "DSP_DIMMING_ENABLED", "type": "boolean", "default": true, "comment": "enable screen dimming (depends on brightness pin)"},
-      { "define": "DSP_INVERT_QUIRK", "type": "boolean", "default": false, "optional": true, "comment": "fixes display inversion quirk (very common)" },
+      { "define": "DSP_INVERT_QUIRK", "type": "boolean", "default": false, "optional": true, "comment": "fixes display inversion quirk (very common in IPS models)" },
       { "define": "BIG_BOOT_LOGO", "type": "boolean", "default": true, "optional": true, "comment": "set to false to save space" }
     ],
     "build_src_filter": "+<libraries/Adafruit_ST7796S/*>"

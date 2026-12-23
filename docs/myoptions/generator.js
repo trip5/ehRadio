@@ -101,6 +101,7 @@ var gCompact = false;       // the cloud-build request drops comments and the pi
 var gPinErrors = 0;         // pins that would fail to build; gates the cloud build
 var gNameError = false;     // FIRMWARE_NAME under 7 chars; gates the cloud build
 var CANONICAL_URL = 'https://trip5.github.io/ehRadio/myoptions/generator.html';
+var FIRMWARE_NAME_DEFAULT = 'my firmware';   // placeholder and the value used when blank
 
 // ============================================================
 // Extended Firmware File block: builder name + release metadata
@@ -332,7 +333,8 @@ function buildPage() {
 // BUILDER_NAME is not a firmware define: it composes FIRMWARE and implies ENABLE_UPDATER
 function firmwareFileFields() {
   return [
-    { define: 'FIRMWARE_NAME', type: 'text', optional: false, comment: "your ehRadio's name" },
+    { define: 'FIRMWARE_NAME', type: 'text', optional: false, placeholder: FIRMWARE_NAME_DEFAULT,
+      comment: "your ehRadio's name; leave blank to use 'my firmware'" },
     { define: 'BUILDER_NAME', type: 'text', optional: false, extended: true,
       label: 'Builder Name',
       comment: "the builder's folder name in builds folder, no spaces; writes the release FIRMWARE line, non-empty activates ENABLE_UPDATER" }
@@ -341,7 +343,7 @@ function firmwareFileFields() {
 
 function buildNameSection() {
   var sec = makeSection('Firmware File',
-    'Give your build a name! It must be 7 characters or more.');
+    'Give your build a name (7 characters or more), or leave it blank for "my firmware".');
 
   firmwareFileFields().forEach(function(def) {
     var row = document.createElement('div');
@@ -1307,6 +1309,7 @@ function makeControl(def, scopeId) {
     inp3.type = 'text';
     inp3.value = defVal !== '' ? defVal : '';
     inp3.className = 'wide-text';
+    if (def.placeholder) inp3.placeholder = def.placeholder;
     inp3.dataset.define = def.define;
     inp3.dataset.type = 'text';
     inp3.dataset.scope = scopeId || '';
@@ -2115,14 +2118,14 @@ function outputFlagLine(define) {
 function outputNameSection(shareUrl) {
   if (gCompact) {
     // The configuration link is the first line of the issue, so the file carries only the name.
-    return '#define FIRMWARE_NAME "' + textControlValue('FIRMWARE_NAME') + '"\n';
+    return '#define FIRMWARE_NAME "' + firmwareNameValue() + '"\n';
   }
   if (extendedActive()) return outputExtendedFirmwareBlock('Firmware File', shareUrl);
   var def = firmwareFileFields()[0];   // FIRMWARE_NAME is the whole old-style block
   var out = sectionHeader('Firmware File');
   var ctrl = findVisibleControl(def.define, null);
   if (ctrl) {
-    out += outputLine(def.define, formatValue(getControlValue(ctrl, def.type), def.type, def.define), def.comment);
+    out += outputLine(def.define, formatValue(firmwareNameValue(), def.type, def.define), def.comment);
   }
   return out;
 }
@@ -2134,7 +2137,7 @@ function outputExtendedFirmwareBlock(title, shareUrl) {
   var out = sectionHeader(title || 'Firmware File');
   out += '#define FIRMWARE "' + builder + '_' + firmwareEnvName() + '.bin" // "' +
          (bd.env || '') + '", "' + boardMcu(bd) + '", "' + builder + '"\n';
-  out += '#define FIRMWARE_NAME "' + textControlValue('FIRMWARE_NAME') + '" // "' +
+  out += '#define FIRMWARE_NAME "' + firmwareNameValue() + '" // "' +
          shareUrl + '"\n';
   out += '#define ENABLE_UPDATER // enables online updates\n';
   return out;
@@ -2456,6 +2459,11 @@ function builderNameValue() {
   return textControlValue('BUILDER_NAME');
 }
 
+// Blank FIRMWARE_NAME is allowed; every output uses the same default name
+function firmwareNameValue() {
+  return textControlValue('FIRMWARE_NAME') || FIRMWARE_NAME_DEFAULT;
+}
+
 function isFirmwareFileField(defineName) {
   return defineName === 'FIRMWARE_NAME' || defineName === 'BUILDER_NAME';
 }
@@ -2471,11 +2479,11 @@ function setDefineValue(defineName, val) {
 
 // The [env:...] name, derived from FIRMWARE_NAME exactly as platformio.ini is
 function firmwareEnvName() {
-  var name = textControlValue('FIRMWARE_NAME') || 'my_ehradio';
-  return name.toLowerCase().replace(/[^a-z0-9_]/g, '_').replace(/^_+|_+$/g, '') || 'my_ehradio';
+  var name = firmwareNameValue();
+  return name.toLowerCase().replace(/[^a-z0-9_]/g, '_').replace(/^_+|_+$/g, '') || 'my_firmware';
 }
 
-// FIRMWARE_NAME needs 7 characters (options.h static_assert); blank is a grey hint, not a gate.
+// FIRMWARE_NAME needs 7 characters; blank uses "my firmware" and is a grey hint.
 // A builder name becomes a folder and an asset prefix, so it must be a plain segment.
 function validateNameFields() {
   var el = document.getElementById('name-warning');
@@ -2494,7 +2502,7 @@ function validateNameFields() {
   }
   var muted = false;
   if (!msgs.length && name === '') {
-    msgs.push('Firmware Name must be 7 characters or more.');
+    msgs.push('Leave blank for "' + FIRMWARE_NAME_DEFAULT + '", or enter 7 characters or more.');
     muted = true;
   }
   el.textContent = msgs.join(' ');
@@ -2714,7 +2722,7 @@ function generatePlatformioIni(shareUrl) {
   if (!bd) return '; No board selected\n';
 
   // Get firmware name for the env
-  var firmwareName = textControlValue('FIRMWARE_NAME') || 'my_ehradio';
+  var firmwareName = firmwareNameValue();
   var envName = firmwareEnvName();
 
   // Build the header using simple [radio_name] / [url] placeholder replacement
@@ -2930,7 +2938,7 @@ var CLOUD_BUILD_TEMPLATE_URL =
 var CLOUD_BUILD_MAX_URL = 7500;   // GitHub refuses a request URL over 8192 characters
 
 function cloudBuildIssueUrl(body) {
-  var name = textControlValue('FIRMWARE_NAME') || 'my firmware';
+  var name = firmwareNameValue();
   var url = CLOUD_BUILD_ISSUE_URL
     + '?template=cloud-build.md'
     + '&title=' + encodeURIComponent('Firmware request: ' + name);
@@ -2970,7 +2978,7 @@ function generatePlatformioIniCompact() {
   var bd = gData.boardData;
   if (!bd) return '';
   return stripIniNoise(buildBoardSection_pio(bd)
-    + buildEnvSection_pio(bd, firmwareEnvName(), textControlValue('FIRMWARE_NAME') || 'my_ehradio'));
+    + buildEnvSection_pio(bd, firmwareEnvName(), firmwareNameValue()));
 }
 
 function replaceBlock(text, start, end, inner) {

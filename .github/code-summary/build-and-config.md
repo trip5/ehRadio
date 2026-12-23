@@ -112,13 +112,17 @@
   raw JSON and reports them as payload errors (`v.X`, `p.X`, normalized `cm.X`; an unknown entry in
   `ci`/`cp`/`cs` names the whole array; unknown `bn`/`dd`/`ad` fall back to index 0 and report the key).
   This is intentional: unknown data is dropped rather than guessed or carried forward.
-- **Firmware Name minimum.** `validateNameFields()` (renamed from `validateBuilderName()`) enforces the
-  7-character minimum of `options.h`'s `FIRMWARE_NAME` static_assert on the trimmed value, on load and
-  on every input. Blank shows the `#name-warning` line grey (`muted`) as a hint and leaves the gate
-  alone; 1-6 characters shows it red and sets `gNameError`. Builder Name and missing
-  `board_build.mcu` warnings stay red and combine with the name message. `updateCloudBuildGate()`
-  and the stale-handler guard in `requestCloudBuild()` disable the cloud build while `gNameError` is
-  set, with a combined note/title when pins also fail.
+- **Firmware Name minimum and default.** `validateNameFields()` (renamed from `validateBuilderName()`)
+  enforces the 7-character minimum of `options.h`'s `FIRMWARE_NAME` static_assert on the trimmed value,
+  on load and on every input. Blank is allowed and means `my firmware`: the input shows the
+  `placeholder` `my firmware`, the `#name-warning` line shows a grey (`muted`) hint, and
+  `firmwareNameValue()` substitutes `FIRMWARE_NAME_DEFAULT` in `myoptions.h`, the `platformio.ini`
+  `[radio_name]` header, the `[env:...]` name (`my_firmware`) and the cloud-build issue title.
+  `serializeState()` still omits `fn` for blank, so the state URL shape is unchanged. 1-6 characters
+  shows `Firmware Name must be 7 characters or more.` red and sets `gNameError`. Builder Name and
+  missing `board_build.mcu` warnings stay red and combine with the name message.
+  `updateCloudBuildGate()` and the stale-handler guard in `requestCloudBuild()` disable the cloud
+  build while `gNameError` is set, with a combined note/title when pins also fail.
 - **Optional-control reset leak (fixed 2026-12-20).** `clearAllSections()` now selects item checkboxes
   by `[data-item-id]`; the old `#input-section`/`#peripherals-section` checkbox queries also matched
   `data-opt-for` boxes, unchecked them before their own reset block, and left optional cells visible.

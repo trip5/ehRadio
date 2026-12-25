@@ -343,7 +343,7 @@ function firmwareFileFields() {
 
 function buildNameSection() {
   var sec = makeSection('Firmware File',
-    'Give your build a name (7 characters or more), or leave it blank for "my firmware".');
+    'Give your build a name (or not).');
 
   firmwareFileFields().forEach(function(def) {
     var row = document.createElement('div');
@@ -2502,7 +2502,7 @@ function validateNameFields() {
   }
   var muted = false;
   if (!msgs.length && name === '') {
-    msgs.push('Leave blank for "' + FIRMWARE_NAME_DEFAULT + '", or enter 7 characters or more.');
+    msgs.push('Must be 7 characters or more.  Leave blank for "' + FIRMWARE_NAME_DEFAULT + '".');
     muted = true;
   }
   el.textContent = msgs.join(' ');
@@ -2984,8 +2984,8 @@ function generatePlatformioIniCompact() {
 function replaceBlock(text, start, end, inner) {
   var from = text.indexOf(start);
   var to = text.indexOf(end);
-  if (from < 0 || to < from) return text + '\n\n' + start + '\n\n' + inner + '\n' + end + '\n';
-  return text.slice(0, from + start.length) + '\n\n' + inner + '\n' + text.slice(to);
+  if (from < 0 || to < from) return text + '\n\n' + start + '\n\n' + inner + '\n\n' + end + '\n';
+  return text.slice(0, from + start.length) + '\n\n' + inner + '\n\n' + text.slice(to);
 }
 
 // The link is the first line of the request; the workflow parses the blocks and never the link.

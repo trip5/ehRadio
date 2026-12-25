@@ -20,6 +20,7 @@ env:
 permissions:
   contents: read
   issues: write     # label, comment and close the issue
+  actions: read     # list workflow runs for the per-author concurrency check
 
 concurrency:
   group: cloud-build-${{ github.event.issue.number }}
@@ -63,6 +64,8 @@ jobs:
           ASSOCIATION: ${{ github.event.issue.author_association }}
           ISSUE_BODY: ${{ github.event.issue.body }}
           IS_PR: ${{ github.event.issue.pull_request != null }}
+          RUN_ID: ${{ github.run_id }}
+          RUN_NUMBER: ${{ github.run_number }}
         run: |
           set -euo pipefail
           # Base64 per line so a comment body with newlines survives, and --paginate so the marker
@@ -70,7 +73,7 @@ jobs:
           gh api --paginate "repos/${GH_REPO}/issues/${NUMBER}/comments?per_page=100" \
             -q '.[].body | @base64' > /tmp/bodies.b64l
           python3 - <<'PY'
-          import base64, os, re, subprocess, sys
+          import base64, json, os, re, subprocess, sys
           from datetime import datetime, timedelta, timezone
 
           def out(key, value):
@@ -147,6 +150,44 @@ jobs:
           hourly_limit = int(os.environ.get("HOURLY_LIMIT", "3"))
           daily_limit = int(os.environ.get("DAILY_LIMIT", "10"))
           if os.environ.get("ASSOCIATION") not in TRUSTED:
+              # One build at a time per author: a request opened while an earlier run is queued or
+              # running is refused here, before it can claim a runner. Only an earlier run blocks,
+              # so two simultaneous runs cannot refuse each other.
+              try:
+                  result = subprocess.run(
+                      ["gh", "api",
+                       f"repos/{repo}/actions/workflows/cloud-build.yml/runs?per_page=100"],
+                      capture_output=True, text=True, check=False)
+                  if result.returncode != 0:
+                      raise RuntimeError((result.stderr or "gh api failed").strip()[:160])
+                  runs = (json.loads(result.stdout or "{}") or {}).get("workflow_runs", []) or []
+              except Exception as exc:
+                  print(f"::warning title=Concurrency check skipped::could not list workflow runs ({exc})")
+                  runs = []
+              run_id = os.environ.get("RUN_ID", "") or os.environ.get("GITHUB_RUN_ID", "")
+              number_env = os.environ.get("RUN_NUMBER", "") or os.environ.get("GITHUB_RUN_NUMBER", "0")
+              try:
+                  run_number = int(number_env or "0")
+              except ValueError:
+                  run_number = 0
+              for run in runs:
+                  if run.get("status") == "completed":
+                      continue
+                  if str(run.get("id", "")) == run_id:
+                      continue
+                  if (run.get("actor") or {}).get("login") != actor:
+                      continue
+                  try:
+                      if int(run.get("run_number") or 0) >= run_number:
+                          continue
+                  except (TypeError, ValueError):
+                      continue
+                  refuse("this author already has a build running",
+                         f"{actor} already has a cloud build queued or running. Wait for it to "
+                         "finish - the result is posted on that issue. Open a new request only "
+                         "after the other build is finished and available.\n\n"
+                         "<!-- build-limit -->")
+
               now = datetime.now(timezone.utc)
               since = (now - timedelta(days=1)).strftime("%Y-%m-%dT%H:%M:%SZ")
               # The issues list, not search: search lags behind indexing, so a burst filed in one go

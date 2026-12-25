@@ -192,6 +192,14 @@
   so each window allows exactly N. An `author_association` of `OWNER`, `MEMBER` or `COLLABORATOR` skips the check.
   `CUSTOM_MAX_MB` (400) is a size limit for the Pages artifact, not a rate limit: pruning oldest-first means
   pressure evicts other people's builds.
+- **One active build per author.** Before the rate-limit list, the request job lists
+  `actions/workflows/cloud-build.yml/runs?per_page=100` (permission `actions: read`) and refuses a
+  non-trusted author whose `actor.login` matches a run that is not completed, is not the current
+  `github.run_id`, and has a lower `run_number` than the current one. The lower-number test means two
+  simultaneous runs cannot refuse each other. The refusal comments "already has a cloud build queued
+  or running", closes the new issue and carries `<!-- build-limit -->`. An API or JSON failure prints
+  `::warning title=Concurrency check skipped` and proceeds (fail open); the same `TRUSTED`
+  `OWNER`/`MEMBER`/`COLLABORATOR` association skips this block entirely.
 - **A rejection is quoted back to the reporter**: the workflow passes `--reason <file>`, the validator writes one
   line there for any failure (including an unexpected exception), and the comment shows that line in bold plus the
   validator's output in a collapsed block. An empty log means the body never reached a file.
@@ -205,7 +213,9 @@
   `ENABLE_UPDATER` are never emitted, and the configuration link lives on the post's first line instead of in a
   `FIRMWARE_NAME` comment - it costs 2-3 KB and a comment would carry it twice. Each block is then compressed with
   `CompressionStream('deflate-raw')` and written as base64url without padding; where the browser has no
-  `CompressionStream` the blocks stay plain text. The guard is on the encoded URL - `CLOUD_BUILD_MAX_URL` (7500)
+  `CompressionStream` the blocks stay plain text. `replaceBlock()` puts a blank line before each closing
+  mark, so both the generated and the bare fallback body show `MARK/`, a blank line, the block, a blank
+  line, `/MARK`. The guard is on the encoded URL - `CLOUD_BUILD_MAX_URL` (7500)
   against `cloudBuildIssueUrl(body).length`, because GitHub refuses a request over 8192 characters and encoding
   inflates a body by about half again - and when it is passed the template opens alone and the whole request goes
   to the clipboard.

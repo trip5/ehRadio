@@ -21,11 +21,13 @@ writeFileSync(out, [
   'MYOPTIONS_H_START/',
   '',
   header,
+  '',
   '/MYOPTIONS_H_END',
   '',
   'PLATFORMIO_INI_START/',
   '',
   ini,
+  '',
   '/PLATFORMIO_INI_END',
   '',
 ].join('\n'), 'utf8');

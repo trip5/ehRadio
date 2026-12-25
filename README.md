@@ -446,6 +446,7 @@ There are notes in the `libraries` folder regarding some of the "Frankenstein" o
 
 | Date       | Release Notes    |
 | ---------- | ---------------- |
+| 2026.12.25 | Generator updates (not a release) |
 | 2026.12.20 | Generator updated (shorter URLs), ILI9488/9486 gamma fix added |
 | 2026.12.16 | Documentation updates (esp. RTC & Isolation), `platformio.ini` stages `data` files, fixes to: WebUI, buffer bar flicker, stream re-connect |
 | 2026.12.03 | Online builds and flashing now possible, no dBcut on SD, minor fix to WebUI ᶠⁿᵒʳᵈ|

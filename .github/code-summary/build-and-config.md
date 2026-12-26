@@ -170,6 +170,13 @@
   fails, because a failed job marks its own Pages deployment failed and Pages reverts the site. A refusal or a
   compile failure is posted by the build. One shot per issue: `issues: opened` is the only trigger, so a failed
   build is retried by opening a new issue.
+- **Request labels.** The request job adds `firmware request` to a firmware-titled issue as soon as
+  it passes the state/PR/title checks, so every request carries it from the start. `refuse()` in that
+  job adds `invalid` (creating `firmware request` and `invalid` when missing) before commenting and
+  closing; in the build job the Claim step keeps `firmware request` and `Post a refusal` adds
+  `invalid` (and re-adds `firmware request`) before closing. A successful build keeps only
+  `firmware request`; a refused or failed request ends with both. Non-firmware titles are not
+  tagged, and `invalid` is created without `--force` so an existing label keeps its metadata.
 - **The uploaded ini is never executed.** `cloud_build.py` emits the release's own `builds/generator/platformio.ini`
   plus a board and an env section rebuilt from an allowlist: `board`, `board_build.*`, `board_upload.*`,
   `upload_speed`, `-D...` flags (and `-mfix-esp32-psram-cache-issue`), `${library.X}` deps that exist in the
@@ -223,6 +230,17 @@
   files with the page's own `CompressionStream`, and the PR job runs `--extract` on that body and diffs both files.
   It tests only the two file blocks: the `Firmware:` line is filler that `extract_blocks()` never reads, and the
   generator state-link codec is browser-only, so it is not part of this test.
+- **Stats image (`builds/cloud_build_stats.py`).** The script lists every issue via
+  `GET /repos/{repo}/issues?state=all&labels=firmware%20request` (paginated, `GH_TOKEN` or
+  `GITHUB_TOKEN`), drops PRs and issues that also carry `invalid`, and counts `created_at` in the
+  last 7 days, 28 days and 365 days, plus since 2026-12-03 UTC. The "in the last year" line is
+  added only once UTC is past 2027-12-02 (from 2027-12-03 on). It renders a dark card PNG
+  (Pillow, DejaVu/Segoe UI, red left bar, heading `Builds requested and built:` and the bullets)
+  atomically to `--out`; `--self-test`, `--now` and `--issues-json` support offline checks.
+  `build-deploy-page.yml` installs `pillow==13.0.0`, fetches the live `cloud-builds.png` as a
+  fallback and runs the script to `docs/cloud-builds.png` before `mkdocs build --strict` with
+  `continue-on-error: true`. `mkdocs` copies it to `site/cloud-builds.png`, which is what
+  README line 157 loads; the image is generated in the runner and never committed.
 - **Retention is a date test at deploy time**: `CUSTOM_KEEP_DAYS` (7) and `CUSTOM_MAX_MB` (400) in
   `build-deploy-page.yml` drop folders oldest-first, and the survivors become `custom/index.json`. `user-builds` is
   no longer written; the pruning step in `build-release-firmware.yml` still skips that tag.

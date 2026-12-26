@@ -151,7 +151,7 @@ jobs:
           python-version: '3.x'
 
       - name: Install dependencies
-        run: pip install mkdocs-material==9.7.7
+        run: pip install mkdocs-material==9.7.7 pillow==13.0.0
 
       - name: Stage docs from README
         run: |
@@ -590,6 +590,20 @@ jobs:
               print("::warning title=No versions staged::the flasher will use the current release only")
           PY
 
+      # The README links https://trip5.github.io/ehRadio/cloud-builds.png; it is generated on the
+      # deploy and never committed. Fetching the live copy first keeps the last picture if the API
+      # call fails, and continue-on-error keeps the stats out of the release path.
+      - name: Generate cloud build stats image
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          mkdir -p docs
+          owner="${GITHUB_REPOSITORY%%/*}"
+          name="${GITHUB_REPOSITORY#*/}"
+          curl -fsSL "https://${owner}.github.io/${name}/cloud-builds.png" -o docs/cloud-builds.png 2>/dev/null || true
+          python3 builds/cloud_build_stats.py --repo "$GITHUB_REPOSITORY" --out docs/cloud-builds.png
+
       - name: Debug - Show docs structure before build
         run: |
           echo "📂 Docs folder structure:"
@@ -687,7 +701,7 @@ jobs:
                   body += ["If that page says the build has expired, the new site is still rolling out - "
                            "reload it in a minute.", ""]
               body += [
-                  f"The files are kept for up to {keep_days} days, and sooner if the site's "
+                  f"The files are kept for up to {keep_days} days, but may be removed sooner if the site's "
                   "custom-build budget fills.",
                   "",
                   "Please consider giving the ehRadio repository a ⭐.",

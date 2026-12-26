@@ -154,6 +154,8 @@ Your firmware link will expire in a week or so, depending on various factors.
 
 No need to download and muck about with code at all!
 
+<img src="https://trip5.github.io/ehRadio/cloud-builds.png" width="40%">
+
 ---
 
 ## Languages

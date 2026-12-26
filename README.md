@@ -357,10 +357,6 @@ And painter's tape keeps the components from making contact with each other when
 
 Of course, switches will still require some soldering.
 
-For more notes about this build, check out [my Notebook](docs/notebooks/notebook.md), which contains notes about various components.
-
-A fair warning: These are pretty basic, with no expectation of audio isolation.
-
 At some point, I will make a more beautiful and nice-sounding radio, perhaps taking inspiration from:
 
 - [ThomasH358](https://www.instructables.com/How-to-Build-a-Portable-Bluetooth-Tube-Amplifier/)
@@ -499,7 +495,7 @@ Thanks to:
 
   - [kle7rx](https://github.com/kle7rx) - the best debugger and stress-tester a dev would never ask for... 😉
     `ru_RU` translation, mute functionality, VS1053/I2S fixing, Isolation schematics, SSD1327 fixes, SD1322 fixes, NV3007 support, OLED128x64 Minimal & Compact layouts, Default layouts for OLED256x64 & TFT428x142, nice layouts for TFT480x320
-  - [PetarBadzhakov](https://github.com/PetarBadzhakov), `network.cpp` fixes |
+  - [PetarBadzhakov](https://github.com/PetarBadzhakov), `network.cpp` fixes
   - [death-kiss78](https://github.com/death-kiss78) - some `ro_RO` & `it_IT` translations, SDMMC testing, initiated SD File Manager, inspired screensaver info text & screensaver sleep, sleep command fixes
   - [Kasperaitis](https://github.com/kasperaitis) - `lt_LT` translation, initiating locales, battery support and widget, and a bunch of work for ES3C28P (including ES8311 decoder, FT6336 touchscreen)
   - [e2002](https://github.com/e2002) - for [ёRadio](https://github.com/e2002/yoradio/) without which ehRadio would not be possible

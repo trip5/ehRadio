@@ -89,10 +89,28 @@ jobs:
               subprocess.run(["gh", "issue", "comment", os.environ["NUMBER"], "--body", text],
                              check=False)
 
+          def apply_labels(*names):
+              # Create the labels if missing, then tag the issue; failures must not block the reply
+              meta = {
+                  "firmware request": ("0e8a16", "Cloud firmware build"),
+                  "invalid": ("e4e669", "Cloud build request failed"),
+              }
+              for name in names:
+                  color, description = meta.get(name, ("cccccc", ""))
+                  subprocess.run(
+                      ["gh", "label", "create", name, "--color", color,
+                       "--description", description],
+                      check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+              for name in names:
+                  subprocess.run(
+                      ["gh", "issue", "edit", os.environ["NUMBER"], "--add-label", name],
+                      check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
           def refuse(reason, text):
               # A refusal closes the issue too: a closed issue is never checked again, so saying why
               # is the only way the reporter learns what to fix.
               print(f"::notice title=Cloud build refused::{reason}")
+              apply_labels("firmware request", "invalid")
               comment(text)
               subprocess.run(["gh", "issue", "close", os.environ["NUMBER"], "--reason", "not planned"],
                              check=False)
@@ -111,6 +129,9 @@ jobs:
               stop("the issue is already closed")
           if "firmware" not in title.lower():
               stop("the title does not contain the word firmware")
+
+          # Every request carries "firmware request"; a refusal or failure adds "invalid" later.
+          apply_labels("firmware request")
 
           bodies = []
           try:
@@ -452,5 +473,10 @@ jobs:
           fi
 
           # One shot: a refusal closes the issue as well, so only the opening post is ever checked.
+          # A failed request carries both tags so the public stats can subtract it.
+          gh label create "firmware request" --color 0e8a16 --description "Cloud firmware build" >/dev/null 2>&1 || true
+          gh label create "invalid" --color e4e669 --description "Cloud build request failed" >/dev/null 2>&1 || true
+          gh issue edit "$NUMBER" --add-label "firmware request" >/dev/null 2>&1 || true
+          gh issue edit "$NUMBER" --add-label "invalid" >/dev/null 2>&1 || true
           gh issue close "$NUMBER" --reason "not planned" || true
           gh issue comment "$NUMBER" --body-file /tmp/msg.md

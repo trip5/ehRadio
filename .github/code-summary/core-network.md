@@ -53,6 +53,21 @@
   `scanDelete()` does not clear it, so the boot lands in the SoftAP. Three variants failed identically (no driver
   call during the scan, dwell 120 or 300, leaving the modem-sleep policy alone). The ~860 ms saved is not worth a
   radio that stops scanning.
+- **The driver refuses a scan while a station retry is running.** `wifiBegin()` calls `WiFi.disconnect()` before
+  each scan pass and `wifiReconnectionTask()` calls `WiFi.reconnect()` before its wait: `disconnect()` ends the attempt
+  with `ASSOC_LEAVE`, which is what stops the core's auto-retry. Without it, a reconnect pinned to the old BSSID keeps
+  the radio in the connecting state forever and the scan that would find the moved AP never runs - the symptom is a
+  device that searches until it is restarted. A refused scan logs `Scan complete: -2`, which is **not** the
+  `0 networks` of the async-scan trap above.
+- **SNTP must not own the first DNS lookup.** `setWifiParams()` calls `WiFi.hostByName("localhost", ...)` before
+  `configTzTime()` as a workaround for arduino-esp32 `#13055` (fixed in core 3.3.13 and 4.0.0; `espressif32@8.0.0`
+  ships 3.3.12). Arduino's `NetworkManager::hostByName()` clears the DNS cache without the lwIP core lock, so SNTP's
+  pending query fires `sntp_dns_found` -> `sntp_request` -> `dns_gethostbyname` -> `udp_new_ip_type` inside that
+  unlocked clear and asserts `Required to lock TCPIP core functionality!` (`udp.c:1278`). Seen on ~3 boots in 30; the
+  two observed triggers were the startup version check (`NetworkClientSecure::connect`) and the player's first stream
+  connect (`NetworkClient::connect`), ~1.2 s after `GOT_IP`. A panic before `markBootStable()` leaves
+  `bootStableMarker` false, so the next boot opens in safe mode and does not smart-start. lwIP answers `localhost`
+  itself, so the warm-up costs no query and no timeout. Remove the two lines when the core reaches 3.3.13+.
 - **A pinned static address was tried on hardware, worked, and was removed - do not re-attempt.** This lwIP has no
   ACD (`LWIP_ACD` / `LWIP_DHCP_DOES_ACD_CHECK` are absent from every target's `sdkconfig`, and switching them on
   would need the prebuilt IDF libraries rebuilt), and a hand-rolled ARP probe is defeated by lwIP itself: an ARP
@@ -69,6 +84,11 @@
   rebootTime);` (minutes). `SOFTAP_REBOOT_DELAY` (`options.h`, default **0** = never) is the only control: the WebUI
   field, the stored `softapdelay` key (purged by `deleteOldKeys()`), the `softap` command and the `"softr"` field of
   `GETSYSTEM` were removed, so re-enabling the reboot means editing `options.h`/`myoptions.h`.
+- **Improv is `jnthas/Improv WiFi Library@0.0.4`, which leaves its callback pointers uninitialised**, so `begin()`
+  sets `onImprovError(nullptr)` and `onImprovConnected(nullptr)`; saving is done entirely by
+  `onImprovCustomConnect()`. That callback must **not** call `loopImprov()`: `handleSerial()` is its caller, so
+  re-entering nests the parser while `_buffer[128]` is written at `_position++` with no bounds check. A failed join
+  ends with `WiFi.disconnect()`, or the driver refuses the next attempt.
 - **Stream retry task**: `retryStreamConnection` (40 fast attempts, then a slow infinite tail) is cancelled through
   `MyNetwork::cancelStreamRetry()`, the single owner of `streamRetryTaskHandle` (called by `commandhandler` on
   playback-changing commands, by `player.prev()`/`next()`/`toggle()`, and by `utility.startStandby()`); the task

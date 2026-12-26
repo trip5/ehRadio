@@ -13,7 +13,8 @@ Only ESP32 and ESP32-S3 are supported. PSRAM is required.
 It is strongly recommended to use an ESP32-S3 board with at least 2MB of PSRAM and 8MB of flash.
 
 It may be possible to use a board with 4MB of flash but will require special partitioning.
-Due to how LittleFS works, it is recommended to use an 8MB partition file even if a 4MB board would otherwise be sufficient.
+
+Due to how LittleFS works, it is recommended to use an appropriate partition file even if a smaller partition scheme would be sufficient.
 
 ### External Antenna
 
@@ -188,7 +189,10 @@ If you end up with a VS1003, it will still be functional for MP3 stations (but n
 It cannot use the patch and there will be no audio if you use `#define VS_PATCH_ENABLE true` in `myoptions.h`.
 
 Actually, even with genuine VS1053 boards, "no audio" problems can often be directly traced to the patch being applied and failing.
-So, unless you require the VU Meter, don't apply the patch and don't do any hardware fixes listed below...
+So, if you encounter serious errors, and don't mind losing the VU Meter, don't apply the patch and don't do any hardware fixes listed below.
+
+When booting, the VS1053 is initialized quite early and on-screen "VS1053" will appear briefly while the patch is applied.
+If your device freezes at this point, the patch caused a freeze.  Reboot by fully powering-off for a few seconds before powering-on again.
 
 #### Hardware Fixes
 
@@ -204,7 +208,7 @@ There are some known "fixes" that may be applied to the green board to ensure it
 #### Not Recommended "Fixes"
 
 If you are sure you have a genuine VS1053 and you're still getting problems with it, you may try the follow fixes:
-
+`
 - Place 33Ω damping resistors placed ***right next to*** the ESP32 pins
   used for `SCK`, `MOSI`, `XCS`, and `XDCS` before wiring to the VS1053 board.
   ESP32-S3 GPIO pins have an incredibly fast transition time (slew rate), which is around 1-2ns.

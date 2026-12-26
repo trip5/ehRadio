@@ -823,6 +823,7 @@ bool MyNetwork::wifiBegin(bool silent) {
         delay(WIFI_SETTLE_MS);
         if (!silent) BOOTLOG("Scan retry at the default dwell...");
       }
+      WiFi.disconnect();   // stop the STA retry, or the driver refuses the scan
       n = WiFi.scanNetworks(false, false, false, pass == 0 ? WIFI_SCAN_DWELL_MS : 300);
       if (!silent) BOOTLOG("Scan complete: %d networks found", n);
     }
@@ -1103,6 +1104,7 @@ void wifiReconnectionTask(void * pvParameters) {
     } else {
       FUNCTIONLOG("Network", "WiFi.reconnect: no known networks available, retrying in %u s", (unsigned)waitS);
     }
+    WiFi.reconnect();   // retry during the wait, so a returning AP is found without another scan
     for (uint16_t i = 0; i < waitS; i++) {
       if (!network.beginReconnect || network.status == SOFT_AP) {
         wifiReconnTaskHandle = NULL;
@@ -1124,6 +1126,8 @@ void MyNetwork::begin() {
   if (!improv) {
     BOOTLOG("improv.begin");
     improv = new ImprovWiFi(&Serial);
+    improv->onImprovError(nullptr);      // the library never initialises either callback pointer
+    improv->onImprovConnected(nullptr);
     #if defined(CONFIG_IDF_TARGET_ESP32S3)
       ImprovTypes::ChipFamily chip = ImprovTypes::ChipFamily::CF_ESP32_S3;
     #else
@@ -1187,14 +1191,15 @@ static bool onImprovCustomConnect(const char* ssid, const char* password) {
   // Try to connect briefly to verify if credentials work before saving
   WiFi.begin(ssid, password);
   unsigned long start = millis();
+  // No loopImprov() here: handleSerial() is the caller, so re-entering from inside the callback nests the parser.
   while (WiFi.status() != WL_CONNECTED && millis() - start < 10000) {
     delay(500);
-    network.loopImprov();
   }
 
   if (WiFi.status() != WL_CONNECTED) {
     // Revert to AP if we were in AP mode, or just return false to signal error to browser
     // This will notify the user in the browser that connection failed
+    WiFi.disconnect();   // stop the attempt, or the driver refuses the next join
     return false;
   }
 
@@ -1227,6 +1232,10 @@ void MyNetwork::setWifiParams() {
     weatherBuf = (char *) malloc(sizeof(char) * WEATHER_STRING_L);
     memset(weatherBuf, 0, WEATHER_STRING_L);
   #endif
+  // arduino-esp32 #13055: hostByName() clears the DNS cache unlocked, so a pending SNTP query allocates in
+  // udp_new_ip_type without the core lock. Take the first lookup before SNTP starts; remove on core 3.3.13+.
+  IPAddress firstLookup;
+  WiFi.hostByName("localhost", firstLookup);
   if (strlen(config.store.sntp1)>0 && strlen(config.store.sntp2)>0) {
     configTzTime(config.store.tzposix, config.store.sntp1, config.store.sntp2);
   } else if (strlen(config.store.sntp1)>0) {

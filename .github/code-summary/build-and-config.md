@@ -233,21 +233,31 @@
 - **Stats image (`builds/cloud_build_stats.py`).** The script lists every issue via
   `GET /repos/{repo}/issues?state=all&labels=firmware%20request` (paginated, `GH_TOKEN` or
   `GITHUB_TOKEN`), drops PRs and issues that also carry `invalid`, and counts `created_at` in the
-  last 7 days, 28 days and 365 days, plus since 2026-12-03 UTC. The "in the last year" line is
-  added only once UTC is past 2027-12-02 (from 2027-12-03 on). It renders a dark card PNG
-  (Pillow, DejaVu/Segoe UI, red left bar, heading `Builds requested and built:` and the bullets)
-  atomically to `--out`; `--self-test`, `--now` and `--issues-json` support offline checks.
-  `build-deploy-page.yml` installs `pillow==13.0.0`, fetches the live `cloud-builds.png` as a
-  fallback and runs the script to `docs/cloud-builds.png` before `mkdocs build --strict` with
-  `continue-on-error: true`. `mkdocs` copies it to `site/cloud-builds.png`, which is what
+  last 7 days, 28 days and 365 days, plus since 2026-12-03 UTC. Each window also counts unique
+  authors: the lowercased `user.login` of the counted issues, so a missing author adds a build but
+  no user. It renders a dark card table PNG (bold title `Cloud Builds Completed`, a header row with a
+  blank first cell plus `Builds` and `Users`, Pillow, DejaVu/Segoe UI, red `#C80C02` left bar,
+  header rule) atomically to `--out`; the "Last year"
+  row is added only once UTC is past 2027-12-02 (from 2027-12-03 on). `--self-test`, `--now` and
+  `--issues-json` support offline checks. Cost is one API request per 100 issues (`per_page=100`,
+  page cap 100), so 1,000 builds is ~10 requests and 10,000 ~100. `build-deploy-page.yml` installs
+  `pillow==13.0.0`, fetches the live `cloud-builds.png` as a fallback and runs the script to
+  `docs/cloud-builds.png` before `mkdocs build --strict` with `continue-on-error: true` and
+  `timeout-minutes: 10`. `mkdocs` copies it to `site/cloud-builds.png`, which is what
   README line 157 loads; the image is generated in the runner and never committed.
-- **Retention is a date test at deploy time**: `CUSTOM_KEEP_DAYS` (7) and `CUSTOM_MAX_MB` (400) in
-  `build-deploy-page.yml` drop folders oldest-first, and the survivors become `custom/index.json`. `user-builds` is
+- **Retention is a date test at deploy time**: `CUSTOM_KEEP_DAYS` (14) and `CUSTOM_MAX_MB` (400) are
+  top-level `env:` entries in `build-deploy-page.yml`; the mirror and post steps read them from the
+  environment with no defaults of their own. They drop folders oldest-first, and the survivors become
+  `custom/index.json`, which also carries `keep_days` - `flasher.html` reads it for the "expired"
+  message, falling back to `about two weeks`. Static copies of the window: `.github/ISSUE_TEMPLATE/cloud-build.md`
+  (14 days), `README.md` and the `cloud-build.yml` header comment (two weeks). `user-builds` is
   no longer written; the pruning step in `build-release-firmware.yml` still skips that tag.
 - **A custom build is same-origin, which is the whole point.** The page reads `custom/<issue>/build.json` to tell
   present from expired - a real 200/404, impossible against a release asset (`github.com` sends no CORS header on
   the 302, measured 2026.12.02). It flashes the three images from the offsets carried in the link, with no manifest
-  and no picker, and lists them with the esptool command. The official path is unchanged: manifests, the version
+  and no picker, and lists them with the esptool command; the download links are named
+  `ehradio_<version>_<asset>_{bootloader,partitions,firmware}.bin` over the short `custom/<issue>/<kind>.bin`
+  URLs (the esptool command keeps the short local names). The official path is unchanged: manifests, the version
   selector, and the optional pre-packed filesystem image. Offsets come from the tag's partition table (`app0`), the
   chip family (bootloader 0x0 on S3, 0x1000 otherwise) and the fixed 0x8000 partition table, computed by
   `flash_offsets()`.

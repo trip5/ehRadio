@@ -1039,11 +1039,12 @@
 
         function fillCustomFiles(build, meta) {
             const version = meta.version || build.version || 'custom';
-            const name = String(meta.asset || build.name || 'firmware').replace(/\.bin$/i, '');
+            const asset = String(meta.asset || build.name || 'firmware').replace(/\.bin$/i, '');
+            const base = `ehradio_${version}_${asset}`;
             const entries = [
-                ['bootloader.bin', `ehradio_${version}_bootloader.bin`],
-                ['partitions.bin', `ehradio_${version}_partitions.bin`],
-                ['firmware.bin', `ehradio_${version}_${name}.bin`],
+                ['bootloader.bin', `${base}_bootloader.bin`],
+                ['partitions.bin', `${base}_partitions.bin`],
+                ['firmware.bin', `${base}_firmware.bin`],
             ];
             customFileList.innerHTML = '';
             for (const [file, label] of entries) {
@@ -1059,6 +1060,22 @@
             customEsptool.textContent =
                 `esptool --chip ${meta.mcu || 'esp32s3'} --port <PORT> --baud 460800 write_flash -z ` +
                 `${build.boot} bootloader.bin ${build.part} partitions.bin ${build.app} firmware.bin`;
+        }
+
+        // custom/index.json carries the deploy's age limit
+        async function customKeepText(build) {
+            try {
+                const response = await fetch(`${build.base}index.json`, { cache: 'no-store' });
+                if (response.ok) {
+                    const days = Number((await response.json()).keep_days);
+                    if (Number.isFinite(days) && days > 0) {
+                        return `Custom firmware is kept on the site for up to ${days} days.`;
+                    }
+                }
+            } catch (err) {
+                // fall back to the prose below
+            }
+            return 'Custom firmware is kept on the site for about two weeks.';
         }
 
         // build.json is written by the mirror step, so its presence is what "this build still exists"
@@ -1086,8 +1103,7 @@
                 infoText.innerHTML = `The custom firmware you are looking for has expired. The request is ` +
                     `still at <a href="${issueUrl}" target="_blank" ${linkStyle}>the submission</a>.`;
                 flashButton.disabled = true;
-                setFlashStatus('error', 'This build has expired',
-                    'Custom firmware is kept on the site for about a week.');
+                setFlashStatus('error', 'This build has expired', await customKeepText(build));
                 log(`Custom build #${build.id} is not on the site: ${err.message}`, 'error');
             }
         }

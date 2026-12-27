@@ -19,9 +19,9 @@ env:
   RELEASES_TO_KEEP: '10'
   SENTINEL_TAG: user-builds   # only used to keep it out of the version list
   # Custom builds live on the deployed site and are re-published from it. Oldest go first, and
-  # nothing older than the age limit survives a deploy.
-  CUSTOM_KEEP_DAYS: '7'
-  CUSTOM_MAX_MB: '400'
+  # nothing older than the age limit survives a deploy. The flasher reads the age from index.json.
+  CUSTOM_KEEP_DAYS: '14'
+  CUSTOM_MAX_MB: '600'
 
 permissions:
   contents: read
@@ -256,8 +256,8 @@ jobs:
 
           owner, repo = os.environ["GITHUB_REPOSITORY"].split("/", 1)
           base = f"https://{owner}.github.io/{repo}/"
-          keep_days = int(os.environ.get("CUSTOM_KEEP_DAYS", "7"))
-          max_bytes = float(os.environ.get("CUSTOM_MAX_MB", "400")) * 1024 * 1024
+          keep_days = int(os.environ["CUSTOM_KEEP_DAYS"])
+          max_bytes = float(os.environ["CUSTOM_MAX_MB"]) * 1024 * 1024
           now = datetime.datetime.now(datetime.timezone.utc)
           root = pathlib.Path("docs/custom")
           shutil.rmtree(root, ignore_errors=True)
@@ -325,7 +325,7 @@ jobs:
               if artifact.get("expired"):
                   continue
               # Artifacts from before the issue was in the name are still out there until they expire;
-              # only the last week of them can still be wanted, and their id is inside the files.
+              # only those inside the age limit can still be wanted, and their id is inside the files.
               legacy = name == "custom-build"
               if legacy:
                   run_id = str(artifact.get("workflow_run", {}).get("id", ""))
@@ -420,7 +420,7 @@ jobs:
 
           kept.sort(key=lambda e: e["created"])
           (root / "index.json").write_text(
-              json.dumps({"builds": kept}, indent=2) + "\n", encoding="utf-8")
+              json.dumps({"keep_days": keep_days, "builds": kept}, indent=2) + "\n", encoding="utf-8")
           print(f"[OK] custom/index.json: {len(kept)} build(s), {total / (1024 * 1024):.1f} MB")
           for entry in kept:
               print(f"  {entry['id']}  {entry['created']}  {entry['version']}  {entry['asset']}")
@@ -595,6 +595,7 @@ jobs:
       # call fails, and continue-on-error keeps the stats out of the release path.
       - name: Generate cloud build stats image
         continue-on-error: true
+        timeout-minutes: 10
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
@@ -657,7 +658,7 @@ jobs:
 
           repo = os.environ["GH_REPO"]
           builds = json.loads(os.environ.get("CUSTOM_BUILDS") or "[]")
-          keep_days = os.environ.get("CUSTOM_KEEP_DAYS", "7")
+          keep_days = os.environ["CUSTOM_KEEP_DAYS"]
           owner, name = repo.split("/", 1)
           base = f"https://{owner}.github.io/{name}/"
           if not builds:

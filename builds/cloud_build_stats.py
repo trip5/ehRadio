@@ -16,6 +16,7 @@ LABEL_INVALID = "invalid"
 START = dt.datetime(2026, 12, 3, tzinfo=dt.timezone.utc)
 LAST_YEAR_FROM = dt.datetime(2027, 12, 3, tzinfo=dt.timezone.utc)   # after December 2, 2027
 API = "https://api.github.com"
+TITLE = "Cloud Builds Completed"
 
 SANS = [
     "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
@@ -60,8 +61,14 @@ def counted_issue(issue):
     return LABEL_REQUEST in labels and LABEL_INVALID not in labels
 
 
+def issue_login(issue):
+    user = issue.get("user") or {}
+    login = user.get("login") if isinstance(user, dict) else str(user)
+    return (login or "").strip().lower()
+
+
 def count_windows(issues, now):
-    counts = {"7": 0, "28": 0, "year": 0, "since": 0}
+    buckets = {key: {"builds": 0, "users": set()} for key in ("7", "28", "year", "since")}
     cutoffs = {
         "7": now - dt.timedelta(days=7),
         "28": now - dt.timedelta(days=28),
@@ -74,23 +81,39 @@ def count_windows(issues, now):
             created = parse_time(issue.get("created_at"))
         except ValueError:
             continue
-        for key, cutoff in cutoffs.items():
-            if created >= cutoff:
-                counts[key] += 1
+        login = issue_login(issue)
+        targets = [key for key, cutoff in cutoffs.items() if created >= cutoff]
         if created >= START:
-            counts["since"] += 1
-    return counts
+            targets.append("since")
+        for key in targets:
+            buckets[key]["builds"] += 1
+            if login:
+                buckets[key]["users"].add(login)
+    return {
+        key: {"builds": bucket["builds"], "users": len(bucket["users"])}
+        for key, bucket in buckets.items()
+    }
 
 
-def stats_lines(counts, now):
-    lines = [
-        "Builds requested and built:",
-        f"    - in the last 7 days: {counts['7']}",
-        f"    - in the last 28 days: {counts['28']}",
+def table_rows(counts, now):
+    rows = [
+        ("Last 7 days", counts["7"]["builds"], counts["7"]["users"]),
+        ("Last 28 days", counts["28"]["builds"], counts["28"]["users"]),
     ]
     if now >= LAST_YEAR_FROM:
-        lines.append(f"    - in the last year: {counts['year']}")
-    lines.append(f"    - since December 3, 2026: {counts['since']}")
+        rows.append(("Last year", counts["year"]["builds"], counts["year"]["users"]))
+    rows.append(("All-time (since Dec 3, 2026)", counts["since"]["builds"], counts["since"]["users"]))
+    return rows
+
+
+def text_table(rows):
+    header = ("", "Builds", "Users")
+    name_w = max(len(header[0]), *(len(row[0]) for row in rows))
+    builds_w = max(len(header[1]), *(len(str(row[1])) for row in rows))
+    users_w = max(len(header[2]), *(len(str(row[2])) for row in rows))
+    lines = [TITLE, f"{header[0]:<{name_w}}  {header[1]:>{builds_w}}  {header[2]:>{users_w}}"]
+    for name, builds, users in rows:
+        lines.append(f"{name:<{name_w}}  {str(builds):>{builds_w}}  {str(users):>{users_w}}")
     return lines
 
 
@@ -130,45 +153,79 @@ def load_font(size, bold=False):
         return ImageFont.load_default()
 
 
-def render_png(lines, out_path):
+def render_png(rows, out_path):
     from PIL import Image, ImageDraw
 
-    heading_font = load_font(30, bold=True)
-    body_font = load_font(23)
-    pad = 28
+    header_font = load_font(24, bold=True)
+    body_font = load_font(22)
+    pad = 26
     bar = 8
-    heading_gap = 14
-    line_gap = 8
+    col_gap = 38
+    row_extra = 14
     bg = "#0e1116"
     accent = "#C80C02"
-    heading_color = "#ffffff"
+    header_color = "#ffffff"
     body_color = "#d6d6de"
+    rule_color = "#3a3f4b"
 
-    rows = []
-    for index, text in enumerate(lines):
-        font = heading_font if index == 0 else body_font
+    def measure(text, font):
+        if not text:
+            return 0, 0, 0
         bbox = font.getbbox(text)
-        rows.append((text, font, bbox[2] - bbox[0], bbox[3] - bbox[1], bbox[1]))
+        return bbox[1], bbox[2] - bbox[0], bbox[3] - bbox[1]
 
-    content_width = max(row[2] for row in rows)
-    width = max(440, content_width + bar + pad * 2)
-    height = pad
-    for index, row in enumerate(rows):
-        height += row[3]
-        if index < len(rows) - 1:
-            height += heading_gap if index == 0 else line_gap
-    height += pad
+    headers = ("", "Builds", "Users")
+    header_cells = [measure(text, header_font) for text in headers]
+    title_cell = measure(TITLE, header_font)
+    body_cells = [
+        [measure(name, body_font), measure(str(builds), body_font), measure(str(users), body_font)]
+        for name, builds, users in rows
+    ]
+
+    col_widths = [
+        max([header_cells[i][1]] + [row[i][1] for row in body_cells])
+        for i in range(3)
+    ]
+    header_height = max(cell[2] for cell in header_cells)
+    body_height = max(cell[2] for row in body_cells for cell in row)
+    header_row_h = header_height + row_extra
+    body_row_h = body_height + row_extra
+
+    col0_left = bar + pad
+    col1_right = col0_left + col_widths[0] + col_gap + col_widths[1]
+    col2_right = col1_right + col_gap + col_widths[2]
+    width = max(520, col2_right + pad, col0_left + title_cell[1] + pad)
+
+    title_row_h = title_cell[2] + 10
+    header_top = pad + title_row_h
+    rule_y = header_top + header_row_h + 2
+    body_top = rule_y + 12
+    height = body_top + body_row_h * len(rows) + pad
 
     image = Image.new("RGB", (width, height), bg)
     draw = ImageDraw.Draw(image)
     draw.rectangle([0, 0, bar - 1, height], fill=accent)
-    y = pad
-    for index, (text, font, _tw, th, top) in enumerate(rows):
-        color = heading_color if index == 0 else body_color
-        draw.text((bar + pad, y - top), text, font=font, fill=color)
-        y += th
-        if index < len(rows) - 1:
-            y += heading_gap if index == 0 else line_gap
+
+    def draw_cell(text, font, left, right, top, row_h, color, align_right):
+        top_offset, text_width, text_height = measure(text, font)
+        tx = (right - text_width) if align_right else left
+        ty = top + (row_h - text_height) // 2 - top_offset
+        draw.text((tx, ty), text, font=font, fill=color)
+
+    draw_cell(TITLE, header_font, col0_left, col0_left, pad, title_cell[2], header_color, False)
+    for index, text in enumerate(headers):
+        if not text:
+            continue
+        x = col0_left if index == 0 else (col1_right if index == 1 else col2_right)
+        draw_cell(text, header_font, x, x, header_top, header_row_h, header_color, index > 0)
+    draw.line([col0_left, rule_y, col2_right, rule_y], fill=rule_color, width=1)
+
+    for row_index, row in enumerate(rows):
+        row_top = body_top + row_index * body_row_h
+        cells = (row[0], str(row[1]), str(row[2]))
+        for index, text in enumerate(cells):
+            x = col0_left if index == 0 else (col1_right if index == 1 else col2_right)
+            draw_cell(text, body_font, x, x, row_top, body_row_h, body_color, index > 0)
 
     out = pathlib.Path(out_path)
     out.parent.mkdir(parents=True, exist_ok=True)
@@ -188,48 +245,67 @@ def self_test():
 
     now = dt.datetime(2028, 1, 15, 12, 0, tzinfo=dt.timezone.utc)
 
-    def issue(created, labels, **extra):
-        item = {"created_at": created, "labels": [{"name": name} for name in labels]}
+    def issue(created, labels, user="", **extra):
+        item = {
+            "created_at": created,
+            "labels": [{"name": name} for name in labels],
+            "user": {"login": user} if user else {},
+        }
         item.update(extra)
         return item
 
     fixture = [
-        issue("2028-01-14T12:00:00Z", ["firmware request"]),
-        issue("2027-12-20T12:00:00Z", ["firmware request"]),
-        issue("2027-11-01T12:00:00Z", ["firmware request"]),
-        issue("2026-12-05T12:00:00Z", ["firmware request"]),
-        issue("2026-12-01T12:00:00Z", ["firmware request"]),
-        issue("2028-01-13T12:00:00Z", ["firmware request", "invalid"]),
-        issue("2028-01-12T12:00:00Z", ["firmware request"], pull_request={"url": "x"}),
-        issue("2028-01-11T12:00:00Z", ["invalid"]),
-        issue("2028-01-10T12:00:00Z", ["firmware request", "question"]),
-        issue("2028-01-09T12:00:00Z", ["Firmware Request"]),
+        issue("2028-01-14T12:00:00Z", ["firmware request"], "alice"),
+        issue("2027-12-20T12:00:00Z", ["firmware request"], "bob"),
+        issue("2027-11-01T12:00:00Z", ["firmware request"], "carol"),
+        issue("2026-12-05T12:00:00Z", ["firmware request"], "alice"),
+        issue("2026-12-01T12:00:00Z", ["firmware request"], "dave"),
+        issue("2028-01-13T12:00:00Z", ["firmware request", "invalid"], "erin"),
+        issue("2028-01-12T12:00:00Z", ["firmware request"], "frank", pull_request={"url": "x"}),
+        issue("2028-01-11T12:00:00Z", ["invalid"], "grace"),
+        issue("2028-01-10T12:00:00Z", ["firmware request", "question"], "alice"),
+        issue("2028-01-09T12:00:00Z", ["Firmware Request"], "BOB"),
     ]
     counts = count_windows(fixture, now)
-    check("fixture counts", counts == {"7": 3, "28": 4, "year": 5, "since": 6}, counts)
+    expected_counts = {
+        "7": {"builds": 3, "users": 2},
+        "28": {"builds": 4, "users": 2},
+        "year": {"builds": 5, "users": 3},
+        "since": {"builds": 6, "users": 3},
+    }
+    check("fixture counts and unique users", counts == expected_counts, counts)
 
-    lines = stats_lines(counts, now)
-    expected = [
-        "Builds requested and built:",
-        "    - in the last 7 days: 3",
-        "    - in the last 28 days: 4",
-        "    - in the last year: 5",
-        "    - since December 3, 2026: 6",
+    rows = table_rows(counts, now)
+    expected_rows = [
+        ("Last 7 days", 3, 2),
+        ("Last 28 days", 4, 2),
+        ("Last year", 5, 3),
+        ("All-time (since Dec 3, 2026)", 6, 3),
     ]
-    check("lines include last year on 2028-01-15", lines == expected, lines)
+    check("table includes last year on 2028-01-15", rows == expected_rows, rows)
 
-    before = stats_lines({"7": 0, "28": 0, "year": 0, "since": 0},
-                         dt.datetime(2027, 12, 2, 23, 59, 59, tzinfo=dt.timezone.utc))
-    check("last-year line hidden before Dec 3, 2027",
-          not any("last year" in line for line in before), before)
-    edge = stats_lines({"7": 0, "28": 0, "year": 0, "since": 0},
-                       dt.datetime(2027, 12, 3, 0, 0, 0, tzinfo=dt.timezone.utc))
-    check("last-year line shown on Dec 3, 2027", any("last year" in line for line in edge), edge)
+    lines = text_table(rows)
+    check("text table title and header",
+          lines[0] == TITLE and lines[1].split() == ["Builds", "Users"], lines[:2])
+
+    zero_counts = {key: {"builds": 0, "users": 0} for key in ("7", "28", "year", "since")}
+    before = table_rows(zero_counts, dt.datetime(2027, 12, 2, 23, 59, 59, tzinfo=dt.timezone.utc))
+    check("last-year row hidden before Dec 3, 2027",
+          [row[0] for row in before] == ["Last 7 days", "Last 28 days", "All-time (since Dec 3, 2026)"],
+          before)
+    edge = table_rows(zero_counts, dt.datetime(2027, 12, 3, 0, 0, 0, tzinfo=dt.timezone.utc))
+    check("last-year row shown on Dec 3, 2027",
+          [row[0] for row in edge] == ["Last 7 days", "Last 28 days", "Last year", "All-time (since Dec 3, 2026)"],
+          edge)
+
+    no_user = count_windows([issue("2028-01-14T12:00:00Z", ["firmware request"])], now)
+    check("missing author counts the build but no user",
+          no_user["7"] == {"builds": 1, "users": 0}, no_user["7"])
 
     try:
         with tempfile.TemporaryDirectory() as tmp:
             out = pathlib.Path(tmp) / "cloud-builds.png"
-            size = render_png(lines, out)
+            size = render_png(rows, out)
             data = out.read_bytes()
             check("png signature", data[:8] == b"\x89PNG\r\n\x1a\n", data[:8])
             from PIL import Image
@@ -285,13 +361,13 @@ def main(argv=None):
             return 1
 
     counts = count_windows(issues, now)
-    lines = stats_lines(counts, now)
+    rows = table_rows(counts, now)
     try:
-        size = render_png(lines, args.out)
+        size = render_png(rows, args.out)
     except ImportError as exc:
         print(f"error: Pillow is required: {exc}", file=sys.stderr)
         return 1
-    print("\n".join(lines))
+    print("\n".join(text_table(rows)))
     print(f"wrote {args.out} ({size[0]}x{size[1]})")
     return 0
 

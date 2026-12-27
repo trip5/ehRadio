@@ -2,7 +2,8 @@ name: Cloud Build
 
 # An issue carries the text of two files, a workflow builds them, and the Pages deploy mirrors the
 # result into docs/custom/<issue>/. Nothing is committed and no release is used. The issue gets a
-# queued note first, then a second comment holding a flasher link that works for about a week.
+# queued note first, then a second comment holding a flasher link that works for about two weeks
+# (CUSTOM_KEEP_DAYS in build-deploy-page.yml, which is what prunes).
 #
 # One shot per issue: only the opening post is checked, and every outcome closes the issue, so a
 # rejection cannot be retried by editing or commenting - the reporter opens a new issue instead.

@@ -144,13 +144,13 @@ After completing a configuration using the [myoptions Generator](https://trip5.g
 there are options to copy or download `myoptions.h` and `platformio.ini` files.
 
 Important for saving your edits is to click `Copy Link`.
-The URL is rebuilt and copied to your clipboard. It contains your entire configuration.
+The URL is rebuilt and copied to your clipboard.
+This URL contains your entire configuration so it may be useful to paste it to a note for later re-use.
 
 Next to that is a `Build in the Cloud` button. With that, you can submit an "issue" to the ehRadio repository.
-After submission, your firmware will be built and a bot will post a special link to the online flasher with which you can flash your new firmware.
-Pay attention to the comments. The bot may need 10 to 20 minutes to build your firmware and reply.
-
-Your firmware link will expire in a week or so, depending on various factors.
+After submission, your firmware will be built (which takes about 10 to 20 minutes).
+Pay attention to the comments as a bot will reply with a special link to the online flasher when it is ready to flash.
+Your firmware link will expire in two weeks or so.
 
 No need to download and muck about with code at all!
 

@@ -1,7 +1,7 @@
 [
   {
     "name": "ESP32-S3-DevKitC-1 N4R2 (4MB Flash 2MB PSRAM)",
-    "env": "esp32_s3_n8r8",
+    "env": "esp32_s3_n4r2",
     "board": "esp32-s3-devkitc-1",
     "board_build.mcu": "esp32s3",
     "upload_speed": "921600",

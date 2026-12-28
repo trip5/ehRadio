@@ -1478,6 +1478,10 @@ function continueLoading(mode){
         loadLogoThen(function(){
           hideSpinner();
           ensureFunctionLoaded('initOnlineUpdateChecker', `script2.js`, function(){ initOnlineUpdateChecker(); });
+          // The generator link is its own file; show it if it lands after the page init
+          loadJS(`generatorurl.js`, function(){
+            if (typeof showGeneratorLink === 'function') showGeneratorLink();
+          });
         });
         applyCommonPageMeta();
       });

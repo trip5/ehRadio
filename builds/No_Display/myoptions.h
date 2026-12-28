@@ -39,7 +39,8 @@
 
 /* --- Firmware File --- */
 #define FIRMWARE "No_Display_no_display.bin" // "esp32_s3_n16r8", "esp32s3", "No_Display"
-#define FIRMWARE_NAME "no_display" // "https://trip5.github.io/ehRadio/myoptions/generator.html#~XZBba9tAEIX_ynKeEljTSHJdZ95krQrCuixaqUkoZfFlQwxuLKLUEIL_exh5LUyf9syZndv3if4ICiXWryCkRkfhxEQT5Y7L3XsyCUQZzOq5uAlmxUL83K_6FzEvFkKbOi5uIbHdgqCMtkWl0lywUm1RPEFixR2z0IgbnRSChXKbw9a9cd1mB_qNtExski-_8aua4TEPkOyHl0ToM-E5tWhKq_P46SLr9JeXZfrYeNlqL1T1UHrJC0JC7frVeu-Ecq4TZu9chz8Sm47XyWqrM_5vlE3M4Pfsxyyf-ZzXg93u-m6_-oDE-gOE8mDV6HSgTxidxdYkSxCCkJtxXGSmYiMajcpkbASQDMmqqm1A-OHDRZJzg5kP8zoB4fsZDZPhUk6eyXHElR4gIZhfUQSBx3qWIEx95YCUcH-NlcAbjWgJfMKIlzC9xK3m6PJ5AE2Y3l3TJkTc22MlRLzVmS0hDHCS2PxlZMPeTaoH39-h2zwfZry__XPjbf_ZJ4njwFxZo5lnjNPpCw"
+#define FIRMWARE_NAME "no_display"
+#define GENERATOR_URL "https://trip5.github.io/ehRadio/myoptions/generator.html#~XZBba9tAEIX_ynKeEljTSHJdZ95krQrCuixaqUkoZfFlQwxuLKLUEIL_exh5LUyf9syZndv3if4ICiXWryCkRkfhxEQT5Y7L3XsyCUQZzOq5uAlmxUL83K_6FzEvFkKbOi5uIbHdgqCMtkWl0lywUm1RPEFixR2z0IgbnRSChXKbw9a9cd1mB_qNtExski-_8aua4TEPkOyHl0ToM-E5tWhKq_P46SLr9JeXZfrYeNlqL1T1UHrJC0JC7frVeu-Ecq4TZu9chz8Sm47XyWqrM_5vlE3M4Pfsxyyf-ZzXg93u-m6_-oDE-gOE8mDV6HSgTxidxdYkSxCCkJtxXGSmYiMajcpkbASQDMmqqm1A-OHDRZJzg5kP8zoB4fsZDZPhUk6eyXHElR4gIZhfUQSBx3qWIEx95YCUcH-NlcAbjWgJfMKIlzC9xK3m6PJ5AE2Y3l3TJkTc22MlRLzVmS0hDHCS2PxlZMPeTaoH39-h2zwfZry__XPjbf_ZJ4njwFxZo5lnjNPpCw"
 #define ENABLE_UPDATER // enables online updates
 
 /* --- SPI Bus Pins --- */

@@ -64,7 +64,8 @@ Each contributor's `myoptions.h` must have firmware definitions in this format:
 ```cpp
 #elif defined(ESP32_S3_YOURBOARD)
   #define FIRMWARE "yourusername_your_board.bin" // "esp32_s3_n16r8", "ESP32-S3", "YourUserName"
-  #define FIRMWARE_NAME "Your Friendly Name" // "https://optional-url.com"
+  #define FIRMWARE_NAME "Your Friendly Name"
+  #define GENERATOR_URL "https://trip5.github.io/ehRadio/myoptions/generator.html#..."
   #define ARDUINO_ESP32S3_DEV
 ```
 
@@ -72,6 +73,8 @@ The comments after `FIRMWARE` are critical:
 - First field: board environment from `platformio.ini` (e.g., `"esp32_s3_n16r8"`)
 - Second field: chip family (e.g., `"ESP32-S3"`, `"ESP32"`, `"ESP32-C3"`)
 - Third field: contributor name, which must agree with the contributor folder (e.g., `"Trip5"`, `"Kasperaitis"`)
+
+`GENERATOR_URL` is optional and is the generator link the built device shows on its Update page; it is also the only source of the `releases.md` link. A URL written in a comment on `FIRMWARE_NAME` is not read.
 
 ### Naming rules (enforced)
 
@@ -88,7 +91,7 @@ Entries whose filename starts with `board_` are skipped (bare board binaries, no
 
 - Existing `### X Firmware` sections: entries are replaced inline; if X has no firmware data the section is removed entirely
 - New contributors not yet in `releases.md`: a new section is inserted before `### Add Yours`, sorted alphabetically
-- Entry format: `` [`fw_env.bin`](url) `` if a URL is provided in the `FIRMWARE_NAME` comment, else `` `fw_env.bin` ``
+- Entry format: `` [`fw_env.bin`](url) `` if the block carries a `GENERATOR_URL`, else `` `fw_env.bin` ``
 
 ### `firmware-info.json` naming
 

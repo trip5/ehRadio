@@ -149,6 +149,8 @@
   "btn_export": "Exportovat",
   "btn_firmware": "Firmware",
   "btn_format": "Formátovat",
+  "btn_generator_link": "Odkaz na generátor",
+  "btn_generator_link_2": "(zobrazuje konfiguraci)",
   "btn_index_loaded": "Načtený index",
   "btn_layout_editor": "Editor rozvržení",
   "btn_load_index": "Načíst index",

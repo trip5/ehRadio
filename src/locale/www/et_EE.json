@@ -149,6 +149,8 @@
   "btn_export": "Ekspordi",
   "btn_firmware": "Firmware",
   "btn_format": "Formateeri",
+  "btn_generator_link": "Generaatori link",
+  "btn_generator_link_2": "(näitab konfiguratsiooni)",
   "btn_index_loaded": "Indeks laetud",
   "btn_layout_editor": "Paigutuse redaktor",
   "btn_load_index": "Laadi indeks",

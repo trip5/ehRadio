@@ -110,10 +110,13 @@ def parse_myoptions_h(myoptions_path):
 
     Format expected:
       #define FIRMWARE "filename.bin" // "board_env", "chip_family", "Contributor"
-      #define FIRMWARE_NAME "Friendly Name" // "optional_url"
+      #define FIRMWARE_NAME "Friendly Name"
+      #define GENERATOR_URL "https://.../generator.html#..."   (optional, the device's link)
 
     chip_family may be either the platformio mcu (esp32s3) or the flasher spelling
     (ESP32-S3); mcu_to_chip_family() resolves both when the manifests are written.
+    GENERATOR_URL is the only source of the releases.md link: a URL left in a comment
+    on FIRMWARE_NAME is not read, so a config that has not been converted has none.
 
         Returns:
             firmwares          - list of 5-tuples (board_env, chip_family, fw_env, friendly_name, contributor)
@@ -126,7 +129,8 @@ def parse_myoptions_h(myoptions_path):
     url_map   = {}
 
     fw_pattern        = re.compile(r'#define\s+FIRMWARE\s+"([^"]+)"\s*//\s*"([^"]+)",\s*"([^"]+)",\s*"([^"]+)"')
-    name_pattern      = re.compile(r'#define\s+FIRMWARE_NAME\s+"([^"]+)"(?:\s*//\s*"([^"]*)")?')
+    name_pattern      = re.compile(r'#define\s+FIRMWARE_NAME\s+"([^"]+)"')
+    link_pattern      = re.compile(r'#define\s+GENERATOR_URL\s+"([^"]*)"')
     missing_name_envs = []
 
     fw_matches = list(fw_pattern.finditer(content))
@@ -151,12 +155,14 @@ def parse_myoptions_h(myoptions_path):
         nm       = name_pattern.search(after)
         if nm:
             friendly_name = nm.group(1)
-            url = nm.group(2) or ''
-            if url:
-                url_map[fw_env] = url
         else:
             friendly_name = fw_env
             missing_name_envs.append(fw_env)
+
+        # The link the device shows on its update page, and the releases.md link
+        lm = link_pattern.search(after)
+        if lm and lm.group(1):
+            url_map[fw_env] = lm.group(1)
 
         firmwares.append((board_env, chip_family, fw_env, friendly_name, contributor))
 
@@ -867,6 +873,8 @@ def main():
             all_firmwares.append(entry)
             if fw_env in url_map:
                 all_url_map[fw_env] = url_map[fw_env]
+            else:
+                print(f'  [!] No GENERATOR_URL for {fw_env}; its releases.md entry has no link')
             print(f'  {fw_env} - OK')
 
     if not all_firmwares:

@@ -149,6 +149,8 @@
   "btn_export": "ส่งออก",
   "btn_firmware": "เฟิร์มแวร์",
   "btn_format": "ฟอร์แมต",
+  "btn_generator_link": "ลิงก์เครื่องกำเนิดไฟฟ้า",
+  "btn_generator_link_2": "(แสดงการตั้งค่า)",
   "btn_index_loaded": "ดัชนีถูกโหลดแล้ว",
   "btn_layout_editor": "เครื่องมือจัดรูปแบบ",
   "btn_load_index": "โหลดดัชนี",

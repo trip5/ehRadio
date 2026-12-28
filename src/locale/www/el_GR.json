@@ -149,6 +149,8 @@
   "btn_export": "Εξαγωγή",
   "btn_firmware": "Firmware",
   "btn_format": "Μορφοποίηση",
+  "btn_generator_link": "Σύνδεσμος γεννήτριας",
+  "btn_generator_link_2": "(εμφανίζει τη διαμόρφωση)",
   "btn_index_loaded": "Δείκτης φορτωμένος",
   "btn_layout_editor": "Επεξεργαστής διάταξης",
   "btn_load_index": "Φόρτωση ευρετηρίου",

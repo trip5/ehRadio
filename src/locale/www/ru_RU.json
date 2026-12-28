@@ -149,6 +149,8 @@
   "btn_export": "Экспорт",
   "btn_firmware": "Прошивка",
   "btn_format": "Format",
+  "btn_generator_link": "Ссылка на Генератор",
+  "btn_generator_link_2": "(показать конфигурацию)",
   "btn_index_loaded": "Список загружен",
   "btn_layout_editor": "Редактор макетов",
   "btn_load_index": "Загрузить список",

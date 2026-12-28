@@ -149,6 +149,8 @@
   "btn_export": "Izvoz",
   "btn_firmware": "Firmver",
   "btn_format": "Format",
+  "btn_generator_link": "Generator veza",
+  "btn_generator_link_2": "(prikazuje konfiguraciju)",
   "btn_index_loaded": "Indeks učitano",
   "btn_layout_editor": "Uređivač rasporeda",
   "btn_load_index": "Indeks opterećenja",

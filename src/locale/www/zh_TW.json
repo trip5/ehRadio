@@ -149,6 +149,8 @@
   "btn_export": "匯出",
   "btn_firmware": "韌體",
   "btn_format": "格式化",
+  "btn_generator_link": "发电机链接",
+  "btn_generator_link_2": "（显示配置）",
   "btn_index_loaded": "已加载索引",
   "btn_layout_editor": "版面编辑器",
   "btn_load_index": "載入索引",

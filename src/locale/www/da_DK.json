@@ -149,6 +149,8 @@
   "btn_export": "Eksporter",
   "btn_firmware": "Firmware",
   "btn_format": "Formatér",
+  "btn_generator_link": "Link til generator",
+  "btn_generator_link_2": "(viser konfigurationen)",
   "btn_index_loaded": "Indeks indlæst",
   "btn_layout_editor": "Layouteditor",
   "btn_load_index": "Indlæs indeks",

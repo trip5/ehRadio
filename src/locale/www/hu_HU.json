@@ -149,6 +149,8 @@
   "btn_export": "Export",
   "btn_firmware": "Firmware",
   "btn_format": "Formázás",
+  "btn_generator_link": "Generátor-link",
+  "btn_generator_link_2": "(a konfigurációt mutatja)",
   "btn_index_loaded": "Index betöltve",
   "btn_layout_editor": "Elrendezés-szerkesztő",
   "btn_load_index": "Index betöltése",

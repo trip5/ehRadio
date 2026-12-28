@@ -149,6 +149,8 @@
   "btn_export": "تصدير",
   "btn_firmware": "البرنامج الثابت",
   "btn_format": "تهيئة",
+  "btn_generator_link": "رابط المولد",
+  "btn_generator_link_2": "(يعرض الإعدادات)",
   "btn_index_loaded": "تم تحميل الفهرس",
   "btn_layout_editor": "محرر التخطيط",
   "btn_load_index": "تحميل الفهرس",

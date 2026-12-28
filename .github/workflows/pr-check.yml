@@ -62,7 +62,11 @@ jobs:
           node builds/cloud_build_compress_test.mjs "$RUNNER_TEMP/body.md" \
             builds/test/myoptions.h builds/test/platformio.ini
           python builds/cloud_build.py --extract "$RUNNER_TEMP/body.md" --out "$RUNNER_TEMP/out"
-          diff builds/test/myoptions.h "$RUNNER_TEMP/out/myoptions.h"
+          # The test body's Firmware: line becomes GENERATOR_URL, so it is not part of the codec diff
+          grep -v '^#define GENERATOR_URL' "$RUNNER_TEMP/out/myoptions.h" > "$RUNNER_TEMP/out/stripped.h"
+          diff builds/test/myoptions.h "$RUNNER_TEMP/out/stripped.h"
+          grep -qx '#define GENERATOR_URL "https://trip5.github.io/ehRadio/myoptions/generator.html#~test"' \
+            "$RUNNER_TEMP/out/myoptions.h"
           diff builds/test/platformio.ini "$RUNNER_TEMP/out/platformio.ini"
           python - "$RUNNER_TEMP/body.md" <<'PY'
           import pathlib, sys, urllib.parse

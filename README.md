@@ -147,6 +147,9 @@ Important for saving your edits is to click `Copy Link`.
 The URL is rebuilt and copied to your clipboard.
 This URL contains your entire configuration so it may be useful to paste it to a note for later re-use.
 
+That link also travels inside the firmware as `GENERATOR_URL`, so the device itself remembers it:
+the WebUI's update page (`/update.html`) shows a **Generator Link** button that opens your own configuration again.
+
 Next to that is a `Build in the Cloud` button. With that, you can submit an "issue" to the ehRadio repository.
 After submission, your firmware will be built (which takes about 10 to 20 minutes).
 Pay attention to the comments as a bot will reply with a special link to the online flasher when it is ready to flash.
@@ -444,6 +447,7 @@ There are notes in the `libraries` folder regarding some of the "Frankenstein" o
 
 | Date       | Release Notes    |
 | ---------- | ---------------- |
+| 2026.12.28 | `GENERATOR_URL` travels inside builds |
 | 2026.12.26 | Generator updated, `network.cpp` fixes ([PR #321](https://github.com/trip5/ehRadio/pull/321)) |
 | 2026.12.20 | Generator updated (shorter URLs), ILI9488/9486 gamma fix added |
 | 2026.12.16 | Documentation updates (esp. RTC & Isolation), `platformio.ini` stages `data` files, fixes to: WebUI, buffer bar flicker, stream re-connect |

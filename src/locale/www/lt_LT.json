@@ -149,6 +149,8 @@
   "btn_export": "Eksportuoti",
   "btn_firmware": "Programinė įranga",
   "btn_format": "Formatuoti",
+  "btn_generator_link": "Generatoriaus nuoroda",
+  "btn_generator_link_2": "(rodo konfigūraciją)",
   "btn_index_loaded": "Įkeltas indeksas",
   "btn_layout_editor": "Maketavimo redaktorius",
   "btn_load_index": "Įkelti indeksą",

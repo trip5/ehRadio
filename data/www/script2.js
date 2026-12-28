@@ -93,7 +93,16 @@ function initControls(){
 
 // ===== Online update checker functionality for update.html =====
 
+// GENERATOR_URL arrives as generatorurl.js, which the standalone pages never load
+function showGeneratorLink() {
+  var el = getId('generator_link');
+  if (!el || typeof generatorUrl !== 'string' || generatorUrl === '') return;
+  el.href = generatorUrl;
+  el.classList.remove('hidden');
+}
+
 function initOnlineUpdateChecker() {
+  showGeneratorLink();
   if (onlineUpdCapable) {
     getId('check_online_update').classList.remove('hidden');
     getId('check_online_update').value = t('btn_check_online', 'Check for Online Update');

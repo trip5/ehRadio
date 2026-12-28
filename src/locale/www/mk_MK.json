@@ -149,6 +149,8 @@
   "btn_export": "Извоз",
   "btn_firmware": "Фермвер",
   "btn_format": "Форматирај",
+  "btn_generator_link": "Генераторска врска",
+  "btn_generator_link_2": "(прикажува конфигурација)",
   "btn_index_loaded": "Индекс вчитано",
   "btn_layout_editor": "Уредувач на распоред",
   "btn_load_index": "Вчитај индекс",

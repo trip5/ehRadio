@@ -149,6 +149,8 @@
   "btn_export": "صادر کردن",
   "btn_firmware": "میان‌افزار",
   "btn_format": "قالب‌بندی",
+  "btn_generator_link": "لینک ژنراتور",
+  "btn_generator_link_2": "(تنظیمات را نشان می‌دهد)",
   "btn_index_loaded": "شاخص بارگذاری شد",
   "btn_layout_editor": "ویرایشگر چیدمان",
   "btn_load_index": "بارگذاری فهرست",

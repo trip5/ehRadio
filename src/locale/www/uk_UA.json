@@ -149,6 +149,8 @@
   "btn_export": "Експортувати",
   "btn_firmware": "Прошивка",
   "btn_format": "Форматувати",
+  "btn_generator_link": "Посилання на генератор",
+  "btn_generator_link_2": "(показує конфігурацію)",
   "btn_index_loaded": "Індекс завантажено",
   "btn_layout_editor": "Редактор макету",
   "btn_load_index": "Завантажити індекс",

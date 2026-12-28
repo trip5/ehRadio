@@ -96,7 +96,7 @@ var gData = {
 };
 
 var gPioIni = '';  // platformio.ini template text
-var gVersion = '2026.20';   // bump with any behaviour change; generator.html carries it as ?v=
+var gVersion = '2026.21';   // bump with any behaviour change; generator.html carries it as ?v=
 var gCompact = false;       // the cloud-build request drops comments and the pin diagram
 var gPinErrors = 0;         // pins that would fail to build; gates the cloud build
 var gNameError = false;     // FIRMWARE_NAME under 7 chars; gates the cloud build
@@ -334,7 +334,7 @@ function buildPage() {
 function firmwareFileFields() {
   return [
     { define: 'FIRMWARE_NAME', type: 'text', optional: false, placeholder: FIRMWARE_NAME_DEFAULT,
-      comment: "your ehRadio's name; leave blank to use 'my firmware'" },
+      comment: "your ehRadio's name" },
     { define: 'BUILDER_NAME', type: 'text', optional: false, extended: true,
       label: 'Builder Name',
       comment: "the builder's folder name in builds folder, no spaces; writes the release FIRMWARE line, non-empty activates ENABLE_UPDATER" }
@@ -2126,8 +2126,15 @@ function outputNameSection(shareUrl) {
   var ctrl = findVisibleControl(def.define, null);
   if (ctrl) {
     out += outputLine(def.define, formatValue(firmwareNameValue(), def.type, def.define), def.comment);
+    out += outputGeneratorUrlLine(shareUrl);
   }
   return out;
+}
+
+// The device shows this link on its update page; the release pipeline reads it for releases.md
+function outputGeneratorUrlLine(shareUrl) {
+  return outputLine('GENERATOR_URL', formatValue(shareUrl, 'text', 'GENERATOR_URL'),
+    'the link to this configuration in the generator');
 }
 
 // The release pipeline parses these lines: spacing and the // are not cosmetic
@@ -2137,8 +2144,8 @@ function outputExtendedFirmwareBlock(title, shareUrl) {
   var out = sectionHeader(title || 'Firmware File');
   out += '#define FIRMWARE "' + builder + '_' + firmwareEnvName() + '.bin" // "' +
          (bd.env || '') + '", "' + boardMcu(bd) + '", "' + builder + '"\n';
-  out += '#define FIRMWARE_NAME "' + firmwareNameValue() + '" // "' +
-         shareUrl + '"\n';
+  out += '#define FIRMWARE_NAME "' + firmwareNameValue() + '"\n';
+  out += '#define GENERATOR_URL "' + shareUrl + '"\n';
   out += '#define ENABLE_UPDATER // enables online updates\n';
   return out;
 }
@@ -2717,7 +2724,7 @@ function padLeft(str, width) {
 // ============================================================
 // platformio.ini generation
 // ============================================================
-function generatePlatformioIni(shareUrl) {
+function generatePlatformioIni() {
   var bd = gData.boardData;
   if (!bd) return '; No board selected\n';
 
@@ -2725,8 +2732,8 @@ function generatePlatformioIni(shareUrl) {
   var firmwareName = firmwareNameValue();
   var envName = firmwareEnvName();
 
-  // Build the header using simple [radio_name] / [url] placeholder replacement
-  var header = buildPioHeader(firmwareName, shareUrl);
+  // Build the header using simple [radio_name] placeholder replacement
+  var header = buildPioHeader(firmwareName);
 
   // Board section
   var boardSection = buildBoardSection_pio(bd);
@@ -2737,11 +2744,11 @@ function generatePlatformioIni(shareUrl) {
   return header + boardSection + envSection;
 }
 
-function buildPioHeader(firmwareName, shareableUrl) {
-  // Simple placeholder replacement - preserves template exactly as written
+function buildPioHeader(firmwareName) {
+  // The link lives in myoptions.h now; [url] stays in the template for cloud_build.py
   return gPioIni
-    .replace('[radio_name]', firmwareName)
-    .replace('[url]', shareableUrl || window.location.href.split('#')[0]);
+    .replace(/^; \[url\]\r?\n/m, '')
+    .replace('[radio_name]', firmwareName);
 }
 
 function buildBoardSection_pio(bd) {
@@ -2910,7 +2917,7 @@ function getFile(type) {
     if (type === 'options') {
       downloadFile('myoptions.h', generateOptionsH(urls.canonical));
     } else {
-      downloadFile('platformio.ini', generatePlatformioIni(urls.canonical));
+      downloadFile('platformio.ini', generatePlatformioIni());
     }
     window.location.href = urls.local;
   });
@@ -2918,7 +2925,7 @@ function getFile(type) {
 
 function copyFile(type) {
   shareUrls().then(function(urls) {
-    var content = type === 'options' ? generateOptionsH(urls.canonical) : generatePlatformioIni(urls.canonical);
+    var content = type === 'options' ? generateOptionsH(urls.canonical) : generatePlatformioIni();
     navigator.clipboard.writeText(content).then(function() {
       window.location.href = urls.local;
       showAlert('info', type === 'options' ? 'myoptions.h copied to clipboard!' : 'platformio.ini copied to clipboard!', 2500);

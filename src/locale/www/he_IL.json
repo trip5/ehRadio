@@ -149,6 +149,8 @@
   "btn_export": "ייצוא",
   "btn_firmware": "קושחה",
   "btn_format": "פורמט",
+  "btn_generator_link": "קישור לגנרטור",
+  "btn_generator_link_2": "(מציג את התצורה)",
   "btn_index_loaded": "האינדקס נטען",
   "btn_layout_editor": "עורך פריסה",
   "btn_load_index": "טען אינדקס",

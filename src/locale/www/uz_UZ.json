@@ -149,6 +149,8 @@
   "btn_export": "Eksport",
   "btn_firmware": "Qattiq dasturiy ta'minot",
   "btn_format": "Formatlash",
+  "btn_generator_link": "Generator havolasi",
+  "btn_generator_link_2": "(sozlamalarni ko'rsatadi)",
   "btn_index_loaded": "Indeks yuklandi",
   "btn_layout_editor": "Joylashuv muharriri",
   "btn_load_index": "Indeksni yuklash",

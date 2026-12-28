@@ -149,6 +149,8 @@
   "btn_export": "Eksport",
   "btn_firmware": "Fastvare",
   "btn_format": "Formater",
+  "btn_generator_link": "Generatorlenke",
+  "btn_generator_link_2": "(viser konfigurasjonen)",
   "btn_index_loaded": "Indeks lastet",
   "btn_layout_editor": "Layoutredigerer",
   "btn_load_index": "Last inn indeks",

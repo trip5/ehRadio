@@ -149,6 +149,8 @@
   "btn_export": "Експорт",
   "btn_firmware": "Фърмуер",
   "btn_format": "Форматирай",
+  "btn_generator_link": "Връзка към генератора",
+  "btn_generator_link_2": "(показва конфигурацията)",
   "btn_index_loaded": "Зареден индекс",
   "btn_layout_editor": "Редактор на оформлението",
   "btn_load_index": "Зареди индекс",

@@ -83,6 +83,9 @@
 - Board/profile selector and hardware wiring table.
 - Sets many user defaults that flow into `config_t` via macros.
 - Enables/disables many runtime features by compile-time macro presence.
+- `GENERATOR_URL` (optional) is the configuration link the generator writes under `FIRMWARE_NAME`. It is the
+  only source of the `releases.md` link in `prepare_releases.py`, and the device serves it to the update
+  page as `/generatorurl.js`. A URL left in a comment on `FIRMWARE_NAME` is not read.
 
 ### myoptions generator (`docs/myoptions/generator.html`, `generator.js`)
 - **Separate license.** These two files are **not** under the repo's GPLv3; see
@@ -133,8 +136,12 @@
   default-select entry is disabled.
 - **Async share URL.** `stateHash()`, `buildShareUrl()`, `buildLocalUrl()` and `updateAddressBar()`
   return promises; `shareUrls()` computes the hash once per action, and
-  `generateOptionsH(shareUrl)`, `generatePlatformioIni(shareUrl)` and
-  `assembleRequest(template, parts, shareUrl)` take the precomputed link.
+  `generateOptionsH(shareUrl)` and `assembleRequest(template, parts, shareUrl)` take the precomputed link.
+- **The link is a define, not a comment or an ini line.** Both full myoptions.h outputs (the old-style
+  section and `outputExtendedFirmwareBlock()`) write `#define GENERATOR_URL "<shareUrl>"` under
+  `FIRMWARE_NAME`; the compact cloud-build request block still carries `FIRMWARE_NAME` only. The generated
+  `platformio.ini` no longer substitutes `[url]`: `buildPioHeader()` strips the template's `; [url]` line,
+  because `builds/generator/platformio.ini` keeps it for `cloud_build.py`, which stamps the issue URL there.
 - **Measured sizes (2026-12-20, 9 embedded links):** legacy 16,208 chars; deflate-raw 8,115;
   deflate-raw + `cm`/name slimming 7,298; LZString 10,960 (rejected - no library bundled). The
   Another-Taipan sample link is 1,550 -> 689 chars in the page.
@@ -185,6 +192,13 @@
   `#ifndef myoptions_h` guard, may not `#include`, `#include_next` or `#pragma`, and has `#define FIRMWARE` and
   `#define ENABLE_UPDATER` **stripped** - a cloud build has no online updater, and `options.h` #errors if the pair is
   split. The asset name is `<github-user>_<env>_<issue>.bin`.
+- **`GENERATOR_URL` is injected from the issue, not carried in the request.** `cloud_build.py --extract` reads
+  the body's `Firmware:` line, accepts only an `http(s)://` URL of URL-safe characters, and inserts
+  `#define GENERATOR_URL "<link>"` under `FIRMWARE_NAME` (else under the `#define myoptions_h` guard),
+  replacing any it already has. No line, or an unusable link, means no injection and `options.h`'s `""`
+  fallback. `STRIPPED_DEFINES` keeps the define, so the built device can offer its own Generator Link; putting
+  a 2 KB link in the request instead would spend the `CLOUD_BUILD_MAX_URL` budget. The pr-check codec job
+  diffs the extraction with that line filtered out and greps the exact injected line.
 - **A cloud build waits for the release pipeline.** Before resolving a tag, the build job polls
   `actions/workflows/<wf>/runs` and waits while `build-release-firmware.yml`, `update-builds-in-release.yml` or
   `build-deploy-page.yml` has a run that is not completed. Resolving a tag mid-publish, or stacking a deploy on a

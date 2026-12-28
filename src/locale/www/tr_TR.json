@@ -149,6 +149,8 @@
   "btn_export": "Dışa aktar",
   "btn_firmware": "Ürün Yazılımı",
   "btn_format": "Biçimlendir",
+  "btn_generator_link": "Jeneratör Bağlantısı",
+  "btn_generator_link_2": "(yapılandırmayı gösterir)",
   "btn_index_loaded": "Dizin Yüklendi",
   "btn_layout_editor": "Düzen Düzenleyicisi",
   "btn_load_index": "İndeksi yükle",

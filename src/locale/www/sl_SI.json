@@ -149,6 +149,8 @@
   "btn_export": "Izvozi",
   "btn_firmware": "Vdelana programska oprema",
   "btn_format": "Formatiraj",
+  "btn_generator_link": "Povezava do generatorja",
+  "btn_generator_link_2": "(prikaže konfiguracijo)",
   "btn_index_loaded": "Indeks je naložen",
   "btn_layout_editor": "Urejevalnik postavitve",
   "btn_load_index": "Naloži indeks",

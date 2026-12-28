@@ -149,6 +149,8 @@
   "btn_export": "Exportera",
   "btn_firmware": "Firmware",
   "btn_format": "Formatera",
+  "btn_generator_link": "Länk till generatorn",
+  "btn_generator_link_2": "(visar konfigurationen)",
   "btn_index_loaded": "Index laddat",
   "btn_layout_editor": "Layoutredigerare",
   "btn_load_index": "Ladda index",

@@ -149,6 +149,8 @@
   "btn_export": "Exportă",
   "btn_firmware": "Firmware",
   "btn_format": "Formatează",
+  "btn_generator_link": "Link către generator",
+  "btn_generator_link_2": "(afișează configurația)",
   "btn_index_loaded": "Index încărcat",
   "btn_layout_editor": "Editor de layout",
   "btn_load_index": "Încărcați indexul",

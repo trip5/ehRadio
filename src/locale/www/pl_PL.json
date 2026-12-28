@@ -149,6 +149,8 @@
   "btn_export": "Eksportuj",
   "btn_firmware": "Oprogramowanie układowe",
   "btn_format": "Formatuj",
+  "btn_generator_link": "Link do generatora",
+  "btn_generator_link_2": "(pokazuje konfigurację)",
   "btn_index_loaded": "Załadowany indeks",
   "btn_layout_editor": "Edytor układu",
   "btn_load_index": "Wczytaj indeks",

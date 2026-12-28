@@ -1986,6 +1986,16 @@ void handleNotFound(AsyncWebServerRequest * request) {
     request->send(response);
     return;
   }
+  if (request->url() == "/generatorurl.js") {
+    // Compile-time literal: no buffer, so the link may be any length.
+    static const char genurljs[] = "var generatorUrl=\"" GENERATOR_URL "\";\n";
+    AsyncWebServerResponse *response = request->beginResponse(200, "application/javascript", genurljs);
+    response->addHeader("Cache-Control", "no-cache, no-store, must-revalidate");
+    response->addHeader("Pragma", "no-cache");
+    response->addHeader("Expires", "0");
+    request->send(response);
+    return;
+  }
   if (request->url() == "/visuals.json") {
     // Which visualisers this build can actually draw, as an id -> label map for the WebUI select.
     // The ids are vuStyle_e, the same numbers that travel in vustyle=<n> and come back in GETSCREEN,
@@ -2046,6 +2056,7 @@ void handleNotFound(AsyncWebServerRequest * request) {
     request->send(response);
     return;
   }
+
   if (request->url() == "/conf.js") {
     // The editor's build constants and feature flags, in the shape /variables.js already uses.  The page
     // labels a number with the conf file's own macro from these and validates against the panel size, so

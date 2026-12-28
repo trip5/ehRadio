@@ -149,6 +149,8 @@
   "btn_export": "내보내기",
   "btn_firmware": "펌웨어",
   "btn_format": "포맷",
+  "btn_generator_link": "발전기 링크",
+  "btn_generator_link_2": "(구성 정보 표시)",
   "btn_index_loaded": "색인 로드됨",
   "btn_layout_editor": "레이아웃 편집기",
   "btn_load_index": "인덱스 로드",

@@ -149,6 +149,8 @@
   "btn_export": "Xuất",
   "btn_firmware": "Phần sụn",
   "btn_format": "Định dạng",
+  "btn_generator_link": "Liên kết máy phát điện",
+  "btn_generator_link_2": "(hiển thị cấu hình)",
   "btn_index_loaded": "Chỉ số đã được tải",
   "btn_layout_editor": "Trình chỉnh sửa bố cục",
   "btn_load_index": "Tải chỉ mục",

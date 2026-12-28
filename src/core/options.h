@@ -1129,6 +1129,10 @@ or examine the examples in builds/trip5 and make your own!
 #ifndef FILESURL
   #define FILESURL GITHUBURL "/releases/download/" RADIOVERSION "/" // + FILE for LittleFS files (this version)
 #endif
+// a link to the online generator: https://trip5.github.io/ehRadio/myoptions/generator.html/... (must be defined even if blank)
+#ifndef GENERATOR_URL
+  #define GENERATOR_URL ""
+#endif
 
 /* OTA Updates: only used if FIRMWARE is defined as it is in Trip5's automatic Github builds */
 #ifdef ENABLE_UPDATER // if this is defined, enables online updates

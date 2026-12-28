@@ -149,6 +149,8 @@
   "btn_export": "Flytja út",
   "btn_firmware": "Fastbúnaður",
   "btn_format": "Format",
+  "btn_generator_link": "Tengill á rafali",
+  "btn_generator_link_2": "(sýnir stillingar)",
   "btn_index_loaded": "Vísitalan hlaðin",
   "btn_layout_editor": "Uppsetningarritill",
   "btn_load_index": "Hlaða inn vísitölu",

@@ -149,6 +149,8 @@
   "btn_export": "Exportar",
   "btn_firmware": "Firmware",
   "btn_format": "Formatar",
+  "btn_generator_link": "Link do gerador",
+  "btn_generator_link_2": "(mostra a configuração)",
   "btn_index_loaded": "Índice carregado",
   "btn_layout_editor": "Editor de layout",
   "btn_load_index": "Carregar índice",

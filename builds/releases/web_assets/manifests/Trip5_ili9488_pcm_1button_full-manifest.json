@@ -1,6 +1,6 @@
 {
-  "name": "ehRadio - Big Color Screen with 1-Button (Full)",
-  "version": "2026.12.26",
+  "name": "ehRadio - ili9488_pcm_1button_full",
+  "version": "2026.12.29",
   "funding_url": "https://github.com/sponsors/trip5",
   "builds": [
     {

@@ -1,13 +1,7 @@
 {
   "project": "ehRadio",
-  "version": "2026.12.26",
+  "version": "2026.12.29",
   "variants": [
-    {
-      "name": "Another-Taipan Taipan_streamer_1",
-      "manifest": "manifests/Another-Taipan_taipan_streamer_1-manifest.json",
-      "description": "ehRadio - Another-Taipan_taipan_streamer_1",
-      "board": "esp32_s3_n16r8"
-    },
     {
       "name": "No_Display no_display",
       "manifest": "manifests/No_Display_no_display-manifest.json",
@@ -15,45 +9,45 @@
       "board": "esp32_s3_n16r8"
     },
     {
-      "name": "Trip5 Big Color Screen with 1-Button",
+      "name": "Trip5 es3c28p",
+      "manifest": "manifests/Trip5_es3c28p-manifest.json",
+      "description": "ehRadio - Trip5_es3c28p",
+      "board": "es3c28p"
+    },
+    {
+      "name": "Trip5 ili9488_pcm_1button",
       "manifest": "manifests/Trip5_ili9488_pcm_1button-manifest.json",
       "description": "ehRadio - Trip5_ili9488_pcm_1button",
       "board": "esp32_s3_n16r8"
     },
     {
-      "name": "Trip5 Big Color Screen with 1-Button (Full)",
+      "name": "Trip5 ili9488_pcm_1button_full",
       "manifest": "manifests/Trip5_ili9488_pcm_1button_full-manifest.json",
       "description": "ehRadio - Trip5_ili9488_pcm_1button_full",
       "board": "esp32_s3_n16r8"
     },
     {
-      "name": "Trip5 Color Screen with 1-Button",
-      "manifest": "manifests/Trip5_st7735_pcm_1button-manifest.json",
-      "description": "ehRadio - Trip5_st7735_pcm_1button",
-      "board": "esp32_s3_n16r8"
-    },
-    {
-      "name": "Trip5 ES3C28P",
-      "manifest": "manifests/Trip5_es3c28p-manifest.json",
-      "description": "ehRadio - Trip5_es3c28p",
-      "board": "esp32_s3_n16r8"
-    },
-    {
-      "name": "Trip5 OLED with 1-Button",
+      "name": "Trip5 sh1106_pcm_1button",
       "manifest": "manifests/Trip5_sh1106_pcm_1button-manifest.json",
       "description": "ehRadio - Trip5_sh1106_pcm_1button",
       "board": "esp32_s3_n16r8"
     },
     {
-      "name": "Trip5 OLED with 3-Buttons",
+      "name": "Trip5 sh1106_pcm_remote",
+      "manifest": "manifests/Trip5_sh1106_pcm_remote-manifest.json",
+      "description": "ehRadio - Trip5_sh1106_pcm_remote",
+      "board": "esp32_s3_n16r8"
+    },
+    {
+      "name": "Trip5 sh1106_vs1053_3buttons",
       "manifest": "manifests/Trip5_sh1106_vs1053_3buttons-manifest.json",
       "description": "ehRadio - Trip5_sh1106_vs1053_3buttons",
       "board": "esp32_s3_n16r8"
     },
     {
-      "name": "Trip5 OLED with Remote",
-      "manifest": "manifests/Trip5_sh1106_pcm_remote-manifest.json",
-      "description": "ehRadio - Trip5_sh1106_pcm_remote",
+      "name": "Trip5 st7735_pcm_1button",
+      "manifest": "manifests/Trip5_st7735_pcm_1button-manifest.json",
+      "description": "ehRadio - Trip5_st7735_pcm_1button",
       "board": "esp32_s3_n16r8"
     }
   ]

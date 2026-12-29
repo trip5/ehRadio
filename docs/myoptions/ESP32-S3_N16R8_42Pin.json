@@ -24,6 +24,10 @@
     "right_pins": [ "G", "1", "2", "43", "44", "42", "41", "40", "39", "38", "37", "36", "35", "0", "45", "48", "47", "21", "14", "13", "5V" ],
     "image": "ESP32-S3_N16R8_42Pin.jpg",
     "info": "A 42-Pin Board variant similar to the DevKitC-1",
-    "url": "https://docs.espressif.com/projects/esp-dev-kits/en/latest/esp32s3/esp32-s3-devkitc-1/index.html"
+    "urls": [{
+      "Espressif docs": "https://docs.espressif.com/projects/esp-dev-kits/en/latest/esp32s3/esp32-s3-devkitc-1/index.html",
+      "ESPboards info": "https://www.espboards.dev/esp32/esp32-s3-devkitm-1/",
+      "Mischianti datasheet": "https://mischianti.org/esp32-s3-devkitc-1-high-resolution-pinout-and-specs/"
+    }]
   }
 ]

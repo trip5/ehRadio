@@ -447,7 +447,7 @@ There are notes in the `libraries` folder regarding some of the "Frankenstein" o
 
 | Date       | Release Notes    |
 | ---------- | ---------------- |
-| 2026.12.28 | `GENERATOR_URL` travels inside builds |
+| 2026.12.29 | Generator updated, `GENERATOR_URL` travels inside builds |
 | 2026.12.26 | Generator updated, `network.cpp` fixes ([PR #321](https://github.com/trip5/ehRadio/pull/321)) |
 | 2026.12.20 | Generator updated (shorter URLs), ILI9488/9486 gamma fix added |
 | 2026.12.16 | Documentation updates (esp. RTC & Isolation), `platformio.ini` stages `data` files, fixes to: WebUI, buffer bar flicker, stream re-connect |

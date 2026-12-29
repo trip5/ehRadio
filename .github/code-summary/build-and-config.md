@@ -99,7 +99,12 @@
   official page and `LICENSE.txt`. It is a visible deterrent, not a lock: the JS is public.
 - **State URL.** `serializeState()` -> JSON -> `deflate-raw` + base64url with a leading `~` when
   `CompressionStream` exists; otherwise the exact legacy `encodeURIComponent(base64(JSON))` is written
-  so an older page can still open it. The optional `*` extended-mode marker comes before `~`.
+  so an older page can still open it. Two lock prefixes come before the payload: `*` and `&`, `*`
+  first. `*` is input-only (the writer never emits it); `&` is written while multi mode holds one
+  environment and dropped at two or more, where the `envs` array marks the payload itself. `sv: 3`
+  is written in every link this generator makes; `sv` is a mark, not state - the reader decides
+  multi by the presence of `envs`, so the `sv: 2` links written before multi still load, and
+  `normalizeStateForDiff()` deletes `sv` on both sides so they still report a match.
 - **Backward compatibility.** Legacy links (no `~`) still decode through
   `decodeStateFragment()`; `recoverStateFromHash()` (cut-short repair) runs only for them. A truncated
   `~` link is undecodable by design. `normalizeStateForDiff()` maps legacy `co`/`cd` + `v` to the new
@@ -109,6 +114,96 @@
 - **New state shape.** `cm` replaces `co` + `cd` and carries the control value, or boolean `true` for
   pins and flags; a unique display/audio define omits its duplicate `dn`/`an` name. The decoder
   accepts both shapes.
+- **Multi-environment builds.** `&` in the fragment (or a payload with two or more `envs`) turns on
+  multi mode: `buildPageWith(count)` builds one `.env-column` per environment inside `#env-columns`
+  under a shared Builder box, and every DOM lookup goes through `genEl()`/`genOne()`/`genAll()` -
+  scoped to `gActiveCol` (`withCol()`), falling back to `document` - with `bindColEvents()` giving a
+  column's handlers that scope in the capture phase. `addColumnDom(position)` inserts a column at a
+  position in `gCols` and `#env-columns`. `+` clones the source board and the User Defaults only
+  (`defaultsStateOf()`), FIRMWARE_NAME blank; `−` removes a column; both work in place and **leave
+  the address bar alone** - the bottom buttons serialise the live page (`shareUrls()` ->
+  `stateHash()`), so an F5 before one discards them like any other edit. `−` is hidden with one
+  column and only the buttons hide with `+`/`−` - the `.env-nav` row holds FIRMWARE_NAME. Duplicate
+  normalised env names (`envNameKey()`) set `gNameError`. `applyEnvMode()` is a **page-level**
+  toggle and runs its body under `withCol(null, …)`: called from a column handler its `genAll()`
+  calls would otherwise touch only the clicked column's buttons (a new column kept its hidden `−`).
+- **Paste-to-import.** Enter in a column's FIRMWARE_NAME passes the text to `pastedFragment()`
+  (everything after the first `#`, else the whole text, with `*`/`&` stripped) and
+  `decodeStateFragment()`. A state that decodes and carries no `envs` array replaces that column
+  (`importColumnState()` -> `addColumnDom(idx)` + `applyEnvState()`); a multi link or plain text is
+  left as an ordinary name. The pasted link's `by`/`eu` are ignored. Multi mode shows a `.name-hint`
+  line under the name warning saying so; single mode keeps the hint hidden.
+- **User Defaults Copy All / Paste All (multi only).** A `.defaults-nav` row under the section
+  heading holds two `.env-btn` circles with `.env-btn-label` text: "Copy All" (U+1F5D0, the glyph
+  `webui_tool.html`'s clipbtn uses) and "Paste All" (U+21A7). `copyDefaults()` stashes
+  `defaultsStateOf(serializeEnvState())` - the same `{ cd, cm }` slice `+` clones - in the
+  page-local `gDefaultsStash`, and `refreshDefaultsNav()` adds `.armed` to every nav; until then the
+  paste group is `visibility: hidden` so it keeps its space. `pasteDefaults()` unchecks every
+  `input[data-def-item]` in `#defaults-section`, hides its `.default-item-ctrl`, then runs
+  `applyStateNew({ cd, cm })` so the existing state code checks and fills the items; `updatePreview()`
+  follows. Hover brightens through `.env-btn:hover`, and
+  `.defaults-nav:has(.defaults-paste:hover) .defaults-copy` brightens copy while paste is hovered.
+- **Move environments (multi only).** A `.env-move` row under FIRMWARE_NAME holds
+  `button.env-btn.move-left` (U+2190), a "Move" label and `.move-right` (U+2192);
+  `moveEnvColumn(col, dir)` moves the column's root and its `gCols` entry together, so the visual
+  order and the state / platformio env order stay the same thing. `applyEnvModeNow()` hides the row
+  in single mode and puts `.invisible` on `←` for the first column and on `→` for the last
+  (`visibility: hidden`, so the row does not shift).
+- **Column layout.** `--col-w: calc(min(100vw, 960px) - 80px)` is the single-environment column
+  width; in multi `#content` becomes `width: max-content` so the **page** scrolls sideways, and
+  `#content.multi > :not(#gen-root)` plus `#builder-section` keep one column width, centred over the
+  strip. `.env-columns.multi` is a grid (`grid-auto-flow: column`, `repeat(var(--env-count), var(--col-w))`
+  columns, `repeat(var(--env-rows), auto)` rows, both set by `applyEnvMode()`) and `.env-column` is
+  `display: contents`, so the Nth child of every column is the same row and the same section lines
+  up across environments. Every column adds the same children in the same order (an extra or missing
+  one would shift the rows). Each column ends with its own `.preview-section` / `.preview-text`
+  (`buildColumnPreview()`): multi shows those, single mode keeps the global `#preview-section` below
+  the buttons; `updatePreview()` follows `_multiMode`, not the column count.
+- **State shape and links.** One environment is the flat payload (plus `by`/`eu` when a
+  builder is set) with `&` on the fragment; two or more are `{ by?, eu?, envs: [...] }`.
+  `serializeEnvState()` is the per-environment payload and `envShareUrls()` encodes one `sv: 2` link
+  per column for that block's `GENERATOR_URL`, while the multi `myoptions.h` header carries the multi
+  link. A `by` with no `eu` is a pre-checkbox link and reads as `eu: true`; `eu: false` is written
+  whenever a builder exists and the checkbox is off. `normalizeStateForDiff()` and
+  `stateDiffKeys()` walk `envs[]` for the debug panel, and `by` without `eu` normalises to `true` on
+  both sides so old links still report a match.
+- **Builder box and rule B.** The shared Builder box (`#builder-section`) sits above the columns and
+  shows with `*`, `&`, an existing builder or a ticked checkbox; `Enable Updater` (`#enable-updater`)
+  needs `*`. A Builder Name writes the release `FIRMWARE` line and its three-field comment in every
+  environment; the checkbox adds `#define ENABLE_UPDATER` once below the `CHECK options.h` banner plus
+  the OTA comment under each `FIRMWARE` line; ticking it without a builder sets `gNameError`.
+  Name-level errors disable the Get/Copy file buttons; pin errors keep gating only the cloud build.
+- **Multi output.** Two or more environments write `generateOptionsH(shareUrl, envUrls)` as
+  `#if defined(<GUARD>)` blocks indented two spaces, a blank line before `#endif // <GUARD>` and one
+  between blocks, after the multi header comments and `multiEnvDebugBlock()` (`#undef` + `#error`
+  for the first guard, every guard as `//#define`). One environment writes today's unwrapped file
+  even from an `&` link, ending with two comment lines that tell a reader of the file how to reach
+  multi mode (`// Activate multi-environment mode … inserting an ampersand (&) …` and the
+  `#~7Z` -> `#&~7Z` example) above `#endif // myoptions_h`; the compact cloud-build request and the
+  multi file do not carry them.
+  `generatePlatformioIni()` dedupes board sections by the settings they emit
+  (`boardSectionSignature()`): identical settings share one `[<env>]`, a clash gets `_1`, `_2` in the
+  section, `extends`, `${...build_flags}` and the FIRMWARE comment; the header becomes
+  `; <Builder>'s Radios` when a builder is set; `-D` flags are uppercase in every build; one
+  `; RADIO FIRMWARES` banner covers all env sections. `builds/prepare_releases.py` reads every
+  `#define FIRMWARE` in a file, so a multi `myoptions.h` yields one firmware per block with the
+  first comment field as its board environment.
+- **Board JSON: `urls`, and the pin table.** A board file may carry
+  `"urls": [{ "Label": "https://…", … }]` - an array of label/link objects rendered by
+  `updateBoardImageArea()` under the board image, one `<a class="board-url-link">` per entry on its
+  own line with the label as its text (http/https only; a legacy `"url"` string still renders as
+  the single "click here for more information" link). `urls`, `url`, `image`, `info`, `left_pins`,
+  `right_pins`, `default_pins`, `default_selects`, `spi`, `valid_pins` and `safe_pins` are skipped
+  by `buildBoardSection_pio()` and by `boardSectionSignature()`, so they never reach `platformio.ini`
+  or split a shared board section. `buildPinDiagram()` draws the ASCII diagram from `left_pins` /
+  `right_pins`, then lists **used** pins that are not in those lists (or all used pins when the
+  board has no lists, as on the ES3C28P) as a `Pin  Function` table under the diagram - so a board
+  needs no `other_pins` field; a pin appears there only once a visible pin input uses it.
+- **Buttons and cloud builds.** One environment keeps the row in `#buttons-area2` with
+  `#cloud-build-btn`; multi hides it and shows `#multi-buttons-area` under the JSON panel with
+  all-environment Get/Copy and Copy Link / Copy Local Link only, and no note about cloud builds
+  being single-environment (the cloud button is disabled and out of sight). `requestCloudBuild()`,
+  `generateOptionsHCompact()` and `generatePlatformioIniCompact()` stay single-environment.
 - **Unknown payload keys are ignored, not preserved.** A link from a fork or older generator can carry
   defines/items not in this folder's JSON. `applyStateNew()` finds no matching DOM control and does
   nothing; `serializeState()` rewrites the URL without them; `updateJsonDebug()` still shows them in the

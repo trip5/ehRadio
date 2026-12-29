@@ -21,6 +21,10 @@
     "right_pins": [ "23", "22", "1", "3", "21", "19", "18", "5", "17", "16", "4", "2", "15", "G", "3V3" ],
     "image": "ESP32-DevKit-V1_30Pin.jpg",
     "info": "An alternate / DOIT version of the ESP32 Dev Board",
-    "url": "https://docs.espressif.com/projects/esp-dev-kits/en/latest/esp32/esp32-devkitc/index.html"
+    "urls": [{
+      "Espressif docs": "https://docs.espressif.com/projects/esp-dev-kits/en/latest/esp32/esp32-devkitc/index.html",
+      "ESPboards info": "https://www.espboards.dev/esp32/esp32doit-devkit-v1/",
+      "Mischianti datasheet": "https://mischianti.org/doit-esp32-dev-kit-v1-high-resolution-pinout-and-specs/"
+    }]
   }
 ]

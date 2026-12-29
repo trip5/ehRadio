@@ -57,7 +57,15 @@
     .name-warning.muted {
       color: #aaa;
     }
+    .name-hint {
+      text-align: center;
+      color: #888;
+      font-size: 0.85rem;
+      font-style: italic;
+      margin-top: 6px;
+    }
     #content {
+      --col-w: calc(min(100vw, 960px) - 80px);
       width: 100%;
       max-width: 960px;
       min-width: 600px;
@@ -65,6 +73,17 @@
       box-sizing: border-box;
       margin: 0 auto;
       position: relative;
+    }
+    /* Multi: the page scrolls, the chrome stays one column wide */
+    #content.multi {
+      width: max-content;
+      max-width: none;
+    }
+    #content.multi > :not(#gen-root),
+    #content.multi #builder-section {
+      width: var(--col-w);
+      margin-left: auto;
+      margin-right: auto;
     }
     .hidden { display: none !important; }
 
@@ -584,7 +603,7 @@
     }
 
     /* Pin Configuration Preview console */
-    #preview-text {
+    #preview-text, .preview-text {
       background: #000;
       color: #ccc;
       font-family: 'Courier New', monospace;
@@ -628,6 +647,56 @@
       line-height: 1.6;
       margin-bottom: 8px;
     }
+
+    /* Columns: one grid row per section, so a section lines up across environments.
+       Every column must add the same children in the same order. */
+    .env-columns {
+      display: flex;
+      flex-direction: column;
+    }
+    .env-columns.multi {
+      display: grid;
+      grid-auto-flow: column;
+      grid-template-columns: repeat(var(--env-count, 2), var(--col-w));
+      grid-template-rows: repeat(var(--env-rows, 11), auto);
+      gap: 20px 24px;
+      margin-top: 20px;
+      margin-bottom: 20px;
+    }
+    .env-columns.multi .env-column { display: contents; }
+    .env-columns.multi .gen-section { margin-top: 0; margin-bottom: 0; }
+    /* The + and - buttons beside FIRMWARE_NAME */
+    .env-btn {
+      background: #000;
+      border: #555 2px solid;
+      border-radius: 50%;
+      width: 30px;
+      height: 30px;
+      padding: 0;
+      color: #ccc;
+      font-weight: bold;
+      font-size: 1.3rem;
+      line-height: 24px;
+      text-align: center;
+      font-family: Times, serif;
+      cursor: pointer;
+      flex: 0 0 auto;
+    }
+    .env-btn:hover { background: #300; border-color: #C80C02; color: #fff; }
+    .env-nav { align-items: center; gap: 8px; }
+    .env-btn-label {
+      font-size: 0.9rem;
+      color: #aaa;
+      font-family: 'Courier New', monospace;
+      white-space: nowrap;
+    }
+    /* ← Move → under the name; the unusable arrow keeps its space */
+    .env-move { gap: 12px; }
+    .env-move .env-btn.invisible { visibility: hidden; }
+    /* Copy All / Paste All under the User Defaults heading */
+    .defaults-nav { justify-content: center; gap: 40px; align-items: center; }
+    .defaults-group { display: inline-flex; align-items: center; gap: 10px; }
+    .defaults-nav:not(.armed) .defaults-paste-group { visibility: hidden; }
   </style>
 </head>
 <body>
@@ -652,7 +721,7 @@
 
 <div id="content">
   <h1>ehRadio - myoptions Generator</h1>
- <div id="topinfo">Any button updates the URL with your current configuration; reload the page to undo changes made.</div>
+ <div id="topinfo">Any "Get" or "Copy" button updates the URL with your current configuration; reload the page to undo changes made.</div>
   <div id="url-warning" class="hidden">The URL has a problem. Check the decoded JSON at the bottom of this page before making edits!</div>
 
   <!-- All sections rendered here by JS -->
@@ -660,10 +729,10 @@
 
   <!-- Buttons -->
   <div class="buttons-row" id="buttons-area2" style="display:none">
-    <button class="gen-btn" onclick="getFile('options')">Get myoptions.h</button>
-    <button class="gen-btn" onclick="getFile('platformio')">Get platformio.ini</button>
-    <button class="gen-btn" onclick="copyFile('options')">Copy myoptions.h</button>
-    <button class="gen-btn" onclick="copyFile('platformio')">Copy platformio.ini</button>
+    <button class="gen-btn" id="get-options-btn" onclick="getFile('options')">Get myoptions.h</button>
+    <button class="gen-btn" id="get-pio-btn" onclick="getFile('platformio')">Get platformio.ini</button>
+    <button class="gen-btn" id="copy-options-btn" onclick="copyFile('options')">Copy myoptions.h</button>
+    <button class="gen-btn" id="copy-pio-btn" onclick="copyFile('platformio')">Copy platformio.ini</button>
     <button class="gen-btn" onclick="copyLink()">Copy Link</button>
     <button class="gen-btn" id="copy-local-btn" style="display:none" onclick="copyLocalLink()">Copy Local Link</button>
     <button class="gen-btn" id="cloud-build-btn" onclick="requestCloudBuild()">Build in the Cloud</button>
@@ -683,11 +752,21 @@
   <div class="gen-section hidden" id="json-section">
     <div class="gen-section-title"><span>Decoded URL State</span></div>
     <div id="json-verdict" class="json-verdict"></div>
-    <div class="json-legend">sv format version &middot; bn board &middot; dd/dn display &middot; fn firmware name &middot; by builder &middot; ad/an audio &middot; ci inputs &middot; cp peripherals &middot; cs SPI buses &middot; co optional defines &middot; cd defaults &middot; p pins &middot; v values &middot; xe/xd extras</div>
+    <div class="json-legend">sv format version &middot; bn board &middot; dd/dn display &middot; fn firmware name &middot; by builder &middot; eu updater on &middot; envs environments &middot; ad/an audio &middot; ci inputs &middot; cp peripherals &middot; cs SPI buses &middot; co optional defines &middot; cd defaults &middot; p pins &middot; v values &middot; xe/xd extras</div>
     <pre id="json-text" class="json-text"></pre>
+  </div>
+
+  <!-- Multi mode: every environment at once, no cloud build -->
+  <div class="buttons-row" id="multi-buttons-area" style="display:none">
+    <button class="gen-btn" id="get-options-2" onclick="getFile('options')">Get myoptions.h</button>
+    <button class="gen-btn" id="get-pio-2" onclick="getFile('platformio')">Get platformio.ini</button>
+    <button class="gen-btn" id="copy-options-2" onclick="copyFile('options')">Copy myoptions.h</button>
+    <button class="gen-btn" id="copy-pio-2" onclick="copyFile('platformio')">Copy platformio.ini</button>
+    <button class="gen-btn" onclick="copyLink()">Copy Link</button>
+    <button class="gen-btn" id="copy-local-btn-2" style="display:none" onclick="copyLocalLink()">Copy Local Link</button>
   </div>
 </div>
 
-<script src="generator.js?v=2026.21"></script>
+<script src="generator.js?v=2026.29"></script>
 </body>
 </html>

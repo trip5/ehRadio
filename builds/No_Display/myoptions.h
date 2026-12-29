@@ -6,6 +6,8 @@
 /*        ************************************************************************      */
 /*        . . .  CHECK options.h for full options, examples, and overrides   . . .      */
 
+#define ENABLE_UPDATER // enables online updates
+
 // ESP32-S3-DevKitC-1 N16R8 (16MB Flash 8MB PSRAM)
 // Display: Dummy (no physical display)
 // Audio Decoder: I2S (PCM I2S Decoder)
@@ -39,9 +41,9 @@
 
 /* --- Firmware File --- */
 #define FIRMWARE "No_Display_no_display.bin" // "esp32_s3_n16r8", "esp32s3", "No_Display"
+// filename used for OTA update: prefix is contributor/builds folder name + _ + the build name + .bin // ESP Board family, ESP chip family, Contributer's Name / Github ID
 #define FIRMWARE_NAME "no_display"
-#define GENERATOR_URL "https://trip5.github.io/ehRadio/myoptions/generator.html#~XZBba9tAEIX_ynKeEljTSHJdZ95krQrCuixaqUkoZfFlQwxuLKLUEIL_exh5LUyf9syZndv3if4ICiXWryCkRkfhxEQT5Y7L3XsyCUQZzOq5uAlmxUL83K_6FzEvFkKbOi5uIbHdgqCMtkWl0lywUm1RPEFixR2z0IgbnRSChXKbw9a9cd1mB_qNtExski-_8aua4TEPkOyHl0ToM-E5tWhKq_P46SLr9JeXZfrYeNlqL1T1UHrJC0JC7frVeu-Ecq4TZu9chz8Sm47XyWqrM_5vlE3M4Pfsxyyf-ZzXg93u-m6_-oDE-gOE8mDV6HSgTxidxdYkSxCCkJtxXGSmYiMajcpkbASQDMmqqm1A-OHDRZJzg5kP8zoB4fsZDZPhUk6eyXHElR4gIZhfUQSBx3qWIEx95YCUcH-NlcAbjWgJfMKIlzC9xK3m6PJ5AE2Y3l3TJkTc22MlRLzVmS0hDHCS2PxlZMPeTaoH39-h2zwfZry__XPjbf_ZJ4njwFxZo5lnjNPpCw"
-#define ENABLE_UPDATER // enables online updates
+#define GENERATOR_URL "https://trip5.github.io/ehRadio/myoptions/generator.html#~XZFbi9swEIX_ijhPW1BobadpOm-O5YKJL8Ky90IpIheVBtKNWe8GliX_vYytmNAnnTmjGc18-kB_BkUS22cQUqOjcGaimXLn9eE1mQWiDBb1UtwFi2Ilfhw3_R-xLFZCmzouPkFivwdBGW2LSqW5YKXaoniCxIY7ZqERdzopBAvldqe9e-G63QH0E2mZ2CRff-ZTNcNhHiDZD6-J0GfCMbVqSqvz-Okq6_TeyzJ9bLxstReqeii95AEhoQ79Znt0QjnXCXN0rsMviV3H42S11RnfN8omZvB79mOWv3md55PdH_ruuHmHRAf6gNFZbE2yBiEIuZTjIjMVG9FkVCZjI4BkJFZVbQPCNx-ukpwbLHyY1wkIX0cQzIFLOTly4ogrPS5CsLxhBgI_m47kQJj7ygEg4fstRAJPNIEk8AoTTML8Greao-vlASth_uWWLSHi3h4iIeKpRpKEMMBFYveXkQ1zN6kefL-HbvN8eOP15c1Nu_1nXyTOA3NljWaeMVvbdxDKk1XTx7g3EBdc_gE"
 
 /* --- SPI Bus Pins --- */
 #define SPIA_SCK             12
@@ -78,5 +80,8 @@
 #define IR_PIN               38
 #define SD_CS                21
 #define SD_SPI               'A'       /* assign SD to SPI bus */
+
+// Activate multi-environment mode in the generator by inserting an ampersand (&) into the url after the hash.
+// For example: .../generator.html#~7Z... becomes .../generator.html#&~7Z...
 
 #endif // myoptions_h

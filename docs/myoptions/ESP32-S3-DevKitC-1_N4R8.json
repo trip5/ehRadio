@@ -24,6 +24,10 @@
     "right_pins": [ "G", "43", "44", "1", "2", "42", "41", "40", "39", "38", "37", "36", "35", "0", "45", "48", "47", "21", "20", "19", "G", "G" ],
     "image": "ESP32-S3-DevKitC-1.jpg",
     "info": "The standard Espressif ESP32-S3 Dev Board",
-    "url": "https://docs.espressif.com/projects/esp-dev-kits/en/latest/esp32s3/esp32-s3-devkitc-1/index.html"
+    "urls": [{
+      "Espressif docs": "https://docs.espressif.com/projects/esp-dev-kits/en/latest/esp32s3/esp32-s3-devkitc-1/index.html",
+      "ESPboards info": "https://www.espboards.dev/esp32/esp32-s3-devkitm-1/",
+      "Mischianti datasheet": "https://mischianti.org/esp32-s3-devkitc-1-high-resolution-pinout-and-specs/"
+    }]
   }
 ]

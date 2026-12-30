@@ -34,6 +34,14 @@ is defined. They share their defect classes, and the same bug has repeatedly app
   afterwards so the live root `platformio.ini`/`myoptions.h` and `use_build.py`'s locks are never touched), then
   the metadata generation. `pr-check.yml` runs it with `--no-build` in `Release metadata check`; the compile gate
   for a release is `build-release-firmware.yml` on the tag. `--check` stops after the two validation phases.
+- **`builds/test` is CI-only.** `CI_ONLY_FOLDERS` keeps it out of `firmware.txt`, the manifests,
+  `firmware-info.json` and `releases.md`, while phases 1-3 still validate and build it, because a broken `test`
+  config must fail the gate. `firmware.txt` is the asset list every consumer trusts (both release workflows,
+  the `firmware-gate` job in `build-deploy-page.yml`, `update-builds-in-release.yml`), so anything listed there
+  becomes a required release asset.
+- **`releases.md` has no sentinel heading.** `generate_releases_md()` walks the `### X Firmware` sections,
+  replaces entries inline, drops a section whose contributor has no firmware left, then appends every unseen
+  contributor at the end of the file, sorted. Every section it writes keeps a blank line above it.
 - Both release workflows also produce one `<board_env>_filesystem.bin` per board: `pio run -e <env> -t buildfs`,
   then the image is copied out of `$BUILD_DIR/littlefs.bin` and deduplicated with an `fs_done` map, exactly like the
   bootloader and partitions. Content is identical across variants, so one image per partition layout is enough. If

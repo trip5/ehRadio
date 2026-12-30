@@ -155,7 +155,7 @@ const char emergency_form[] PROGMEM = R"(
 <form method="POST" action="/update" enctype="multipart/form-data">
   <input type="hidden" name="updatetarget" value="fw" />
   <label for="uploadfile">upload firmware</label>
-  <input type="file" id="uploadfile" accept=".bin,.hex" name="update" />
+  <input type="file" id="uploadfile" accept=".bin" name="update" />
   <input type="submit" value="Update" />
 </form>
 )";

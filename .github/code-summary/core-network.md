@@ -254,12 +254,14 @@
 - `/settings.html`, `/update.html` and `/ir.html` are answered with `index_html` (the shell) by `handleNotFound`;
   the page's own fragment (`options.html`, `updform.html`, `irrecord.html`) comes from the PSRAM cache when
   `script.js` injects it.
-- **`/generatorurl.js` is the update page's Generator Link**, served by `handleNotFound` beside `/variables.js`:
+- **`/generatorurl.js` is the WebUI's Generator Link**, served by `handleNotFound` beside `/variables.js`:
   `var generatorUrl="<GENERATOR_URL>";`. Unlike every other dynamic js file it builds no `char buf[N]` - the body
   is one literal concatenated by the compiler, so a 1-2 KB link (up to whatever `options.h` allows) has no buffer
-  and costs no RAM. `options.h` defaults the macro to `""`; `script.js`'s `/update.html` branch fetches the file
-  with `loadJS`, and `showGeneratorLink()` in `script2.js` unhides `#generator_link` only for a non-empty value,
-  so a build without the define, or a failed fetch, leaves the link hidden and the online-update button intact.
+  and costs no RAM. `options.h` defaults the macro to `""`; `script.js` fetches the file through
+  `loadGeneratorLink()`, called from the `/settings.html` and `/update.html` branches without gating either page's
+  init on it, and `showGeneratorLink()` in `script2.js` fills every `.generator-link` anchor (the update page's
+  and the Settings Update row's) and unhides it only for a non-empty value - so a build without the define, or a
+  failed fetch, leaves both hidden.
 - **The WebUI debug view is `/settings.html?debug=1`**, an unlinked URL. `script.js` sets `webuiDebugPage` from the
   query; after every `GETACTIVE` frame and once at page init, `unhideAllGroups()` removes `hidden` from every
   element with a class starting `group_`. `hide_group_*` tokens still run first and the sweep overrides them, so a

@@ -1,7 +1,7 @@
     <div id="logo" class="ls">
     </div>
     <h2 class="pagetitle" data-i18n="ttl_settings">Settings</h2>
-    <!--// use /settings?debug=1 to unhide hidden groups //-->
+    <!--// use /settings.html?debug=1 to unhide hidden groups //-->
     <div class="navigation group_system hidden" id="navigation">
       <div class="navitem group_controls hidden" data-target="group_controls" data-i18n="ttl_controls">Controls</div>
       <div class="navitem group_display hidden" data-target="group_display" data-i18n="ttl_screen">Screen</div>
@@ -564,9 +564,13 @@
               <div class="checkbox" id="autoupdate" data-command="autoupdate"><div class="knob"></div></div>
             </div>
           </div>
-          <div class="flex-row last">
+          <div class="flex-row last center">
             <div class="fb local" data-command="fwupdate" data-i18n="btn_firmware">Firmware</div>
             <div class="fb local" data-command="webboard" id="webboard" data-i18n="btn_board">Board</div>
+          </div>
+          <div class="flex-row last center">
+            <a class="fb generator-link hidden" target="_blank" rel="noopener"><span data-i18n="btn_generator_link">Generator Link</span>
+              <br /><span data-i18n="btn_generator_link_2">(shows configuration)</span></a>
           </div>
         </section>
         

@@ -1,4 +1,3 @@
-esp32_s3_n16r8|esp32s3|No_Display_no_display|no_display
 esp32_s3_n16r8|esp32s3|Trip5_sh1106_pcm_remote|sh1106_pcm_remote
 esp32_s3_n16r8|esp32s3|Trip5_sh1106_pcm_1button|sh1106_pcm_1button
 esp32_s3_n16r8|esp32s3|Trip5_sh1106_vs1053_3buttons|sh1106_vs1053_3buttons

@@ -11,8 +11,9 @@
 ehRadio runs on an ESP32-S3 to play Internet radio streams.
 
 A radio may be built using an ESP32-S3, an audio decoder, a display, and some inputs.
-ESP32-WROOM boards are possible but are untested. PSRAM is required so WROVER boards are not supported.
-In some cases, like for the ES3C28P, no peripherals are even needed.
+ESP32-WROVER boards are possible but are untested.
+PSRAM is required so WROOM boards without PSRAM are not supported.
+In some cases, like for the ES3C28P, everything needed is already on-board.
 
 To develop, I prefer [VS Code](https://code.visualstudio.com/) but you may try other IDEs.
 I compile using [Platformio](https://platformio.org/) but it may compile in Arduino IDE as well.
@@ -148,9 +149,9 @@ The URL is rebuilt and copied to your clipboard.
 This URL contains your entire configuration so it may be useful to paste it to a note for later re-use.
 
 That link also travels inside the firmware as `GENERATOR_URL`, so the device itself remembers it:
-the WebUI's update page (`/update.html`) shows a **Generator Link** button that opens your own configuration again.
+the WebUI's settings and update pages both show a **Generator Link** button that opens your own configuration again.
 
-Next to that is a `Build in the Cloud` button. With that, you can submit an "issue" to the ehRadio repository.
+Next to the `Copy Link` is a `Build in the Cloud` button. With that, you can submit an "issue" to the ehRadio repository.
 After submission, your firmware will be built (which takes about 10 to 20 minutes).
 Pay attention to the comments as a bot will reply with a special link to the online flasher when it is ready to flash.
 Your firmware link will expire in two weeks or so.
@@ -447,7 +448,7 @@ There are notes in the `libraries` folder regarding some of the "Frankenstein" o
 
 | Date       | Release Notes    |
 | ---------- | ---------------- |
-| 2026.12.29 | Generator updated, `GENERATOR_URL` travels inside builds |
+| 2026.12.30 | Generator updated, `GENERATOR_URL` travels inside builds to make rebuilding a device easy |
 | 2026.12.26 | Generator updated, `network.cpp` fixes ([PR #321](https://github.com/trip5/ehRadio/pull/321)) |
 | 2026.12.20 | Generator updated (shorter URLs), ILI9488/9486 gamma fix added |
 | 2026.12.16 | Documentation updates (esp. RTC & Isolation), `platformio.ini` stages `data` files, fixes to: WebUI, buffer bar flicker, stream re-connect |

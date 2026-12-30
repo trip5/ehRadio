@@ -1,13 +1,7 @@
 {
   "project": "ehRadio",
-  "version": "2026.12.29",
+  "version": "2026.12.30",
   "variants": [
-    {
-      "name": "No_Display no_display",
-      "manifest": "manifests/No_Display_no_display-manifest.json",
-      "description": "ehRadio - No_Display_no_display",
-      "board": "esp32_s3_n16r8"
-    },
     {
       "name": "Trip5 es3c28p",
       "manifest": "manifests/Trip5_es3c28p-manifest.json",

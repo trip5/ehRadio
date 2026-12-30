@@ -95,10 +95,11 @@ function initControls(){
 
 // GENERATOR_URL arrives as generatorurl.js, which the standalone pages never load
 function showGeneratorLink() {
-  var el = getId('generator_link');
-  if (!el || typeof generatorUrl !== 'string' || generatorUrl === '') return;
-  el.href = generatorUrl;
-  el.classList.remove('hidden');
+  if (typeof generatorUrl !== 'string' || generatorUrl === '') return;
+  document.querySelectorAll('.generator-link').forEach(function(el) {
+    el.href = generatorUrl;
+    el.classList.remove('hidden');
+  });
 }
 
 function initOnlineUpdateChecker() {

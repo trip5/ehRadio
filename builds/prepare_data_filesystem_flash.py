@@ -9,7 +9,7 @@ from pathlib import Path
 from SCons.Script import COMMAND_LINE_TARGETS
 
 FILESYSTEM_TARGETS = {"buildfs", "uploadfs"}
-UNCOMPRESSED = {"rb_srvrs.json"}  # served as-is, never gzipped
+UNCOMPRESSED = set()              # no www file ships plain: every one is gzipped into the image
 PLAIN_DIRS = set()                # subdirs of www kept plain (gzip+subdir edge cases)
 STAMP = 315532800                 # 1980-01-01 UTC; mklittlefs records mtimes, so fix them
 

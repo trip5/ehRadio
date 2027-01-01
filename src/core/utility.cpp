@@ -535,6 +535,21 @@ bool Utility::importWifi() {
   return true;
 }
 
+// The playlist editor's save: /upload wrote the CSV to TMP_PATH, this puts it in place and reindexes.
+bool Utility::importPlaylist() {
+  if (!LittleFS.exists(TMP_PATH)) return false;
+  if (LittleFS.exists(PLAYLIST_PATH)) LittleFS.remove(PLAYLIST_PATH);
+  if (!LittleFS.rename(TMP_PATH, PLAYLIST_PATH)) {
+    FUNCTIONLOG("Playlist", "importPlaylist: failed to move the uploaded playlist into place");
+    return false;
+  }
+  // Both indexes go: cleanPlaylist() reindexes when it rewrites, PLAYLISTSAVED reindexes either way
+  if (LittleFS.exists(INDEX_PATH)) LittleFS.remove(INDEX_PATH);
+  if (LittleFS.exists(INDEX_SD_PATH)) LittleFS.remove(INDEX_SD_PATH);
+  cleanPlaylist();   // Rewrites with CRLF, canonicalises the cut column; calls indexPlaylist()
+  return true;
+}
+
 void Utility::indexPlaylist() {
   File playlist = LittleFS.open(PLAYLIST_PATH, "r");
   if (!playlist) {

@@ -52,7 +52,7 @@ LOG_LINES_ON_FAIL = 12
 # Not needed to compile, and large: the build copies only what the compiler reads.
 COPY_IGNORE = {
     '.git', '.pio', '.build_all', '.vscode', '__pycache__',
-    'images', 'docs', 'site', 'binaries', 'firmware', 'upload_pkg', 'www_release',
+    'images', 'docs', 'site', 'binaries', 'firmware', 'www_release',
 }
 
 # Validated and built like a contributor, never published: builds/test is the CI-only config.

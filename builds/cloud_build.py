@@ -353,9 +353,9 @@ def sanitize_platformio(text, warnings, source=""):
 # myoptions.h
 # ---------------------------------------------------------------------------
 
-# A cloud build has no online updater: options.h #errors on ENABLE_UPDATER without FIRMWARE, so the
-# pair is dropped together and FIRMWARE_NAME carries the build name instead.
-STRIPPED_DEFINES = re.compile(r"^\s*#\s*define\s+(FIRMWARE|ENABLE_UPDATER)\b")
+# A cloud build has no OTA updater: options.h #errors on ENABLE_OTA_UPDATES without FIRMWARE, so the
+# pair is dropped together and FIRMWARE_NAME carries the build name instead. The old name is stripped too.
+STRIPPED_DEFINES = re.compile(r"^\s*#\s*define\s+(FIRMWARE|ENABLE_OTA_UPDATES|ENABLE_UPDATER)\b")
 
 
 def sanitize_options(text, warnings, strip=True):
@@ -626,8 +626,10 @@ def cmd_self_test():
     stripped = sanitize_options(
         '#ifndef myoptions_h\n#define myoptions_h\n#define FIRMWARE "a.bin" // "x", "y"\n'
         '#define GENERATOR_URL "https://x/y"\n'
-        '#define ENABLE_UPDATER // enables online updates\n#define FIRMWARE_NAME "a"\n#endif\n', [])
-    if re.search(r"#\s*define\s+ENABLE_UPDATER", stripped) or \
+        '#define ENABLE_OTA_UPDATES // enables online updates\n#define ENABLE_UPDATER\n'
+        '#define FIRMWARE_NAME "a"\n#endif\n', [])
+    if re.search(r"#\s*define\s+ENABLE_OTA_UPDATES", stripped) or \
+            re.search(r"#\s*define\s+ENABLE_UPDATER\b", stripped) or \
             re.search(r"#\s*define\s+FIRMWARE\b", stripped) or "FIRMWARE_NAME" not in stripped or \
             "GENERATOR_URL" not in stripped:
         failures += 1
@@ -650,10 +652,10 @@ def cmd_self_test():
             print(f"FAIL  {label}: got {got!r}")
 
     sample_options = ('#ifndef myoptions_h\n#define myoptions_h\n#define FIRMWARE_NAME "a"\n'
-                      '#define ENABLE_UPDATER\n#endif\n')
+                      '#define ENABLE_OTA_UPDATES\n#endif\n')
     link = "https://trip5.github.io/ehRadio/myoptions/generator.html#~abc"
     want = ('#ifndef myoptions_h\n#define myoptions_h\n#define FIRMWARE_NAME "a"\n'
-            f'#define GENERATOR_URL "{link}"\n#define ENABLE_UPDATER\n#endif\n')
+            f'#define GENERATOR_URL "{link}"\n#define ENABLE_OTA_UPDATES\n#endif\n')
     injected = inject_generator_url(sample_options, link)
     if injected != want:
         failures += 1

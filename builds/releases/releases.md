@@ -32,12 +32,10 @@ If you need a custom hardware configuration, read the main [README](https://trip
   - `esp32_s3_n16r8_filesystem.bin` - the pre-packed WebUI filesystem; the offset for each layout is listed in above
   - more will be added as contributors add their boards
 
-### Upload_Files.zip
-  - this is an easy-to-download file that contains all of the LittleFS files
-  - you can use this to upload necessary WebUI files instead of allowing automatic download
-    - extract all files
-    - connect to the `ehRadio` AP and upload all of the files in the `data` folder
-    - you may also edit `wifi.csv` and the `playlist.csv` files and upload those as well
+### WebUI_Files.zip
+  - this is an easy-to-download file that contains all of the WebUI files
+  - you can use this to upload necessary WebUI files if automatic download fails
+  - it can be uploaded as a single ZIP file (no need to extract the files)
 
 ### Web Assets
   - all other files are needed for the WebUI functionality

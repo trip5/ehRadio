@@ -170,7 +170,7 @@
 - **Builder box and rule B.** The shared Builder box (`#builder-section`) sits above the columns and
   shows with `*`, `&`, an existing builder or a ticked checkbox; `Enable Updater` (`#enable-updater`)
   needs `*`. A Builder Name writes the release `FIRMWARE` line and its three-field comment in every
-  environment; the checkbox adds `#define ENABLE_UPDATER` once below the `CHECK options.h` banner plus
+  environment; the checkbox adds `#define ENABLE_OTA_UPDATES` once below the `CHECK options.h` banner plus
   the OTA comment under each `FIRMWARE` line; ticking it without a builder sets `gNameError`.
   Name-level errors disable the Get/Copy file buttons; pin errors keep gating only the cloud build.
 - **Multi output.** Two or more environments write `generateOptionsH(shareUrl, envUrls)` as
@@ -312,8 +312,8 @@
   template, and `+<libraries/NAME/*>` filters whose folder exists. `extra_scripts`, a remote `lib_deps`, a foreign
   section or a second env is refused with the offending key named. `myoptions.h` is capped at 64 KB, must carry the
   `#ifndef myoptions_h` guard, may not `#include`, `#include_next` or `#pragma`, and has `#define FIRMWARE` and
-  `#define ENABLE_UPDATER` **stripped** - a cloud build has no online updater, and `options.h` #errors if the pair is
-  split. The asset name is `<github-user>_<env>_<issue>.bin`.
+  `#define ENABLE_OTA_UPDATES` (the older `ENABLE_UPDATER` too) **stripped** - a cloud build has no OTA updater,
+  and `options.h` #errors if the pair is split. The asset name is `<github-user>_<env>_<issue>.bin`.
 - **`GENERATOR_URL` is injected from the issue, not carried in the request.** `cloud_build.py --extract` reads
   the body's `Firmware:` line, accepts only an `http(s)://` URL of URL-safe characters, and inserts
   `#define GENERATOR_URL "<link>"` under `FIRMWARE_NAME` (else under the `#define myoptions_h` guard),
@@ -353,7 +353,7 @@
   issue in a window it opened during the click (so no popup blocker drops it). Compact means: no banner, no summary,
   no pin diagram, no section titles, no end-of-line comments at all, `#define name value` with one space, and a
   `platformio.ini` limited to the board and env sections with whole-line `;` comments removed. `FIRMWARE` and
-  `ENABLE_UPDATER` are never emitted, and the configuration link lives on the post's first line instead of in a
+  `ENABLE_OTA_UPDATES` are never emitted, and the configuration link lives on the post's first line instead of in a
   `FIRMWARE_NAME` comment - it costs 2-3 KB and a comment would carry it twice. Each block is then compressed with
   `CompressionStream('deflate-raw')` and written as base64url without padding; where the browser has no
   `CompressionStream` the blocks stay plain text. `replaceBlock()` puts a blank line before each closing
@@ -421,10 +421,12 @@
   network timings in `network.cpp`, buffer sizes in `netserver.cpp` / `mqtt.cpp` / `config.h`, task delays in
   `display.cpp` / `player.cpp`, and the two cross-cutting sizes (`STATION_FIELD_LENGTH` in `config.h`,
   `MQTT_URL_SIZE` in `mqtt.h`).
-- Defines: hardware defaults (pins, feature gates); source URLs (`FILESURL` for every build, `UPDATEURL` /
-  `CHECKUPDATEURL` / `VERSIONSTRING` only with `ENABLE_UPDATER`); weather defaults and thresholds; battery
-  defaults/curve/thresholds; WebUI and localization defaults; curated list defaults. **Exception**: locale and
-  language options are handled by `locale.h`.
+- Defines: hardware defaults (pins, feature gates); source URLs (`FILESURL` for WebUI files, `CHECKUPDATEURL` /
+  `VERSIONSTRING` / `CHECKUPDATEURL_TIME` for the version check on every build, `UPDATEURL` only with
+  `ENABLE_OTA_UPDATES`); `CHECK_FOR_UPDATES` is the default of the runtime "Check for Updates" setting, on for
+  the `ENABLE_OTA_UPDATES` builds; weather defaults and thresholds; battery defaults/curve/thresholds; WebUI and
+  localization defaults; curated list defaults. **Exception**: locale and language options are handled by
+  `locale.h`.
 - **SPI architecture - Named Bus System** (internals auto-derived; do NOT define `SPI_BUS_SECONDARY`, `SPIA` or
   `VS1053_SPIBUS` in `myoptions.h`):
   - **Bus A** = `SPIA` (alias for `&SPI`, the default ESP32 SPI instance). Pins configured by

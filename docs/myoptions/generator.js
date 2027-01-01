@@ -1,6 +1,6 @@
 // @ts-nocheck
 /*  ehRadio myoptions Generator - generator.js
- *  Copyright (C) 2026 Trip5. Licensed from 2026-12-20 and later versions under LICENSE.txt.
+ *  Copyright (C) 2027 Trip5. Licensed from 2026-12-20 and later versions under LICENSE.txt.
  *  Not covered by the repository's GPLv3 LICENSE.
  *  Reads JSON config files and builds a dynamic hardware configuration page.
  *  State is serialized into the URL hash for shareable links.
@@ -96,7 +96,7 @@ var gData = {
 };
 
 var gPioIni = '';  // platformio.ini template text
-var gVersion = '2026.29';   // bump with any behaviour change; generator.html carries it as ?v=
+var gVersion = '2027.1';    // bump with any behaviour change; generator.html carries it as ?v=
 var gCompact = false;       // the cloud-build request drops comments and the pin diagram
 var gPinErrors = 0;         // pins that would fail to build; gates the cloud build
 var gNameError = false;     // FIRMWARE_NAME under 7 chars; gates the cloud build
@@ -516,7 +516,7 @@ function buildBuilderSection() {
   upHelp.onclick = function(e) {
     e.preventDefault();
     e.stopPropagation();
-    showHelp('Enable Updater', 'writes ENABLE_UPDATER and the OTA comment; needs a Builder Name');
+    showHelp('Enable Updater', 'writes ENABLE_OTA_UPDATES and the OTA comment; needs a Builder Name');
   };
   upLbl.appendChild(upChk);
   upLbl.appendChild(upTxt);
@@ -2457,7 +2457,7 @@ function generateOptionsH(shareUrl, envUrls) {
 
   if (!gCompact) {
     out += optionsBanner();
-    if (updaterOn()) out += '#define ENABLE_UPDATER // enables online updates\n\n';
+    if (updaterOn()) out += '#define ENABLE_OTA_UPDATES // enables online updates\n\n';
     if (multi) {
       out += '// This is a multi-environment myoptions.h created by the generator at ' + CANONICAL_URL + '\n';
       out += '// Here is the full URL for these builds: ' + shareUrl + '\n\n';
@@ -2974,7 +2974,7 @@ function extendedActive() {
   return builderNameValue() !== '';
 }
 
-// Enable Updater adds ENABLE_UPDATER and the OTA comment; it needs a builder
+// Enable Updater adds ENABLE_OTA_UPDATES and the OTA comment; it needs a builder
 function updaterOn() {
   return updaterChecked() && builderNameValue() !== '';
 }
@@ -2990,7 +2990,7 @@ function stateUpdater(state) {
   if (!state) return false;
   if (state.eu === true) return true;
   if (state.eu === false) return false;
-  return stateBuilder(state) !== '';   // legacy links: a builder implied ENABLE_UPDATER
+  return stateBuilder(state) !== '';   // legacy links: a builder implied ENABLE_OTA_UPDATES
 }
 
 // ============================================================

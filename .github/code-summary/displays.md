@@ -105,7 +105,8 @@
   nothing cleared the slot when a `ScrollWidget` was deleted, and `Page::~Page()` deletes the widgets it holds - so
   a page torn down while its line held the slot left the pointer aimed at freed memory, and then EVERY scroll line
   on the panel sat still for the rest of the boot. The boot screens do exactly that: `_start()` removes the logo
-  page and `_apScreen()`/`_sdmanScreen()` each remove the page they replace. That is the reported "the AP screen's
+  page and `_apScreen()`/`_sdmanScreen()`/`_webUploadScreen()` each remove the page they replace. That is the
+  reported "the AP screen's
   two lines do not scroll until a reboot": the boot logo's own line is a `ScrollWidget` as well, its window is
   `MAX_WIDTH`, and on a narrow panel the version string (or a scan-progress string) is wider than that, so it took
   the slot - while on a wide TFT the same string fits, `_doscroll` stays false, and the slot is never taken. The

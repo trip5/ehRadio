@@ -95,7 +95,9 @@
   (exact set match - a file added here must reach every device or the check runs the repair path).
   `Config::dataFiles[]` holds the optional `/data` files and only feeds `pruneLittleFS()`, so it may name a file
   that does not exist; `THEME_SLOT_FILES` and `LAYOUT_SLOT_FILES` add the ten `xtheme1..10.json` and ten
-  `layout1..10.json` slots there so cleanup does not delete them. Both compare basenames, never paths.
+  `layout1..10.json` slots there so cleanup does not delete them, and `"rb_srvrs.json"` is listed now that the
+  services task rebuilds it at `/data/rb_srvrs.json` (it is no longer a WebUI file). Both compare basenames,
+  never paths.
 - **`loadTheme()` resolves through the theme registry, not the compiled table, and tolerates an unresolved id.**
   It runs from `_initHW()` before LittleFS is mounted, so a custom id cannot be judged yet
   (`src/displays/themeregistry.*`); `Startup::checkLittleFSandVer()` calls it again once the slot files are read
@@ -198,11 +200,12 @@
     boot** (33 lookups each, run twice); `config.wwwFilesExist` is computed once there and reused by
     `initPlaylistMode()`.
   - **The filesystem is LittleFS; four differences from SPIFFS are load-bearing**:
-    - **The partition label is `littlefs` but the SubType stays `spiffs`** (0x82). `FS_PARTITION_LABEL` /
+    - **The partition's Name and SubType are both `littlefs`** (0x83). `FS_PARTITION_LABEL` /
       `FS_MOUNT_POINT` (`config.h`) are passed explicitly to `LittleFS.begin()` (the Arduino default is still
-      `spiffs`); `gen_esp32part.py` rejects `littlefs`, `esp_partition_subtype_t` has no `LITTLEFS`, and
-      PlatformIO matches only the literal `spiffs`/`fat`/`littlefs` for the `buildfs`/`uploadfs` offset. Keeping
-      `spiffs` also keeps `Update.begin(size, U_SPIFFS)` resolving.
+      `spiffs`), so mounting matches on the *label* and the subtype is invisible to it. It is not invisible to
+      `Update.begin(size, U_SPIFFS)`, which searches for SubType `spiffs` (0x82), finds nothing and reports
+      `NO_PARTITION` - the reason the manual `littlefs.bin` upload was removed from the WebUI; WebUI files
+      arrive through the online updater or `POST /uploader` instead.
     - **Directories are real, so `/www` and `/data` must exist.** `checkLittleFSandVer()` calls
       `LittleFS.mkdir("/www")` and `mkdir("/data")` on the common path of a successful mount and a fresh format,
       because every `/data/*` and `/www/*` write needs its parent. The image ships `/data` (`data/data/wifi.csv`,
@@ -269,17 +272,20 @@
     missing-files and version-mismatch paths and the `clearfs` command. Formerly `cleanupSpiffs()`.
   - Loading saved SSIDs from `/data/wifi.csv` into `config.ssids`; stale search-result cleanup under
     `/www/searchresults.*`.
-  - Required WebUI asset download and recovery, keyed to `FILESURL` and independent of `ENABLE_UPDATER`;
-    version-file parsing for online-update detection, keyed to `UPDATEURL`. **`FILESURL` and `UPDATEURL` are
-    separate gates**: `ENABLE_UPDATER` adds the version check, the autoupdate decision and the OTA download, not
-    WebUI files - a build with no online updater still starts the services (timezones, `rb_srvrs.json`, default
-    playlist) and still recovers its www files from `FILESURL`.
+  - Required WebUI asset download and recovery, keyed to `FILESURL`; version-file parsing for new-version
+    detection, keyed to `CHECKUPDATEURL` and switched at runtime by `config.store.checkForUpdates` (default
+    `CHECK_FOR_UPDATES`). **Three gates, not two**: `FILESURL` is the WebUI files, `CHECKUPDATEURL` is the check
+    every build can run, and `ENABLE_OTA_UPDATES` adds only the autoupdate decision and the OTA download
+    (`UPDATEURL` + `FIRMWARE`). A build with no OTA still starts the services (timezones, `rb_srvrs.json`,
+    default playlist), recovers its www files from `FILESURL` and still knows a release exists.
   - **`startupServicesAsync` background update scheduling** (FreeRTOS task on `NETWORK_CORE`, low priority):
     - starts immediately once the card is free (no pre-delay; see `BOOT_STABLE_TIME`'s note in `options.h`);
       verifies the WebUI locale JSON files and downloads missing ones.
-    - checks for a new firmware version via `new_ver.txt`; triggers OTA when `autoupdate` is on and not in safe
-      mode. The check is a cached download gated by `CHECKUPDATEURL_TIME` (`"6 hours"`), a wall-clock time kept in
-      the `new_ver.txt!` sidecar, so it survives reboots - only an absent file forces an immediate re-fetch.
+    - checks for a new firmware version via `new_ver.txt` while `checkForUpdates` or `autoupdate` is on, and
+      deletes `new_ver.txt` plus its sidecar when both are off, so a cached answer cannot outlive the switch;
+      triggers OTA when `autoupdate` is on and not in safe mode. The check is a cached download gated by
+      `CHECKUPDATEURL_TIME` (`"6 hours"`), a wall-clock time kept in the `new_ver.txt!` sidecar, so it survives
+      reboots - only an absent file forces an immediate re-fetch.
       `newVersionAvailable` stays `remote != RADIOVERSION`, so a local build newer than the latest release is
       offered that release (accepted).
     - the automatic update is capped at `NEWVER_ATTEMPTS_MAX` (2) attempts per target:
@@ -289,8 +295,14 @@
       version so the WebUI offers a manual update, and `FUNCTIONLOG("Update", ...)` says why it stopped.
     - a successful OTA deletes `/data/new_ver.txt` and its `!` sidecar and sets `bootStableMarker` before
       restarting, so the next boot re-fetches the version (resetting the budget) and does not land in safe mode.
-    - downloads the default `playlist.csv` from `PLAYLIST_DEFAULT_URL` if missing; updates `timezones.json.gz`
-      and `rb_srvrs.json`; cleans stale search results older than 24 hours.
+    - **A failed download is a rescue, not a dead end.** `getRequiredFiles()` returns on the first failed file
+      after `NEWMODE = WEBUP` and leaves `_services` at `SVC_NONE`, so `Startup::loop()` still starts the WebUI;
+      WEBUP is the AP screen's sibling ("WebUI Uploader" + the local IP) with the controls inert like LOST, and
+      `/` is the uploader page. A finished `POST /uploader` with `!wwwFilesExist` writes the version marker when
+      `verifyLittleFS()` now passes, so the reboot after the upload finds the files instead of looping back into
+      the same failure (the marker used to be written only by a successful download).
+    - downloads the default `playlist.csv` from `PLAYLIST_DEFAULT_URL` if missing; updates
+      `/www/timezones.json.gz` and `/data/rb_srvrs.json`; cleans stale search results older than 24 hours.
     - sets `SVC_DONE` and clears `servicesBusy()` as soon as the last download returns; deletes the
       `ESPFileUpdater` param and self-terminates via `vTaskDelete(NULL)`.
   - `deassertCsPins()` - called from `main.cpp` `setup()` before any device init; sets `VS1053_CS`, `SD_CS`,

@@ -663,6 +663,39 @@ void Display::_apScreen() {
     _pager->setPage(_boot);
 }
 
+// The WebUI files could not be fetched: the server is up with the uploader, this is the pointer to it.
+// Same band and address line as the AP screen, so a panel keeps the shape it already knows.
+void Display::_webUploadScreen() {
+  dsp.setScrollId(NULL);   // the page below may own the slot, and its widget is about to be deleted
+  if (_boot) {
+    _pager->removePage(_boot);
+    _boot = nullptr;
+    _bootstring = nullptr;
+  }
+  _boot = new Page();
+  if (_bootConfig.apTitleBGConf.height > 0) {
+    _boot->addWidget(new FillWidget(_bootConfig.apTitleBGConf, config.theme.metabg));
+  }
+  uint16_t mfg = config.theme.meta;
+  uint16_t mbg = config.theme.metabg;
+  ScrollWidget *webTitle = (ScrollWidget*) &_boot->addWidget(new ScrollWidget(_bootConfig.apTitleConf, mfg, mbg));
+  webTitle->setScrollRole(SCROLL_ROLE_BOOT);
+  webTitle->setText(l10n(L10N_LBL_WEBUI_UPLOADER));
+  // apNameConf is a plain line (AP NAME itself); the message is longer than a line on a small panel
+  // and has to scroll, so it borrows that position with the band's scroll width.
+  ScrollConfig webMsgConf;
+  webMsgConf.widget = _bootConfig.apNameConf;
+  webMsgConf.width = _bootConfig.apTitleConf.width;
+  ScrollWidget *webMsg = (ScrollWidget*) &_boot->addWidget(new ScrollWidget(webMsgConf, config.theme.clock, config.theme.background));
+  webMsg->setScrollRole(SCROLL_ROLE_BOOT);
+  webMsg->setText(l10n(L10N_MSG_UPLOAD_FILES));
+  ScrollWidget *webUrl = (ScrollWidget*) &_boot->addWidget(new ScrollWidget(_bootConfig.apSettConf, config.theme.title2, config.theme.background));
+  webUrl->setScrollRole(SCROLL_ROLE_BOOT);
+  webUrl->setText(utility.ipToStr(WiFi.localIP()), l10n(L10N_MSG_CONNECT_OPEN));
+  _pager->addPage(_boot);
+  _pager->setPage(_boot);
+}
+
 #ifdef USE_SD
 // The SD File Manager's screen: the address to open on one line, and how long the device will keep the mode open
 void Display::_sdmanScreen() {
@@ -1015,6 +1048,7 @@ void Display::_switchMode(displayMode_e newmode) {
     if (editorOpt(config.store.playlistPages)) _plwidget->resetState();
     _drawPlaylist();
   }
+  if (newmode == WEBUP) _webUploadScreen();
   #ifdef USE_SD
     // The SD card manager holds the screen while its mode is open
     if (newmode == SDMAN) _sdmanScreen();

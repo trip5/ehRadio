@@ -161,6 +161,7 @@ different pictures, so nothing keeps them in step.
 | Command(s) | Action |
 | --- | --- |
 | `wifiscan` | Enable/disable best-RSSI WiFi scan behavior. |
+| `checkforupdates` | Enable/disable the new-version check (Settings > System > Check for Updates). Off also deletes the cached `/data/new_ver.txt`, so the notice cannot resurface. |
 | `autoupdate` | Enable/disable auto update checks. |
 | `dbcutauto` | Enable/disable automatic per-station dBcut measurement (Settings > System > dBcut Auto). |
 | `dbcutautoalways` | Re-measure stations that already carry a dBcut, correcting them if they drifted (Settings > System > dBcut Auto Always). Only means anything while `dbcutauto` is on. |

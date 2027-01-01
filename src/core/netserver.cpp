@@ -5,6 +5,7 @@
 #include <ESPFileUpdater.h>
 #include <ESPmDNS.h>
 #include <esp_heap_caps.h>
+#include <esp_ota_ops.h>
 #include <esp_task_wdt.h>
 #include <freertos/FreeRTOS.h>
 #include <LittleFS.h>
@@ -27,6 +28,7 @@
 #include "utility.h"
 #include "../locale/wwwlocale.h"
 #include "../locale/locale_js.h"
+#include "webimages.h"
 #include "../locale/dsplocale.h"
 #include "../displays/dspcore.h"
 #include "../displays/dspfont.h"
@@ -225,6 +227,15 @@ char* updateError() {
   snprintf(ret, sizeof(ret), "Update failed with error (%d)<br /> %s", (int)Update.getError(), Update.errorString());
   return ret;
 }
+
+// A one-app partition scheme (builds/partitions/ehradio_4MB.csv) has no slot for OTA.
+// The running partition is refused too: a single-slot table can wrap around to it.
+static bool hasOtaSlot() {
+  const esp_partition_t* next = esp_ota_get_next_update_partition(NULL);
+  return next != NULL && next != esp_ota_get_running_partition();
+}
+static const char* const NO_OTA_SLOT_MSG = "No second app partition: flash over USB instead";
+static bool updateRefused = false;
 
 void handleDynamicLocale(AsyncWebServerRequest *request) {
   // Serve locale.json (gzip-compressed) from PROGMEM
@@ -446,6 +457,7 @@ bool NetServer::begin(bool quiet) {
   webserver.on("/gen_204", HTTP_GET, captiveRedirect);                      // Android (older)
   webserver.on("/ncsi.txt", HTTP_GET, captiveRedirect);                     // Windows
   webserver.on("/connecttest.txt", HTTP_GET, captiveRedirect);              // Windows
+  webserver.on("/redirect", HTTP_GET, captiveRedirect);                     // Windows portal tab
 
   phase("routes");
   // prime(), not loadAll(): setup() has normally loaded the cache before the ring, and a reload would only take it back.
@@ -653,8 +665,11 @@ void NetServer::processQueue() {
             if (BTN_GOTO7!=255)                                 act += F("\"group_goto7\",");
             if (BTN_GOTO8!=255)                                 act += F("\"group_goto8\",");
             #if defined(UPDATEURL)
-                                                                act += F("\"group_update\",");
+              if (hasOtaSlot() && config.store.checkForUpdates) act += F("\"group_update\",");
+              else                                              act += F("\"hide_group_update\",");
             #endif
+            if (hasOtaSlot())                                   act += F("\"group_ota\",");
+            else                                                act += F("\"hide_group_ota\",");
           }
                                                                 act = act.substring(0, act.length() - 1);
           snprintf(wsbuf, sizeof(wsbuf), "{\"act\":[%s]}", act.c_str());
@@ -772,11 +787,12 @@ void NetServer::processQueue() {
                                   config.store.weatherkey,
                                   config.store.weathersyncinterval);
                                   break;
-      case GETSYSTEM:     snprintf(wsbuf, sizeof(wsbuf), "{\"wifiscan\":%d,\"ehdp\":%d,\"ehdpname\":\"%s\",\"mdns\":\"%s\",\"autoupdate\":%d,\"dbcutauto\":%d,\"dbcutautoalways\":%d,\"dbcutenable\":%d}",
+      case GETSYSTEM:     snprintf(wsbuf, sizeof(wsbuf), "{\"wifiscan\":%d,\"ehdp\":%d,\"ehdpname\":\"%s\",\"mdns\":\"%s\",\"checkforupdates\":%d,\"autoupdate\":%d,\"dbcutauto\":%d,\"dbcutautoalways\":%d,\"dbcutenable\":%d}",
                                   config.store.wifiscanbest,
                                   config.store.ehdp,
                                   config.store.ehdpname,
                                   config.store.mdnsname,
+                                  config.store.checkForUpdates,
                                   config.store.autoupdate,
                                   config.store.dbcutauto,
                                   config.store.dbcutautoalways,
@@ -902,8 +918,9 @@ void NetServer::loop() {
   }
   websocket.cleanupClients();
   switch (importRequest) {
-    case IMWIFI:  utility.importWifi(); importRequest = IMDONE; break;
-    default:      break;
+    case IMWIFI:     utility.importWifi(); importRequest = IMDONE; break;
+    case IMPLAYLIST: if (utility.importPlaylist()) requestOnChange(PLAYLISTSAVED, 0); importRequest = IMDONE; break;
+    default:         break;
     }
     // One place sees every writer of Player::_muted: the toggle, a volume change, a manual station change, a mode
     // change and an error stop.  A broadcast at each of them would be eight copies to keep in step.
@@ -994,7 +1011,7 @@ void handleUpload(AsyncWebServerRequest *request, String filename, size_t index,
   #ifdef CORE_MONITOR
     if (final) {
       // Read on the final chunk, not on a page load: the high-water mark is cumulative, so by now it includes
-      // every chunk written, and this path (/upload, /update, /webboard) is the heaviest thing the AsyncTCP task
+      // every chunk written, and this path (/upload, /update, /uploader) is the heaviest thing the AsyncTCP task
       // does.  This is the figure CONFIG_ASYNC_TCP_STACK_SIZE should be set against - a websocket connect is the
       // lightest.
       FUNCTIONLOG("Core.HWM", "[%s] stack HWM after upload: %u bytes", pcTaskGetName(NULL), uxTaskGetStackHighWaterMark(NULL));
@@ -1021,54 +1038,50 @@ void handleUpload(AsyncWebServerRequest *request, String filename, size_t index,
       const AsyncWebParameter* targetParam = request->getParam("updatetarget", true);
       int target = (targetParam && targetParam->value() == "littlefs") ? U_SPIFFS : U_FLASH;
       FUNCTIONLOG("Netserver", "Update Start: %s", filename.c_str());
-      player.sendCommand({PR_STOP, 0});
-      display.putRequest(NEWMODE, UPDATING);
-      if (!Update.begin(UPDATE_SIZE_UNKNOWN, target)) {
-        Update.printError(Serial);
-        request->send(200, "text/html", updateError());
+      updateRefused = (target == U_FLASH && !hasOtaSlot());
+      if (!updateRefused) {
+        player.sendCommand({PR_STOP, 0});
+        display.putRequest(NEWMODE, UPDATING);
+        if (!Update.begin(UPDATE_SIZE_UNKNOWN, target)) {
+          Update.printError(Serial);
+          request->send(200, "text/html", updateError());
+        }
       }
     }
-    if (!Update.hasError()) {
+    if (!updateRefused && !Update.hasError()) {
       if (Update.write(data, len) != len) {
         Update.printError(Serial);
         request->send(200, "text/html", updateError());
       }
     }
     if (final) {
-      if (Update.end(true)) {
+      if (updateRefused) {
+        request->send(200, "text/plain", NO_OTA_SLOT_MSG);
+      } else if (Update.end(true)) {
         FUNCTIONLOG("Netserver", "Update Success: %uB", index + len);
       } else {
         Update.printError(Serial);
         request->send(200, "text/html", updateError());
       }
     }
-  } else { // "/webboard"
+  } else { // "/uploader": WebUI files only, always into /www
     #ifdef NETSERVER_DEBUG
       FUNCTIONLOG ("Netserver.debug", "File: %s, size:%u bytes, index: %u, final: %s\n", filename.c_str(), len, index, final?"true":"false");
     #endif
     if (!index) {
-      String spath = "/www/";
-      if (filename=="playlist.csv" || filename=="wifi.csv") spath = "/data/";
-      request->_tempFile = LittleFS.open(spath + filename , "w");
+      request->_tempFile = LittleFS.open("/www/" + filename , "w");
     }
     if (len) {
       request->_tempFile.write(data, len);
     }
     if (final) {
       request->_tempFile.close();
-      if (filename=="playlist.csv") {
-        // Remove index and SD index to force cleanPlaylist to run
-        if (LittleFS.exists(INDEX_PATH)) LittleFS.remove(INDEX_PATH);
-        if (LittleFS.exists(INDEX_SD_PATH)) LittleFS.remove(INDEX_SD_PATH);
-        // Converts whatever arrived - TAB or space, foreign cut values - into our canonical shape.
-        utility.cleanPlaylist();   // Rewrites with CRLF, canonicalises the cut column; calls indexPlaylist()
-        netserver.requestOnChange(PLAYLISTSAVED, 0);
-      } else {
-        // Invalidate PSRAM cache for uploaded www files
-        char cachePath[32];
-        snprintf(cachePath, sizeof(cachePath), "/%s", filename.c_str());
-        netserver.invalidateCache(cachePath);
-      }
+      // Invalidate the PSRAM cache by the bare name: it is keyed from wwwFiles[], so never with the .gz suffix
+      String cacheName = filename;
+      if (cacheName.endsWith(".gz")) cacheName.remove(cacheName.length() - 3);
+      char cachePath[32];
+      snprintf(cachePath, sizeof(cachePath), "/%s", cacheName.c_str());
+      netserver.invalidateCache(cachePath);
     }
   }
 }
@@ -1106,9 +1119,9 @@ void onWsEvent(AsyncWebSocket *server, AsyncWebSocketClient *client, AwsEventTyp
 void selectRadioBrowserServer() {
   size_t arr_size = sizeof(rb_servers) / sizeof(rb_servers[0]);
   for (size_t i = 0; i < arr_size; ++i) rb_servers[i][0] = '\0';
-  File serversFile = LittleFS.open("/www/rb_srvrs.json", "r");
+  File serversFile = LittleFS.open("/data/rb_srvrs.json", "r");
   if (!serversFile) {
-    FUNCTIONLOG("Search", "[Error] Failed to open /www/rb_srvrs.json.");
+    FUNCTIONLOG("Search", "[Error] Failed to open /data/rb_srvrs.json.");
     goto useHostname;
   } else {
     JsonDocument doc;
@@ -1665,7 +1678,11 @@ void processRadioBrowserClick() {
 }
 
 void checkForOnlineUpdate() {
-  #ifdef UPDATEURL
+  #ifdef CHECKUPDATEURL
+    if (!config.store.checkForUpdates && !config.store.autoupdate) {
+      websocket.textAll("{\"onlineupdateerror\": \"Checking for updates is off\"}");
+      return;
+    }
     const char* versionUrl = CHECKUPDATEURL;
     WiFiClientSecure client;
     client.setInsecure(); // skip server cert validation
@@ -1698,8 +1715,10 @@ void checkForOnlineUpdate() {
         websocket.textAll("{\"onlineupdateerror\": \"Remote RADIOVERSION not found\"}");
         return;
       }
+      netserver.newVersion = remoteVer;
+      netserver.newVersionAvailable = remoteVer != String(RADIOVERSION);
       char msgBuf[WEBSOCKET_BUFFER];
-      if (remoteVer != String(RADIOVERSION)) {
+      if (netserver.newVersionAvailable) {
         snprintf(msgBuf, sizeof(msgBuf), "{\"onlineupdateavailable\":true,\"remoteVersion\":\"%s\"}", remoteVer.c_str());
       } else {
         snprintf(msgBuf, sizeof(msgBuf), "{\"onlineupdateavailable\":false,\"remoteVersion\":\"%s\"}", remoteVer.c_str());
@@ -1711,11 +1730,16 @@ void checkForOnlineUpdate() {
       websocket.textAll(msgBuf);
       http.end();
     }
-  #endif //#ifdef UPDATEURL
+  #endif //#ifdef CHECKUPDATEURL
 }
 
 void startOnlineUpdate() {
   #ifdef UPDATEURL
+    if (!hasOtaSlot()) {
+      FUNCTIONLOG("Online Update", "Refused: no second app partition");
+      websocket.textAll("{\"onlineupdateerror\": \"no second app partition\"}");
+      return;
+    }
     String updateUrl = String(UPDATEURL) + String(FIRMWARE);
     FUNCTIONLOG("Online Update", "Online Update download URL: %s", updateUrl.c_str());
     WiFiClientSecure client;
@@ -1852,6 +1876,35 @@ static String attachmentName(const char* prefix, const char* name, const char* f
   return out;
 }
 
+// The server pages are stored as head + the shared webPageStyle + tail, so the CSS lives in
+// PROGMEM once; chunked also keeps the page out of a String, which the send() overloads copy.
+struct PagePart { const char* data; size_t len; };
+template <size_t N>
+static PagePart pagePart(const char (&text)[N]) { return {text, N - 1}; }
+static void sendServerPage(AsyncWebServerRequest* request, PagePart head, PagePart tail) {
+  const PagePart style = pagePart(webPageStyle);
+  AsyncWebServerResponse* response = request->beginChunkedResponse("text/html",
+    [head, tail, style](uint8_t* buffer, size_t maxLen, size_t index) -> size_t {
+      const PagePart parts[3] = {head, style, tail};
+      size_t written = 0, pos = 0;
+      for (uint8_t i = 0; i < 3 && written < maxLen; i++) {
+        const size_t len = parts[i].len;
+        const size_t from = index + written;
+        if (from < pos + len) {                       // this part still has bytes at the cursor
+          const size_t skip = from > pos ? from - pos : 0;
+          size_t take = len - skip;
+          if (take > maxLen - written) take = maxLen - written;
+          memcpy(buffer + written, parts[i].data + skip, take);
+          written += take;
+        }
+        pos += len;
+      }
+      return written;
+    });
+  response->addHeader("Cache-Control", "no-cache, no-store, must-revalidate");
+  request->send(response);
+}
+
 void handleNotFound(AsyncWebServerRequest * request) {
   #if defined(HTTP_USER) && defined(HTTP_PASS)
     if (network.status == CONNECTED)
@@ -1867,6 +1920,18 @@ void handleNotFound(AsyncWebServerRequest * request) {
     String text;
     if (coredump::buildAllText(text)) request->send(200, "text/plain", text);
     else                            request->send(404, "text/plain", "no crash logs");
+    return;
+  }
+  // Both images are PROGMEM constants, so they answer with no WebUI files and no network
+  if (request->method() == HTTP_GET && (request->url() == "/logo.svg" || request->url() == "/icon.png")) {
+    const bool svg = request->url() == "/logo.svg";
+    AsyncWebServerResponse *response = request->beginResponse(200,
+      svg ? "image/svg+xml" : "image/png",
+      svg ? (const uint8_t*)logo_svg_gz : icon_png,
+      svg ? logo_svg_gz_len : icon_png_len);
+    if (svg) response->addHeader("Content-Encoding", "gzip");
+    response->addHeader("Cache-Control", "max-age=86400");
+    request->send(response);
     return;
   }
   // PSRAM cache check: serve static WebUI files from PSRAM (no LittleFS reads)
@@ -1888,12 +1953,18 @@ void handleNotFound(AsyncWebServerRequest * request) {
     }
   }
 
-  if (request->url()=="/emergency") { request->send(200, "text/html", emergency_form); return; }
-  if (request->method() == HTTP_POST && request->url()=="/webboard" && !config.wwwFilesExist) { request->redirect("/"); ESP.restart(); return; }
+  if (request->url()=="/emergency") { sendServerPage(request, pagePart(emergency_head), pagePart(emergency_tail)); return; }
+  if (request->method() == HTTP_POST && request->url()=="/uploader" && !config.wwwFilesExist) {
+    // A finished upload is the same event as a finished download: accept the files as this version's
+    if (utility.verifyLittleFS()) { config.wwwFilesExist = true; startup.writeVersionMarker(); }
+    request->redirect("/");
+    ESP.restart();
+    return;
+  }
   if (request->method() == HTTP_GET && request->url() == "/search") { handleSearch(request); return; }
   if (request->method() == HTTP_POST && request->url() == "/search") { handleSearchPost(request); return; }
 
-  #ifdef UPDATEURL
+  #ifdef CHECKUPDATEURL
     if (request->method() == HTTP_GET && request->url() == "/onlineupdatecheck") {
       xTaskCreatePinnedToCore([](void*) {
         checkForOnlineUpdate();
@@ -1904,6 +1975,8 @@ void handleNotFound(AsyncWebServerRequest * request) {
       }, "checkForOnlineUpdateTask", 8192, nullptr, LOW_TASK_PRIORITY, nullptr, NETWORK_CORE);
       request->send(200, "text/plain", "Update check started"); return;
     }
+  #endif
+  #ifdef UPDATEURL
     if (request->method() == HTTP_GET && request->url() == "/onlineupdatestart") {
       xTaskCreatePinnedToCore([](void*) { startOnlineUpdate(); vTaskDelete(NULL); }, "startOnlineUpdateTask", 16384, nullptr, NET_TASK_PRIORITY, nullptr, NETWORK_CORE);
       request->send(200, "text/plain", "Update started"); return;
@@ -1927,10 +2000,13 @@ void handleNotFound(AsyncWebServerRequest * request) {
   }// if (request->method() == HTTP_GET)
   
   if (request->method() == HTTP_POST) {
-    if (request->url()=="/webboard") { request->redirect("/"); return; } // <--post files from /data/www
+    if (request->url()=="/uploader") { request->redirect("/"); return; } // <--post files from /data/www
     if (request->url()=="/upload") { // <--upload playlist.csv or wifi.csv
       if (request->hasParam("wifile", true, true)) {
         netserver.importRequest = IMWIFI;
+        request->send(200);
+      } else if (request->hasParam("plfile", true, true)) {
+        netserver.importRequest = IMPLAYLIST;
         request->send(200);
       } else {
         request->send(404);
@@ -1938,8 +2014,9 @@ void handleNotFound(AsyncWebServerRequest * request) {
       return;
     }
     if (request->url()=="/update") { // <--upload firmware
-      shouldReboot = !Update.hasError();
-      AsyncWebServerResponse *response = request->beginResponse(200, "text/plain", shouldReboot ? "OK" : updateError());
+      shouldReboot = !Update.hasError() && !updateRefused;
+      AsyncWebServerResponse *response = request->beginResponse(200, "text/plain",
+        shouldReboot ? "OK" : (updateRefused ? NO_OTA_SLOT_MSG : updateError()));
       response->addHeader("Connection", "close");
       request->send(response);
       return;
@@ -1956,25 +2033,29 @@ void handleNotFound(AsyncWebServerRequest * request) {
     utility.escapeQuotes(RADIOVERSION, escapedRadioVersion, sizeof(escapedRadioVersion));
     char escapedGithubUrl[128];
     utility.escapeQuotes(GITHUBURL, escapedGithubUrl, sizeof(escapedGithubUrl));
+    char escapedNewVersion[32];
+    utility.escapeQuotes(netserver.newVersion.c_str(), escapedNewVersion, sizeof(escapedNewVersion));
     snprintf(varjsbuf, sizeof(varjsbuf),
       "var radioVersion='%s';\n"
       "var formAction='%s';\n"
       "var playMode='%s';\n"
       "var onlineUpdCapable=%s;\n"
       "var newVerAvailable=%s;\n"
+      "var newVerVersion='%s';\n"
       "var updateUrl='%s';\n"
       "var currentLocale='%s';\n"
       "var webuiThemeId=%u;\n"
       "document.documentElement.setAttribute('data-theme',webuiThemeId);\n",
       escapedRadioVersion,
-      (network.status == CONNECTED && config.wwwFilesExist) ? "webboard" : "",
+      (network.status == CONNECTED && config.wwwFilesExist) ? "uploader" : "",
       (network.status == CONNECTED) ? "player" : "ap",
       #ifdef UPDATEURL
-        "true",
+        hasOtaSlot() ? "true" : "false",
       #else
         "false",
       #endif
       (netserver.newVersionAvailable) ? "true" : "false",
+      escapedNewVersion,
       escapedGithubUrl,
       config.store.locale_webui,
       (unsigned)config.store.themeId
@@ -2608,12 +2689,12 @@ void handleNotFound(AsyncWebServerRequest * request) {
     request->send(response);
     return;
   }
-  if (strcmp(request->url().c_str(), "/settings.html") == 0 || strcmp(request->url().c_str(), "/update.html") == 0 || strcmp(request->url().c_str(), "/ir.html") == 0) {
+  if (strcmp(request->url().c_str(), "/settings.html") == 0 || strcmp(request->url().c_str(), "/ir.html") == 0) {
     request->send(200, "text/html", index_html);
     return;
   }
-  if (request->method() == HTTP_GET && request->url() == "/webboard") {
-    request->send(200, "text/html", emptyfs_html);
+  if (request->method() == HTTP_GET && request->url() == "/uploader") {
+    sendServerPage(request, pagePart(emptyfs_head), pagePart(emptyfs_tail));
     return;
   }
   // Fallback: try LittleFS for files not in PSRAM cache ??check .gz variant first
@@ -2642,10 +2723,10 @@ void handleIndex(AsyncWebServerRequest * request) {
     if (request->url()=="/" && request->method() == HTTP_GET) {
       if (request->hasArg("l")) {
         cmd.exec("locale_webui", request->arg("l").c_str(), 0, CommandSource::HttpUrl);
-        request->send(200, "text/html", emptyfs_html);
+        sendServerPage(request, pagePart(emptyfs_head), pagePart(emptyfs_tail));
         return;
       }
-      request->send(200, "text/html", emptyfs_html); return;
+      sendServerPage(request, pagePart(emptyfs_head), pagePart(emptyfs_tail)); return;
     }
     if (request->url()=="/" && request->method() == HTTP_POST) {
       if (request->arg("ssid")!="" && request->arg("pass")!="") {

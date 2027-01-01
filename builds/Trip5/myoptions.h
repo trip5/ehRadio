@@ -6,7 +6,7 @@
 /*        ************************************************************************      */
 /*        . . .  CHECK options.h for full options, examples, and overrides   . . .      */
 
-#define ENABLE_UPDATER // enables online updates
+#define ENABLE_OTA_UPDATES // enables online updates
 
 // This is a multi-environment myoptions.h created by the generator at https://trip5.github.io/ehRadio/myoptions/generator.html
 // Here is the full URL for these builds: https://trip5.github.io/ehRadio/myoptions/generator.html#~7Zltb5s6FMe_Cjr3Ta9EmxDyVN7xYBpUnoadZLu7k0UTukZKk6jQbtPU7z4dYwhJo269253WrXkTH_vYmGOfH3_MZ8jvwNBVuPgEBrCbxaYHKmS3YBQ3t5kK2eouB-PtZ7hYgQGExnrnmOrHTnZ3vijsY00JtX4yVI60fmAp7jLNr5RhYCkxTczgb1BhPgcDHBrzIHKIr2CJjjSt3cc2HLK0lCOvYyuRTxzslGKD16HKUWwHChacbLaeZzfYOFuA8RZIaHPbP2_hv8PEH52CChYLeeybb6piQiayGJLXTBbHsSw40TSEdyrMNjimTxweeyGoQB1uU9GANw8mFi9xUvkVzpZvZtf8JrteFxmosAHjM9DYMzm1z8GAjoYjoB14NAIDNL2uiKiHFV1QwevYnDomGNDtVKbto4n9vQ7lTjRm6F02U27ZPo6vVe1-YqPZBrUKB_auTAf76qfSolO0hs0IGaANm2EyQBs0Y2WA1t8GzACt14yaAehchcyAYR02A7oDuFdhdo2BERdnJBb1socXTkiCF8A9BiowLyD_RCEBA-x0lc7Tllks01WxmIEKth_Z55xNiT8h2y5RSLjte_Y5p1OP2aNtC96b71HGHeKaY5_xcYJRvSqKTW60Wu8XxdXtxclsfd0qcLe3PmQXeZEWi_Uqb91kyyzNs7y1TIssL1rz9YfVcp3OS9fjm3S-WB9vlumn5SIvTmb5Hd40FeH0wrPtHKjD6Wjsun5jxnQUTbk1dl2SWGayVz8Z84Aw0qwOzIRxysxmoGjIYq6BAbP0ZLNeL09WxeZkffO-auqAAXv1k8gfB4TH5hnO5TJd5jjQlJhsRBLumzh6t3vS7w7E7qgbIlzU475-0hu2cQNOPdfj1DZDbhHKeELFThbzulfhTuSAw2mMtSbc36vPChliw9cg-Jb01y5ui2K9-uXyf9BMf5GydfrX6Vyl9-A_5Gz5WHjeGWsnhITc9b24kVrPKY3lOL9nFk-o1u7pyhGNPcW8nS_WT0vls4hFWqPcaZT1R3JcBWs_z-9ynAnXy1TPD-S6yM3Hc13SwNqjg1X1kCNYdYevsqEMUJm2p1vbERWCLVVNQl5VhJBVCcWtcqw9XTOUcW1QpAxuQzWUEZay4hBXmnMoOTKhPDaZPeIkNC2_-YR6Yc4fxBy5MSrulOQVhvXDIcQGA733vyuGHZoUeMmvqIYHJOn0ek9FSQWfLUsQBsxl3KmVAlo1OdBoEMFKvLMRCwk-C4WoL-fQ1CK9XS0y2JEi_adTRUoRgblDyKhnWPJif4ZlLa6r4wWBF55JkDgvJPnD1csPB4fne6fd4fCnkmOxXOA1fwI6DqmQ7wBH9_liQ-5OseTinYe_GnvJ-bblRZm88OTX5YmXyDPMhIl3iJb4t_1Dp5pfQQ2_vF0uX3jTPDFBgSUjLNWVDHP1HlRF-5G3oBc2vZzU_BCtg3stiJyxEHgO1fS2PNCrFZAKH7PqafcREfTXPLtcrDLFS7g1ZiwKBZAU_LU_um7bddv_rh46jWPhUjrZrn7QCT8L1E4d1znohF8aaqehOzjohNlWO3Vd6_BIvvmmdjLdXhse6D2FUN3uDGPlqFaAgtOPEFkXJywpNo4p4YQOdaGdSgwzKt2rAndZX9f7B0mcnFm8-UkpCEqGy1LgyJLTPnTUnOX6rDPcfAd-a_nW7TflWy3mHtVvlWALpCjb1W-9Hf022BV7w8oUI-G1gzEjFTNRzomg8u0hlzhSataWAMWrMNr0QWunzQvrg2xG5R1pe9DG-22uRS0b5YJUurJel0qE1ssjZai08dVH7BJp4_tOdzuAo_9E3m8jWw6zH9qHtRi-svahjt3e4I7d2bP13-MrwO9_4H_6bc8RsYkmJkZ75J2N5FqQhLtRYhMeRCFSRk5B7qXAfM29juDJsA339-_uvwA
@@ -694,7 +694,7 @@
   #define WEATHER_LAT          "44.64738" /* latitude */
   #define WEATHER_LON          "-63.58029" /* longitude */
   #define WIFI_SCAN_BEST_RSSI  true
-  #undef ENABLE_UPDATER
+  //#undef ENABLE_OTA_UPDATES
 
 #endif // ES3C28P
 
@@ -729,7 +729,7 @@
 //#define GITHUBURL "https://github.com/myid/ehradio" // used by the radio to update firmware and files...
 
 /* Disable automatic runtime downloads from GitHub (ESPFileUpdater) for this board only. */
-//#undef ENABLE_UPDATER // disables OTA updates
+//#undef ENABLE_OTA_UPDATES // disables OTA updates
 
 /* --- Locales Notes --- */
 //#define DSP_LOCALE "de_DE" // sets the display language - see the available options by checking files in locale/display folder 

@@ -65,7 +65,7 @@ function ensureFunctionLoaded(functionName, src, callback){
   if(typeof window[functionName] === 'function') { callback(); return; }
   loadJS(src, callback);
 }
-// GENERATOR_URL rides in its own file; the settings and update pages both show the link
+// GENERATOR_URL rides in its own file; the settings Update row shows the link
 function loadGeneratorLink(){
   loadJS('generatorurl.js', function(){
     if (typeof showGeneratorLink === 'function') showGeneratorLink();
@@ -204,25 +204,16 @@ function onMessage(event) {
     
     // online update
     if(typeof data.onlineupdateavailable !== 'undefined') {
-      const btn = getId('check_online_update');
-      if(btn) {
-        if(data.onlineupdateavailable) {
-          btn.value = t('msg_update_to', 'Update to {0}', data.remoteVersion);
-          btn.disabled = false;
-        } else {
-          btn.value = t('msg_no_update', 'No Update Available');
-          btn.disabled = true;
-        }
-      }
+      if (typeof setUpdateNotice === 'function') setUpdateNotice(data.onlineupdateavailable, data.remoteVersion || '');
     }
     if(typeof data.onlineupdateerror !== 'undefined') {
-      const btn = getId('check_online_update');
-      if(btn) {
-        btn.value = t('msg_update_error', 'Error: {0}', data.onlineupdateerror);
-        btn.disabled = true;
-      }
+      console.warn('Update check failed:', data.onlineupdateerror);
+      setUpdating(false);
+      const status = getId('uploadstatus');
+      if(status) status.textContent = t('msg_update_error', 'Error: {0}', data.onlineupdateerror);
     }
     if(typeof data.onlineupdateprogress !== 'undefined') {
+      setUpdating(true);
       const bar = getId('updateprogress');
       if(bar) {
         bar.hidden = false;
@@ -408,6 +399,7 @@ function onMessage(event) {
           else classEach(showclass, function(el) { el.classList.remove("hidden"); });
         });
         if (webuiDebugPage) unhideAllGroups();   // the hide_ tokens above still run first
+        if (location.hash === '#update' && !updateHashScrolled) { updateHashScrolled = true; scrollToUpdate(); }
         return;
       }
       // apply maxVol to volume slider
@@ -447,6 +439,12 @@ function unhideAllGroups() {
   document.querySelectorAll('[class*="group_"]').forEach(el => {
     if (Array.from(el.classList).some(c => c.startsWith('group_'))) el.classList.remove('hidden');
   });
+}
+// #update is the Update title, inside group_system: it is display:none until GETACTIVE arrives
+var updateHashScrolled = false;
+function scrollToUpdate() {
+  const a = getId('updateanchor');
+  if (a && a.offsetParent !== null) a.scrollIntoView({behavior:'smooth'});
 }
 function quoteattr(s) {
   return ('' + s)
@@ -868,7 +866,7 @@ function submitPlaylist(){
 function doPlUpload(finput) {
   if (!finput.files || !finput.files[0]) return;
   var formData = new FormData();
-  formData.append("data", finput.files[0], "playlist.csv");
+  formData.append("plfile", finput.files[0], "playlist.csv");
   var xhr = new XMLHttpRequest();
   xhr.onload = function() {
     if (xhr.status === 200) {
@@ -876,7 +874,7 @@ function doPlUpload(finput) {
       console.log('Playlist saved successfully');
     }
   };
-  xhr.open("POST", `http://${hostname}/webboard`, true);
+  xhr.open("POST", `http://${hostname}/upload`, true);
   xhr.send(formData);
   finput.value = '';
 }
@@ -1458,7 +1456,6 @@ function continueLoading(mode){
         loadJS(`options.js`, () => {
           loadLogoThen(function(){
             hideSpinner();
-            if (onlineUpdCapable) getId('webboard').classList.add('hidden');
           });
           applyCommonPageMeta();
           if (newVerAvailable) getId('update_available').classList.remove('hidden');
@@ -1473,21 +1470,12 @@ function continueLoading(mode){
           wsRequestPageState();
           classEach("reset", function(el){ el.innerHTML='<svg viewBox="0 0 16 16" class="fill"><path d="M8 3v5a36.973 36.973 0 0 1-2.324-1.166A44.09 44.09 0 0 1 3.417 5.5a52.149 52.149 0 0 1 2.26-1.32A43.18 43.18 0 0 1 8 3z"/><path d="M7 5v1h4.5C12.894 6 14 7.106 14 8.5S12.894 11 11.5 11H1v1h10.5c1.93 0 3.5-1.57 3.5-3.5S13.43 5 11.5 5h-4z"/></svg>'; });
           initDangerZone();
+          window.addEventListener('hashchange', function(){
+            if (location.hash === '#update') { updateHashScrolled = true; scrollToUpdate(); }
+          });
           loadGeneratorLink();
-        });
-      });
-    }
-    if(pathname=='/update.html'){
-      document.title = `${Title} - Update`;
-      fetch(`updform.html`).then(response => response.text()).then(updform => {
-        getId('content').classList.add('upd');
-        getId('content').innerHTML = updform;
-        loadLogoThen(function(){
-          hideSpinner();
           ensureFunctionLoaded('initOnlineUpdateChecker', `script2.js`, function(){ initOnlineUpdateChecker(); });
-          loadGeneratorLink();
         });
-        applyCommonPageMeta();
       });
     }
     if(pathname=='/ir.html'){
@@ -1551,10 +1539,9 @@ function continueLoading(mode){
           case "plvalidate": onValidateButton(); break;
           case "plundo": undoPlaylistChanges(); break;
           case "plshare": sharePlaylist(); break;
-          case "fwupdate": window.location.href=`http://${hostname}/update.html`; break;
           // new tab: used beside settings
           case "editor": window.open(`http://${hostname}/editor.html`, '_blank'); break;
-          case "webboard": window.location.href=`http://${hostname}/webboard`; break;
+          case "webui_uploader": window.location.href=`http://${hostname}/uploader`; break;
           case "setupir": window.location.href=`http://${hostname}/ir.html`; break;
           case "search": window.location.href=`http://${hostname}/search.html`; break;
           // page redirects itself to / when ready
@@ -1593,7 +1580,10 @@ function continueLoading(mode){
           default: break;
         }
       }else{
-        if(target.classList.contains("checkbox")) checkboxClick(target, command);
+        if(target.classList.contains("checkbox")) {
+          checkboxClick(target, command);
+          if (command === 'checkforupdates' && target.classList.contains('checked')) fetch('/onlineupdatecheck');  // turning it on asks at once
+        }
         if(target.classList.contains("cmdbutton")) { websocket.send(`${command}=1`); }
         if(target.classList.contains("modeitem")) changeMode(target);
         if(target.hasClass("pleplay")) playPreview(target.parentElement);
@@ -1729,16 +1719,25 @@ function redirectWhenReady(options){
   pollReady();
 }
 
+// One class toggles the update view: the page keeps the logo, the status line and the bar
+function setUpdating(on) {
+  document.body.classList.toggle('updating', !!on);
+  const bar = getId('updateprogress');
+  if (bar) {
+    bar.hidden = !on;
+    bar.value = 0;
+  }
+}
 function doUpdate(el) {
   let binfile = getId('binfile').files[0];
   if(binfile){
     getId('updateform').classList.add('hidden');
     getId("updateprogress").value = 0;
     getId('updateprogress').hidden=false;
-    getId('update_cancel_button').hidden=true;
-    getId('check_online_update').classList.add('hidden');
+    setUpdating(true);
+    const onlineBtn = getId('check_online_update');
+    if (onlineBtn) onlineBtn.classList.add('hidden');
     var formData = new FormData();
-    formData.append("updatetarget", getId('uploadtype1').checked?"firmware":"littlefs");
     formData.append("update", binfile);
     var xhr = new XMLHttpRequest();
     uploadWithError = false;
@@ -1762,7 +1761,7 @@ function doUpdate(el) {
 }
 function progressHandler(event) {
   var percent = (event.loaded / event.total) * 100;
-  getId("uploadstatus").textContent = t('msg_upload_pct', '{0}% uploaded | please wait...', Math.round(percent));
+  getId("uploadstatus").textContent = t('msg_upload_wait', 'Please wait, {0}% uploaded...', Math.round(percent));
   getId("updateprogress").value = Math.round(percent);
   if (percent >= 100) {
     getId("uploadstatus").textContent = t('msg_upload_writing', 'Please wait, writing file to filesystem...');
@@ -1790,18 +1789,32 @@ function completeHandler(event) {
   rebootingProgress(60);
 }
 function errorHandler(event) {
+  setUpdating(false);
   getId('updateform').classList.remove('hidden');
   getId('updateprogress').hidden=true;
   getId("updateprogress").value = 0;
-  getId("status").textContent = t('msg_upload_failed', 'Upload Failed');
-  getId('check_online_update').classList.remove('hidden');
+  getId("uploadstatus").textContent = t('msg_upload_failed', 'Upload Failed');
+  const onlineBtn = getId('check_online_update');
+  if (onlineBtn && onlineUpdCapable) onlineBtn.classList.remove('hidden');
 }
 function abortHandler(event) {
+  setUpdating(false);
   getId('updateform').classList.remove('hidden');
   getId('updateprogress').hidden=true;
   getId("updateprogress").value = 0;
-  getId("status").textContent = t('msg_upload_aborted', 'Upload Aborted');
-  getId('check_online_update').classList.remove('hidden');
+  getId("uploadstatus").textContent = t('msg_upload_aborted', 'Upload Aborted');
+  const onlineBtn = getId('check_online_update');
+  if (onlineBtn && onlineUpdCapable) onlineBtn.classList.remove('hidden');
+}
+
+// The file input is hidden behind its label, so the chosen name is printed beneath the button
+// and Update only appears once there is something to upload
+function showBinName(input) {
+  const chosen = !!(input.files && input.files[0]);
+  const name = getId('binname');
+  if (name) name.textContent = chosen ? input.files[0].name : '';
+  const btn = getId('updatebtn');
+  if (btn) btn.classList.toggle('hidden', !chosen);
 }
 
 // ===== Playlist Editor Dragging Functionality =====

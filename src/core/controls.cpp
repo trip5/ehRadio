@@ -66,14 +66,14 @@
 
 void IRAM_ATTR readEncoderISR() {
   #if ENC_DT!=255
-    if ((SD_CS==255 && display.mode()==LOST) || display.mode()==UPDATING || display.mode()==VALIDATING) return;
+    if ((SD_CS==255 && (display.mode()==LOST || display.mode()==WEBUP)) || display.mode()==UPDATING || display.mode()==VALIDATING) return;
     encoder.readEncoder_ISR();
   #endif
 }
 
 void IRAM_ATTR readEncoder2ISR() {
   #if ENC2_DT!=255
-    if ((SD_CS==255 && display.mode()==LOST) || display.mode()==UPDATING || display.mode()==VALIDATING) return;
+    if ((SD_CS==255 && (display.mode()==LOST || display.mode()==WEBUP)) || display.mode()==UPDATING || display.mode()==VALIDATING) return;
     encoder2.readEncoder_ISR();
   #endif
 }
@@ -129,7 +129,7 @@ void Controls::init() {
 
 void Controls::loop() {
   if (display.mode()==UPDATING || display.mode()==SDCHANGE || display.mode()==VALIDATING) return;
-  if (SD_CS==255 && display.mode()==LOST) return;
+  if (SD_CS==255 && (display.mode()==LOST || display.mode()==WEBUP)) return;
   backlightControls.controlsLoop();
   #if ENC_DT!=255
     encoder1Loop();
@@ -158,7 +158,7 @@ void Controls::loop() {
 #if (ENC_DT!=255 && ENC_CLK!=255) || (ENC2_DT!=255 && ENC2_CLK!=255)
   void Controls::encodersLoop(AiEsp32RotaryEncoder *enc, bool first) {
     if (network.status != CONNECTED && network.status!=SDOFFLINE) return;
-    if (display.mode()==LOST) return;
+    if (display.mode()==LOST || display.mode()==WEBUP) return;
     int8_t encoderDelta = enc->encoderChanged();
     if (encoderDelta!=0) {
       uint8_t encBtnState = digitalRead(first?ENC_SW:ENC2_SW);
@@ -285,7 +285,7 @@ void Controls::irLoop() {
         for(int j=0; j<3; j++) {
           if (irVals[j]==irResults.value) {
             if (network.status != CONNECTED && network.status!=SDOFFLINE && !localAction) return;
-            if (!localAction && display.mode()==LOST) return;
+            if (!localAction && (display.mode()==LOST || display.mode()==WEBUP)) return;
             if (screenSaverExit()) delay(200); // give it time to exit before doing the action
             // Reset the screensaver and sleep timers on any IR press so neither can fire mid-adjustment
             config.resetScreensaverTimers(0);

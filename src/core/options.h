@@ -2,7 +2,7 @@
 #define options_h
 #pragma once
 
-#define RADIOVERSION "2026.12.30"
+#define RADIOVERSION "2027.01.01"
 
 /*******************************************************
  
@@ -1134,10 +1134,33 @@ or examine the examples in builds/trip5 and make your own!
   #define GENERATOR_URL ""
 #endif
 
+/* New Version Available? */
+// Whether or not updates are actually checked depends on a setting (which can automatically be enabled with
+// #define CHECK_FOR_UPDATES true (defaults to false below)
+#ifndef CHECKUPDATEURL
+  #define CHECKUPDATEURL GITHUBURL "/releases/latest/download/version.txt" // automatically extracted from options.h during Github workflow
+#endif
+#ifndef VERSIONSTRING
+  #define VERSIONSTRING "ehRadio (Trip5) Version" // the file above should have a line that starts with this followed by a version number
+  // Trip5 Note: changed from "ehRadio Version" to "ehRadio Version" as part of SPIFFS to LittleFS
+#endif
+#ifndef CHECKUPDATEURL_TIME
+  #define CHECKUPDATEURL_TIME "6 hours"
+#endif
+// Default for the "Check for Updates" setting: on for the official OTA builds, off everywhere else
+#ifndef CHECK_FOR_UPDATES
+  #ifdef ENABLE_OTA_UPDATES
+    #define CHECK_FOR_UPDATES true
+  #else
+    #define CHECK_FOR_UPDATES false
+  #endif
+#endif
+
 /* OTA Updates: only used if FIRMWARE is defined as it is in Trip5's automatic Github builds */
-#ifdef ENABLE_UPDATER // if this is defined, enables online updates
+// This is how Trip5's "official" firmwares get OTA updates...
+#ifdef ENABLE_OTA_UPDATES // if this is defined, enables online updates
   #ifndef FIRMWARE // this is the filename.bin online
-    #error ENABLE_UPDATER defined but FIRMWARE is not
+    #error ENABLE_OTA_UPDATES defined but FIRMWARE is not
   #endif
   // #define FIRMWARE_NAME "Trip5's Big Screen Radio" optional name of the firmware (appears only in eh Device Protocol and will appear as the filename (without .bin) by default if not defined)
   #ifdef FIRMWARE_NAME
@@ -1146,21 +1169,8 @@ or examine the examples in builds/trip5 and make your own!
   #ifndef UPDATEURL
     #define UPDATEURL GITHUBURL "/releases/latest/download/" // + FIRMWARE for the file
   #endif
-  #ifndef CHECKUPDATEURL
-    #define CHECKUPDATEURL GITHUBURL "/releases/latest/download/version.txt" // automatically extracted from options.h during Github workflow
-  #endif
-  #ifndef VERSIONSTRING
-    #define VERSIONSTRING "ehRadio (Trip5) Version" // the file above should have a line that starts with this followed by a version number
-    // Trip5 Note: changed from "ehRadio Version" to "ehRadio Version" as part of SPIFFS to LittleFS
-  #endif
-  #ifndef CHECKUPDATEURL_TIME
-    #define CHECKUPDATEURL_TIME "6 hours"
-  #endif
 #else
   #undef UPDATEURL
-  #undef CHECKUPDATEURL
-  #undef VERSIONSTRING
-  #undef CHECKUPDATEURL_TIME
 #endif
 
 /* --- SOURCE OF JSON FILES --- */
@@ -1737,6 +1747,9 @@ static_assert(
 #endif
 #ifndef EHDP
   #define EHDP true
+#endif
+#ifndef CHECK_FOR_UPDATES
+  #define CHECK_FOR_UPDATES false
 #endif
 
 /* --- MQTT --- */

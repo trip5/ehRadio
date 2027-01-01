@@ -102,26 +102,18 @@ jobs:
             if [[ "$filename" == *.gz ]]; then
               echo "Copying $filename (already gzipped)."
               cp "$file" "www_release/"
-            elif [[ "$filename" == "rb_srvrs.json" ]]; then
-              cp "$file" "www_release/"
-              echo "Adding $filename without compression."
             else
               echo "Compressing $filename."
               gzip -c -9 "$file" > "www_release/$filename.gz"
             fi
           done
 
-      - name: Package Upload_Files.zip
+      - name: Package WebUI_Files.zip
         run: |
-          echo "📦 Creating Upload_Files.zip..."
-          mkdir -p upload_pkg/www upload_pkg/data
-          cp www_release/* upload_pkg/www/
-          cp builds/data/playlist.csv builds/data/wifi.csv upload_pkg/data/
-          cd upload_pkg
-          zip -r ../Upload_Files.zip .
-          cd ..
-          echo "✅ Upload_Files.zip created"
-          unzip -l Upload_Files.zip
+          echo "📦 Creating WebUI_Files.zip..."
+          (cd www_release && zip -r ../WebUI_Files.zip .)
+          echo "✅ WebUI_Files.zip created"
+          unzip -l WebUI_Files.zip
 
       - name: Get version tag
         id: get_version
@@ -276,7 +268,7 @@ jobs:
             firmware/*.bin
             www_release/*
             builds/releases/web_assets/**
-            Upload_Files.zip
+            WebUI_Files.zip
           retention-days: 90
 
       - name: Create ehRadio Release
@@ -288,7 +280,7 @@ jobs:
           files: |
             binaries/*.bin
             www_release/*
-            Upload_Files.zip
+            WebUI_Files.zip
             version.txt
           fail_on_unmatched_files: false
           draft: false

@@ -235,7 +235,9 @@
 
 ## `src/core/netserver.h`
 - Declares the request enums, websocket/server globals, the `StaticFileCache` class, the `CachedFile` struct and the
-  NetServer API; also the embedded fallback HTML templates (`emptyfs_html`, `index_html`, `emergency_form`).
+  NetServer API; also the embedded pages: `webPageStyle` (the CSS both share, one copy), the
+  `emptyfs_head`/`emptyfs_tail` and `emergency_head`/`emergency_tail` pairs `sendServerPage()` streams around
+  it, and `index_html`.
 - `StaticFileCache` is the PSRAM-backed cache for the static WebUI files listed in `Config::wwwFiles[]`.
   `CachedFile` is the per-file entry: URL path, plain data pointer, gzipped data pointer, content-type.
 
@@ -251,17 +253,64 @@
   (`max-age=60` handles freshness). `handleIndex` serves `player.html` from the PSRAM cache for `GET /`.
   `fileCache.loadAll()` runs in `begin()` before `webserver.begin()`; `invalidateCache()` is exposed for
   `utility.cpp` runtime updates; all cached static files get `Cache-Control: max-age=60`.
-- `/settings.html`, `/update.html` and `/ir.html` are answered with `index_html` (the shell) by `handleNotFound`;
-  the page's own fragment (`options.html`, `updform.html`, `irrecord.html`) comes from the PSRAM cache when
-  `script.js` injects it.
+- `/settings.html` and `/ir.html` are answered with `index_html` (the shell) by `handleNotFound`; the page's own
+  fragment (`options.html`, `irrecord.html`) comes from the PSRAM cache when `script.js` injects it. There is no
+  `/update.html` any more: the firmware upload, the online update and the WebUI-files uploader all live in
+  `options.html`'s Update row.
+- **`/uploader` is the WebUI-files page** (formerly `/webboard`) and takes WebUI files ONLY: the GET streams the
+  embedded uploader page, which is also what `handleIndex` serves at `/` while `!config.wwwFilesExist`; the POST
+  stores every file through `handleUpload()`'s else-branch into `/www/<filename>`, no filename special-cased, so
+  the page can never write `/data` or run `cleanPlaylist()` on a half-installed device. The page gzips everything
+  it sends (see webui.md), so the files arrive as `/www/<name>.gz`; `handleUpload()` strips that suffix before
+  `invalidateCache()`, because the PSRAM cache key comes from `wwwFiles[]` (`/name`). The playlist and Wi-Fi
+  CSVs come in through `POST /upload` (`plfile` / `wifile`) instead: the upload lands in `TMP_PATH` and
+  `NetServer::loop()`'s `importRequest` switch calls `Utility::importPlaylist()` / `Utility::importWifi()` - the
+  playlist path removes both index files, calls `cleanPlaylist()`, and `PLAYLISTSAVED` reindexes and reloads the
+  player. The two POST routes beside `/uploader` (the `!wwwFilesExist` reboot and the plain redirect) carry the
+  same name, and `/variables.js` sends it as `formAction` once connected with WebUI files present. The
+  `!wwwFilesExist` POST end is also where a manual rescue is accepted: if `utility.verifyLittleFS()` passes once
+  the upload is in, it sets `wwwFilesExist` and calls `startup.writeVersionMarker()` before the redirect and
+  restart, or the next boot would take the version-mismatch branch and wipe the upload back to a failed download.
+- **Captive-portal probes redirect to `/`** (`/hotspot-detect.html`, `/library/test/success.html`,
+  `/generate_204`, `/gen_204`, `/ncsi.txt`, `/connecttest.txt` and Windows' portal tab `/redirect`): in AP mode
+  the wildcard DNS (`dnsServer->start(53, "*", WiFi.softAPIP())`) hands every host name to the device, and the
+  302 where a probe expects its 200/204 is what makes the OS declare a captive portal. Windows then opens its
+  own `http://www.msftconnecttest.com/redirect` in the browser, which now lands on the WebUI instead of a 404;
+  Android only raises its "Sign in to Wi-Fi network" notification.
 - **`/generatorurl.js` is the WebUI's Generator Link**, served by `handleNotFound` beside `/variables.js`:
   `var generatorUrl="<GENERATOR_URL>";`. Unlike every other dynamic js file it builds no `char buf[N]` - the body
   is one literal concatenated by the compiler, so a 1-2 KB link (up to whatever `options.h` allows) has no buffer
-  and costs no RAM. `options.h` defaults the macro to `""`; `script.js` fetches the file through
-  `loadGeneratorLink()`, called from the `/settings.html` and `/update.html` branches without gating either page's
-  init on it, and `showGeneratorLink()` in `script2.js` fills every `.generator-link` anchor (the update page's
-  and the Settings Update row's) and unhides it only for a non-empty value - so a build without the define, or a
-  failed fetch, leaves both hidden.
+  and costs no RAM. `options.h` defaults the macro to `""`; `script.js`'s `/settings.html` branch fetches the file
+  through `loadGeneratorLink()` without gating the page init on it, and `showGeneratorLink()` in `script2.js`
+  fills every `.generator-link` anchor and unhides it only for a non-empty value - so a build without the define,
+  or a failed fetch, leaves it hidden.
+- **`hasOtaSlot()` gates the firmware row.** `esp_ota_get_next_update_partition(NULL)` must be non-null and not
+  the running partition (a single-slot table can wrap to it); `GetActive` sends `group_ota` or `hide_group_ota`
+  from that probe, and `group_update` (auto-update on boot) now needs it too. A one-app scheme such as
+  `builds/partitions/ehradio_4MB.csv` has no slot, so every `Update` path fails there; `/update` and
+  `startOnlineUpdate()` refuse up front with a readable message instead of `NO_PARTITION`.
+- **The version check is not the OTA.** `CHECKUPDATEURL` / `VERSIONSTRING` / `CHECKUPDATEURL_TIME` are defined in
+  every build; `checkForOnlineUpdate()` and the `/onlineupdatecheck` route sit behind `CHECKUPDATEURL` and refuse
+  while `checkForUpdates` and `autoupdate` are both off, whereas `/onlineupdatestart`, `startOnlineUpdate()` and
+  `UPDATEURL` stay behind `ENABLE_OTA_UPDATES`. A successful check also stores `netserver.newVersion` /
+  `newVersionAvailable`, so a later page load agrees with the websocket answer. `GETSYSTEM` carries
+  `checkforupdates` and `/variables.js` carries `newVerVersion` beside `newVerAvailable` (escaped, 32-byte cap -
+  it is remote text).
+- **`onlineUpdCapable` asks the partition table too.** `/variables.js` reports it only with `UPDATEURL` *and*
+  `hasOtaSlot()`: a 4 MB board flashed with `ENABLE_OTA_UPDATES` has the define but no second app slot, so it
+  takes the non-OTA shape instead of offering a button that `startOnlineUpdate()` would refuse. `group_update`
+  (the Auto Update on Boot row) now means `hasOtaSlot() && config.store.checkForUpdates` inside the `UPDATEURL`
+  guard: **one token per row**, because the `act` tokens are OR-ed by class (`group_x` only removes `hidden`), so
+  a second class could never AND with the first - and with no `UPDATEURL` no token is sent at all, so a stored
+  `chkupdates=1` cannot bring the row back. `checkforupdates` requests `GETACTIVE` so the row follows the
+  checkbox without a reload.
+- **`GET /logo.svg` and `GET /icon.png` are PROGMEM, not files.** `src/core/webimages.h` holds the two
+  always-static images (logo gzipped 5,377 -> 2,642 B, icon 689 B raw - gzip made it 14 bytes larger) and
+  `handleNotFound` answers both before the PSRAM cache lookup, so they work with no WebUI files and no network.
+  They are gone from `data/www/` and from `Config::wwwFiles[]` (cache manifest, prune whitelist and
+  required-files list all shrink together); `pruneKeep()` deletes the stale `/www` copies on the next version
+  change. Regenerate with `gzip -9 -n data/www/logo.svg` plus a hex dump - without `-n` the timestamp changes the
+  bytes on every run.
 - **The WebUI debug view is `/settings.html?debug=1`**, an unlinked URL. `script.js` sets `webuiDebugPage` from the
   query; after every `GETACTIVE` frame and once at page init, `unhideAllGroups()` removes `hidden` from every
   element with a class starting `group_`. `hide_group_*` tokens still run first and the sweep overrides them, so a

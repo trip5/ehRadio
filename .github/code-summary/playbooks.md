@@ -76,7 +76,7 @@ Implication: for universal control behaviour, update `commandhandler.cpp` first;
 parser aliases/blocklists.
 
 ### Matrix C: Playlist actions
-- Edit/import in browser -> upload to `/webboard` -> LittleFS write
+- Edit/import in browser -> `POST /upload` (`plfile`) -> `TMP_PATH` -> `Utility::importPlaylist()` (LittleFS write, both indexes dropped, `cleanPlaylist()`)
 - `netserver` triggers `PLAYLISTSAVED`
 - `config.indexPlaylist()/initPlaylist()` refresh index
 - `player` and display refresh via request queue events

@@ -307,6 +307,24 @@ bool CommandHandler::exec(const char *command, const char *value, uint8_t cid, C
 
   /* Options: System */
   if (cmdIs(command, "wifiscan"))    { config.saveValue(&config.store.wifiscanbest, static_cast<bool>(atoi(value))); return true; }
+  if (cmdIs(command, "checkforupdates")) {
+    const bool on = static_cast<bool>(atoi(value));
+    config.saveValue(&config.store.checkForUpdates, on);
+    netserver.requestOnChange(GETACTIVE, cid);   // the Auto Update row follows this switch
+    if (!on) {
+      // Off: the cached check result goes too, or it resurfaces on the next boot.
+      if (LittleFS.exists(NEWVER_PATH)) LittleFS.remove(NEWVER_PATH);
+      if (LittleFS.exists(NEWVER_META_PATH)) LittleFS.remove(NEWVER_META_PATH);
+      netserver.newVersion = String(RADIOVERSION);
+      netserver.newVersionAvailable = false;
+      config.saveValue(&config.store.newVerAttempts, static_cast<uint8_t>(0));
+      config.saveValue(config.store.newVerUpdate, "");
+      char msg[96];
+      snprintf(msg, sizeof(msg), "{\"onlineupdateavailable\":false,\"remoteVersion\":\"%s\"}", RADIOVERSION);
+      websocket.textAll(msg);
+    }
+    return true;
+  }
   if (cmdIs(command, "autoupdate"))  { config.saveValue(&config.store.autoupdate, static_cast<bool>(atoi(value)));
                                        config.saveValue(&config.store.newVerAttempts, static_cast<uint8_t>(0)); return true; }  // toggling it is the user's retry
   if (cmdIs(command, "dbcutauto"))   {

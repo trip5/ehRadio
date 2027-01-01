@@ -30,14 +30,15 @@
 #endif
 
 
-const char* const Config::wwwFiles[] = {"options.js", "script.js", "script2.js",
-                                        "logo.svg", "icon.png", "style.css", "themes.css", "rb_srvrs.json", "timezones.json",
-                                        "curated.html", "editor.html", "irrecord.html", "options.html", "sdmanager.html", "search.html", "updform.html",
+const char* const Config::wwwFiles[] = {"options.js", "script.js", "script2.js", "style.css", "themes.css", "timezones.json",
+                                        "curated.html", "editor.html", "irrecord.html", "options.html", "sdmanager.html", "search.html",
                                         "player.html"}; // keep main page at end (deleted when upgraded, last to be downloaded, so user sees emptyfs_html with wait message)
 const size_t Config::wwwFilesCount = sizeof(Config::wwwFiles) / sizeof(Config::wwwFiles[0]);
 
-const char* const Config::dataFiles[] = {PLAYLIST_FILE, SSIDS_FILE, VERSION_FILE, THEME_SLOT_FILES, LAYOUT_SLOT_FILES};
-// The theme and layout slots are optional files rather than required ones, so they are here purely to keep pruneLittleFS() from deleting them
+const char* const Config::dataFiles[] = {PLAYLIST_FILE, SSIDS_FILE, VERSION_FILE, THEME_SLOT_FILES, LAYOUT_SLOT_FILES,
+                                         "rb_srvrs.json"};
+// The theme and layout slots are optional files rather than required ones, so they are here purely to keep pruneLittleFS() from deleting them;
+// rb_srvrs.json is rebuilt by the services task under /data, so it must survive the prune too
 const size_t Config::dataFilesCount = sizeof(Config::dataFiles) / sizeof(Config::dataFiles[0]);
 
 #if defined(SPI_BUS_SECONDARY)
@@ -589,6 +590,7 @@ void Config::defaultSettings(const char *val, uint8_t clientId) {
     saveValue(&store.dbcutautoalways, (bool)DBCUT_AUTO_OVERWRITE);
     saveValue(&store.dbcutenable, (bool)DBCUT_ENABLE);
     saveValue(&store.wifiscanbest, (bool)WIFI_SCAN_BEST_RSSI);
+    saveValue(&store.checkForUpdates, (bool)CHECK_FOR_UPDATES);
     saveValue(&store.autoupdate, false);
     saveValue(&store.ehdp, (bool)EHDP);
     saveValue(store.ehdpname, "");
@@ -1119,6 +1121,10 @@ void Config::bootInfo() {
   #ifdef FILESURL
     BOOTLOG("Files URL:\t%s", FILESURL);
   #endif
+  #ifdef CHECKUPDATEURL
+    BOOTLOG("Check URL:\t%s", CHECKUPDATEURL);
+    BOOTLOG("Check for Updates:\t%s", store.checkForUpdates?"true":"false");
+  #endif
   #ifdef UPDATEURL
     BOOTLOG("Update URL:\t%s", UPDATEURL);
     BOOTLOG("Auto Update:\t%s", store.autoupdate?"true":"false");
@@ -1264,6 +1270,7 @@ const configKeyMap Config::keyMap[] = {
   CONFIG_KEY_ENTRY(dbcutautoalways, "dbcutautoalways"),
   CONFIG_KEY_ENTRY(dbcutenable, "dbcutenable"),
   CONFIG_KEY_ENTRY(wifiscanbest, "wifiscan"),
+  CONFIG_KEY_ENTRY(checkForUpdates, "chkupdates"),
   CONFIG_KEY_ENTRY(autoupdate, "autoupdate"),
   CONFIG_KEY_ENTRY(newVerAttempts, "newverattempt"),
   CONFIG_KEY_ENTRY(newVerUpdate, "newverupdate"),

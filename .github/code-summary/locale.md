@@ -69,7 +69,7 @@
       templates present.
   - **How it collects keys, and the rule that follows from it.** It matches `data-i18n` attributes (patterns 1a-1i:
     element text, `placeholder`, `value`, `title`, `alt`) and literal `t('key', 'default')` calls (patterns 2 and 3),
-    across `data/www/*.html`, `data/www/*.js` and `netserver.h` (for `emptyfs_html`). **Never wrap `t()` in a helper
+    across `data/www/*.html`, `data/www/*.js` and `netserver.h` (for the embedded uploader page). **Never wrap `t()` in a helper
     function, and never keep keys in a table of bare strings.** `tr('key', 'text')` does not match `\bt\(` - the
     character after the `t` is `r` - and `{ 'code': 'err_key' }` is not a call at all, so both forms are invisible
     to the scanner, and a `--clean` run then deletes those keys from every locale as unused. `locale.js` is compiled

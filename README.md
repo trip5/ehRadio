@@ -287,18 +287,22 @@ This folder contains no files, only the 2 subfolders.
 
 This folder contains all needed file for the WebUI.
 
-The standard ehRadio `platformio.ini` file runs `extra_scripts` to build a staged copy of this folder in `.pio/fsdata/`, gzipping every file except `rb_srvrs.json`. LittleFS is packed from that copy, so the source tree is never modified, and the smaller `.gz` files increase throughput for the WebUI.
+The standard ehRadio `platformio.ini` file runs `extra_scripts` to build a staged copy of this folder in `.pio/fsdata/`, gzipping every file.
+LittleFS is packed from that copy, so the source tree is never modified, and the smaller `.gz` files increase throughput for the WebUI.
+
+These files can also be uploaded via the WebUI if they fail to download automatically.
 
 ### `/data/data`
 
 This folder contains files needed for operation. You can put your own files here that make the radio run "out of the box."
-None are mandatory.  All of these files should be exported directly from ehRadio.
+None are mandatory.  All of these files can be exported directly from ehRadio as backups (except `rb_srvrs.json`).
 
 Examples of these files may be found in the `/builds/data` folder:
   - `playlist.csv` contains a list of radio streams (up to 65,535 stations)
   - `wifi.csv` is list of Wireless APs and passwords (up to 5 APs)
   - `theme1.json`...`theme10.json` custom themes (must be single exported themes)
   - `layout1.json`...`layout10.json` custom layouts (must be single exported layouts)
+  - `rb_srvrs.json` a list of radio browser servers (the device rebuilds this file)
 
 ---
 
@@ -448,7 +452,7 @@ There are notes in the `libraries` folder regarding some of the "Frankenstein" o
 
 | Date       | Release Notes    |
 | ---------- | ---------------- |
-| 2026.12.30 | Generator updated, `GENERATOR_URL` travels inside builds to make rebuilding a device easy |
+| 2027.01.01 | Generator updated, improved updating flow from WebUI to Generator, many fixes to WebUI files, updating on-device, and 4MB flash size |
 | 2026.12.26 | Generator updated, `network.cpp` fixes ([PR #321](https://github.com/trip5/ehRadio/pull/321)) |
 | 2026.12.20 | Generator updated (shorter URLs), ILI9488/9486 gamma fix added |
 | 2026.12.16 | Documentation updates (esp. RTC & Isolation), `platformio.ini` stages `data` files, fixes to: WebUI, buffer bar flicker, stream re-connect |

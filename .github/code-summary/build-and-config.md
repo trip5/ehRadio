@@ -315,12 +315,15 @@
   `#define ENABLE_OTA_UPDATES` (the older `ENABLE_UPDATER` too) **stripped** - a cloud build has no OTA updater,
   and `options.h` #errors if the pair is split. The asset name is `<github-user>_<env>_<issue>.bin`.
 - **`GENERATOR_URL` is injected from the issue, not carried in the request.** `cloud_build.py --extract` reads
-  the body's `Firmware:` line, accepts only an `http(s)://` URL of URL-safe characters, and inserts
-  `#define GENERATOR_URL "<link>"` under `FIRMWARE_NAME` (else under the `#define myoptions_h` guard),
-  replacing any it already has. No line, or an unusable link, means no injection and `options.h`'s `""`
-  fallback. `STRIPPED_DEFINES` keeps the define, so the built device can offer its own Generator Link; putting
-  a 2 KB link in the request instead would spend the `CLOUD_BUILD_MAX_URL` budget. The pr-check codec job
-  diffs the extraction with that line filtered out and greps the exact injected line.
+  the body's `Firmware:` line, accepts only an `http(s)://` URL of URL-safe characters, and writes
+  `#define GENERATOR_URL "<link>"` **in place of every define the file already has** (indentation kept) - the
+  generator emits one per environment, so collapsing them to a single line under the first `FIRMWARE_NAME`
+  would leave environments 2..N building without the link. A config with none gets one inserted under
+  `FIRMWARE_NAME` (else under the `#define myoptions_h` guard). No line, or an unusable link, means no
+  injection and `options.h`'s `""` fallback. `STRIPPED_DEFINES` keeps the define, so the built device can
+  offer its own Generator Link; putting a 2 KB link in the request instead would spend the
+  `CLOUD_BUILD_MAX_URL` budget. The pr-check codec job strips the define from **both** sides before the diff
+  (the fixture carries one per environment) and greps that the decoded file has the body's link.
 - **A cloud build waits for the release pipeline.** Before resolving a tag, the build job polls
   `actions/workflows/<wf>/runs` and waits while `build-release-firmware.yml`, `update-builds-in-release.yml` or
   `build-deploy-page.yml` has a run that is not completed. Resolving a tag mid-publish, or stacking a deploy on a

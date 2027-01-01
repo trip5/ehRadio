@@ -462,7 +462,7 @@ def extract_blocks(body):
 # firmware as GENERATOR_URL, which the device shows as its own Generator Link.
 FIRMWARE_LINE_RE = re.compile(r"^Firmware:\s*(\S+)\s*$", re.MULTILINE)
 GENERATOR_LINK_RE = re.compile(r"^https?://[A-Za-z0-9._~:/?#@!$&'()*+,;=%\[\]-]{1,4096}$")
-GENERATOR_DEFINE_RE = re.compile(r"^[ \t]*#[ \t]*define[ \t]+GENERATOR_URL\b.*$\n?", re.MULTILINE)
+GENERATOR_DEFINE_RE = re.compile(r"^([ \t]*)#[ \t]*define[ \t]+GENERATOR_URL\b[^\r\n]*", re.MULTILINE)
 
 
 def generator_link_of(body):
@@ -484,16 +484,24 @@ def _generator_anchor(lines):
 
 
 def inject_generator_url(text, link):
-    """Add `#define GENERATOR_URL "<link>"` to a myoptions.h, replacing any it already has."""
+    """Put `#define GENERATOR_URL "<link>"` into a myoptions.h, in place where one already exists.
+
+    The generator writes one define per environment, so a multi-environment config has every
+    existing line rewritten where it stands (indentation kept) - collapsing them to a single line
+    under the first FIRMWARE_NAME would leave environments 2..N building without the link.
+    """
     if not link:
         return text
-    lines = GENERATOR_DEFINE_RE.sub("", text).splitlines(keepends=True)
+    define = f'#define GENERATOR_URL "{link}"'
+    if GENERATOR_DEFINE_RE.search(text):
+        return GENERATOR_DEFINE_RE.sub(lambda match: match.group(1) + define, text)
+    lines = text.splitlines(keepends=True)
     anchor = _generator_anchor(lines)
     if anchor is None:
         return text
     if not lines[anchor].endswith("\n"):
         lines[anchor] += "\n"
-    lines.insert(anchor + 1, f'#define GENERATOR_URL "{link}"\n')
+    lines.insert(anchor + 1, define + "\n")
     return "".join(lines)
 
 
@@ -669,6 +677,19 @@ def cmd_self_test():
         print("FAIL  the include guard anchors the define when there is no FIRMWARE_NAME")
     else:
         print("ok    GENERATOR_URL follows the Firmware: line, or the guard, or nothing")
+
+    multi_env = ('#ifndef myoptions_h\n#define myoptions_h\n'
+                 '#if defined(A)\n  #define FIRMWARE_NAME "a"\n  #define GENERATOR_URL "https://old/a"\n#endif\n'
+                 '#if defined(B)\n  #define FIRMWARE_NAME "b"\n  #define GENERATOR_URL "https://old/b"\n#endif\n'
+                 '#endif\n')
+    want_multi = (multi_env.replace('"https://old/a"', f'"{link}"')
+                          .replace('"https://old/b"', f'"{link}"'))
+    if inject_generator_url(multi_env, link) != want_multi:
+        failures += 1
+        print(f"FAIL  each environment's GENERATOR_URL is replaced in place: "
+              f"{inject_generator_url(multi_env, link)!r}")
+    else:
+        print("ok    a multi-environment config keeps one GENERATOR_URL per environment")
 
     # The generated header says where the configuration came from; a build page link was wrong once
     # that page was removed, so the contract is that the caller's source wins.

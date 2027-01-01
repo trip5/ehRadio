@@ -5,6 +5,10 @@ import { readFileSync, writeFileSync } from 'node:fs';
 
 const [out, optionsPath, iniPath] = process.argv.slice(2);
 
+// The page's compact myoptions.h carries no GENERATOR_URL: the link is the body's first line and the
+// validator injects it back. The sample is a full generator download, so this body is still oversized.
+const GENERATOR_URL_LINE = /^[ \t]*#[ \t]*define[ \t]+GENERATOR_URL\b[^\r\n]*\r?\n?/gm;
+
 async function compressBlock(text) {
   const stream = new Blob([text]).stream().pipeThrough(new CompressionStream('deflate-raw'));
   const buffer = await new Response(stream).arrayBuffer();
@@ -12,7 +16,7 @@ async function compressBlock(text) {
     .replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 }
 
-const header = await compressBlock(readFileSync(optionsPath, 'utf8'));
+const header = await compressBlock(readFileSync(optionsPath, 'utf8').replace(GENERATOR_URL_LINE, ''));
 const ini = await compressBlock(readFileSync(iniPath, 'utf8'));
 
 writeFileSync(out, [

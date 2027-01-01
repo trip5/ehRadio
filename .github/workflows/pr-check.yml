@@ -62,8 +62,8 @@ jobs:
           node builds/cloud_build_compress_test.mjs "$RUNNER_TEMP/body.md" \
             builds/test/myoptions.h builds/test/platformio.ini
           python builds/cloud_build.py --extract "$RUNNER_TEMP/body.md" --out "$RUNNER_TEMP/out"
-          # The test body's Firmware: line becomes GENERATOR_URL, so it is not part of the codec
-          # diff: the fixture carries one define per environment already, so both sides drop it
+          # The body carries no GENERATOR_URL (the page leaves it out, the validator injects it from
+          # the Firmware: line), so it is not part of the codec diff: both sides drop it
           STRIP='^[[:space:]]*#[[:space:]]*define[[:space:]]+GENERATOR_URL\b'
           grep -vE "$STRIP" builds/test/myoptions.h > "$RUNNER_TEMP/out/source.h"
           grep -vE "$STRIP" "$RUNNER_TEMP/out/myoptions.h" > "$RUNNER_TEMP/out/stripped.h"

@@ -375,7 +375,11 @@
 - **The two codecs are pinned against each other.** `builds/cloud_build_compress_test.mjs` compresses the sample
   files with the page's own `CompressionStream`, and the PR job runs `--extract` on that body and diffs both files.
   It tests only the two file blocks: the `Firmware:` line is filler that `extract_blocks()` never reads, and the
-  generator state-link codec is browser-only, so it is not part of this test.
+  generator state-link codec is browser-only, so it is not part of this test. `GENERATOR_URL` lines are dropped
+  before compressing (the page's compact file has none, the validator injects one from the `Firmware:` line) and
+  stripped from both sides before the diff. The same step fails if the URL-encoded body passes 8192 characters; the
+  sample is a full generator download - banner, pin diagram and comments included - so it is bigger than any real
+  request, and the per-click gate stays `CLOUD_BUILD_MAX_URL` (7500) in the page.
 - **Stats image (`builds/cloud_build_stats.py`).** The script lists every issue via
   `GET /repos/{repo}/issues?state=all&labels=firmware%20request` (paginated, `GH_TOKEN` or
   `GITHUB_TOKEN`), drops PRs and issues that also carry `invalid`, and counts `created_at` in the

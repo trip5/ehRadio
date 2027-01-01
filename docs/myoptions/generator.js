@@ -96,7 +96,7 @@ var gData = {
 };
 
 var gPioIni = '';  // platformio.ini template text
-var gVersion = '2027.1';    // bump with any behaviour change; generator.html carries it as ?v=
+var gVersion = '2027.2';    // bump with any behaviour change; generator.html carries it as ?v=
 var gCompact = false;       // the cloud-build request drops comments and the pin diagram
 var gPinErrors = 0;         // pins that would fail to build; gates the cloud build
 var gNameError = false;     // FIRMWARE_NAME under 7 chars; gates the cloud build
@@ -3843,6 +3843,42 @@ function stateDiffKeys(a, b) {
   return out;
 }
 
+// The payload text with the lines of `hits` in the span class given (json-err / json-note)
+function jsonTextHtml(obj, hits, cls) {
+  var keys = hits || [];
+  var lines = [];
+  function marked(path) {
+    if (!cls) return false;
+    for (var i = 0; i < keys.length; i++) {
+      var k = keys[i];
+      if (path === k) return true;
+      if (path.indexOf(k) === 0 && (path.charAt(k.length) === '.' || path.charAt(k.length) === '[')) return true;
+    }
+    return false;
+  }
+  function push(path, text) {
+    var body = text.replace(/&/g, '&').replace(/</g, '<').replace(/>/g, '>');
+    lines.push(marked(path) ? '<span class="' + cls + '">' + body + '</span>' : body);
+  }
+  // Same layout as JSON.stringify(obj, null, 2), one path per line
+  function emit(path, val, ind, lead, tail) {
+    var isArr = Array.isArray(val);
+    if (!(val !== null && typeof val === 'object')) { push(path, lead + JSON.stringify(val) + tail); return; }
+    var names = isArr ? val.map(function(v, i) { return String(i); }) : Object.keys(val);
+    if (!names.length) { push(path, lead + (isArr ? '[]' : '{}') + tail); return; }
+    push(path, lead + (isArr ? '[' : '{'));
+    for (var i = 0; i < names.length; i++) {
+      var k = names[i];
+      var cp = isArr ? path + '[' + k + ']' : (path ? path + '.' + k : k);
+      var key = isArr ? '' : JSON.stringify(k) + ': ';
+      emit(cp, val[k], ind + '  ', ind + '  ' + key, i === names.length - 1 ? '' : ',');
+    }
+    push(path, ind + (isArr ? ']' : '}') + tail);
+  }
+  emit('', obj, '', '', '');
+  return lines.join('\n');
+}
+
 function updateJsonDebug() {
   var el = genEl('json-text');
   if (!el) return;
@@ -3880,8 +3916,10 @@ function updateJsonDebug() {
     return;
   }
 
-  el.textContent = JSON.stringify(payload, null, 2);
   var diff = stateDiffKeys(normalizeStateForDiff(payload), normalizeStateForDiff(current));
+  // Yellow for payload errors, ok-verdict colour for page edits
+  var errLines = salvaged || (diff.length && (_urlProblem || loadCheck));
+  el.innerHTML = jsonTextHtml(payload, diff, errLines ? 'json-err' : 'json-note');
   var shown = diff.slice(0, 8).join(', ') + (diff.length > 8 ? ' +' + (diff.length - 8) + ' more' : '');
 
   // A cut-short link: what survived is applied, the rest is gone

@@ -231,6 +231,13 @@
   all-environment Get/Copy and Copy Link / Copy Local Link only, and no note about cloud builds
   being single-environment (the cloud button is disabled and out of sight). `requestCloudBuild()`,
   `generateOptionsHCompact()` and `generatePlatformioIniCompact()` stay single-environment.
+- **JSON debug panel colours.** `#json-text` renders the payload through `jsonTextHtml()` - the layout of
+  `JSON.stringify(payload, null, 2)` with a path per line (`.key`, `[i]`) - so every line whose path equals
+  or descends from a `stateDiffKeys()` entry is wrapped in a span: `span.json-err` (`#ffff88`) for
+  `URL payload errors:` and the salvaged/incomplete-link branch, `span.json-note` (`#c0c0ff`, the
+  `.json-verdict.ok` colour) for the informational `URL payload vs page:` diffs. The body text is grey
+  (`#b0b0b0`). All diff keys are marked, not only the eight named in the verdict; a key the page has and the
+  payload does not has no line to mark and appears only in the verdict text.
 - **Unknown payload keys are ignored, not preserved.** A link from a fork or older generator can carry
   defines/items not in this folder's JSON. `applyStateNew()` finds no matching DOM control and does
   nothing; `serializeState()` rewrites the URL without them; `updateJsonDebug()` still shows them in the
@@ -368,7 +375,11 @@
 - **The two codecs are pinned against each other.** `builds/cloud_build_compress_test.mjs` compresses the sample
   files with the page's own `CompressionStream`, and the PR job runs `--extract` on that body and diffs both files.
   It tests only the two file blocks: the `Firmware:` line is filler that `extract_blocks()` never reads, and the
-  generator state-link codec is browser-only, so it is not part of this test.
+  generator state-link codec is browser-only, so it is not part of this test. `GENERATOR_URL` lines are dropped
+  before compressing (the page's compact file has none, the validator injects one from the `Firmware:` line) and
+  stripped from both sides before the diff. The same step fails if the URL-encoded body passes 8192 characters; the
+  sample is a full generator download - banner, pin diagram and comments included - so it is bigger than any real
+  request, and the per-click gate stays `CLOUD_BUILD_MAX_URL` (7500) in the page.
 - **Stats image (`builds/cloud_build_stats.py`).** The script lists every issue via
   `GET /repos/{repo}/issues?state=all&labels=firmware%20request` (paginated, `GH_TOKEN` or
   `GITHUB_TOKEN`), drops PRs and issues that also carry `invalid`, and counts `created_at` in the

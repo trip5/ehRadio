@@ -231,6 +231,13 @@
   all-environment Get/Copy and Copy Link / Copy Local Link only, and no note about cloud builds
   being single-environment (the cloud button is disabled and out of sight). `requestCloudBuild()`,
   `generateOptionsHCompact()` and `generatePlatformioIniCompact()` stay single-environment.
+- **JSON debug panel colours.** `#json-text` renders the payload through `jsonTextHtml()` - the layout of
+  `JSON.stringify(payload, null, 2)` with a path per line (`.key`, `[i]`) - so every line whose path equals
+  or descends from a `stateDiffKeys()` entry is wrapped in a span: `span.json-err` (`#ffff88`) for
+  `URL payload errors:` and the salvaged/incomplete-link branch, `span.json-note` (`#c0c0ff`, the
+  `.json-verdict.ok` colour) for the informational `URL payload vs page:` diffs. The body text is grey
+  (`#b0b0b0`). All diff keys are marked, not only the eight named in the verdict; a key the page has and the
+  payload does not has no line to mark and appears only in the verdict text.
 - **Unknown payload keys are ignored, not preserved.** A link from a fork or older generator can carry
   defines/items not in this folder's JSON. `applyStateNew()` finds no matching DOM control and does
   nothing; `serializeState()` rewrites the URL without them; `updateJsonDebug()` still shows them in the

@@ -1,11 +1,15 @@
 [
   {
-    "name": "ESP32-S3-DevKitC-1 N16R4 (16MB Flash 4MB PSRAM)",
-    "file": "ESP32-S3-DevKitC-1_N16R4.json"
+    "name": "ESP32-DevKitC (4MB Flash)",
+    "file": "ESP32-DevKitC_4MB.json"
   },
   {
-    "name": "ESP32-S3-DevKitC-1 N16R8 (16MB Flash 8MB PSRAM)",
-    "file": "ESP32-S3-DevKitC-1_N16R8.json"
+    "name": "ESP32-DevKitC (8MB Flash)",
+    "file": "ESP32-DevKitC_8MB.json"
+  },
+  {
+    "name": "ESP32-DevKitC (16MB Flash)",
+    "file": "ESP32-DevKitC_16MB.json"
   },
   {
     "name": "ESP32-S3-DevKitC-1 N4R2 (4MB Flash 2MB PSRAM)",
@@ -19,6 +23,15 @@
     "name": "ESP32-S3-DevKitC-1 N8R8 (8MB Flash 8MB PSRAM)",
     "file": "ESP32-S3-DevKitC-1_N8R8.json"
   },
+  
+  {
+    "name": "ESP32-S3-DevKitC-1 N16R4 (16MB Flash 4MB PSRAM)",
+    "file": "ESP32-S3-DevKitC-1_N16R4.json"
+  },
+  {
+    "name": "ESP32-S3-DevKitC-1 N16R8 (16MB Flash 8MB PSRAM)",
+    "file": "ESP32-S3-DevKitC-1_N16R8.json"
+  },
   {
     "name": "ESP32-S3 ES3C28P (ESP32-S3-N16R8)",
     "file": "ESP32-S3-ES3C28P.json"
@@ -28,11 +41,11 @@
     "file": "ESP32-S3_N16R8_42Pin.json"
   },
   {
-    "name": "ESP32-DevKitC (WROVER-E: 8MB Flash 8MB PSRAM) (38 Pin)",
-    "file": "ESP32-DevKitC_38Pin.json"
+    "name": "ESP32-S3 Super Mini (4MB Flash 2MB PSRAM)",
+    "file": "ESP32-S3_Super_Mini.json"
   },
   {
-    "name": "ESP32-DevKit-V1 (WROVER-E: 8MB Flash 8MB PSRAM) (30 Pin)",
-    "file": "ESP32-DevKit-V1_30Pin.json"
+    "name": "ESP32-S3-Zero (4MB Flash 2MB PSRAM)",
+    "file": "ESP32-S3-Zero.json"
   }
 ]

@@ -215,8 +215,15 @@
   lines already report the target, session and failures; the silencing also hides raw `esp-tls` detail from the
   stream and updater, which report their own failures).
 - Library specifics: `setServer()` takes a URI (not host+port) and keeps the pointer, so the `serverUri` member
-  builds `mqtt://host:port` or passes `mqtthost` through when it contains `://`; an empty host means "do not
-  connect". `_onMessage` is registered through `onMessage(char* topic, char* payload, int retain, int qos, bool
+  builds `mqtt://host:port` or passes `mqtthost` through when it contains `://`. What makes MQTT "not configured" is
+  a disabled switch or an empty host, port (`0`) or topic; **an empty `mqttuser` is valid** - anonymous brokers need
+  no credentials, `setCredentials()` is skipped for it, and the disconnect log names the field that is actually
+  missing instead of claiming "host not configured". Blanking the credentials works from every channel and needs no
+  parser change: the WebUI's Settings > MQTT field sends `mqttuser=` when it is empty, `parseWsCommand()` and
+  `parseCommandLine()` both return an empty value with a non-empty command, `cmdIs()` matches on the command only,
+  the blocklist passes `mqtt*` through, and `Config::saveValue(char*, const char*)` stores `""`. `MQTT_USER` /
+  `MQTT_PASS` default to the placeholder strings `mqttuser` / `mqttpass` (reset restores them), so an anonymous
+  broker needs those two fields cleared. `_onMessage` is registered through `onMessage(char* topic, char* payload, int retain, int qos, bool
   dup)`; the payload is NUL-terminated with no length, so it is measured with `strlen()` (zero-length returns
   immediately), rejected above `MQTT_URL_SIZE`, and copied (`len + 1`) into a single-slot mailbox (`incomingPayload`
   + `messagePending`) before returning - a payload arriving while one is queued is dropped, the library's client
@@ -224,8 +231,11 @@
   on return. Callbacks live in `std::vector`s and are bound once (`callbacksBound`, because `applySettings()` runs
   again on every enable change). The library only resubscribes topics registered through `onTopic()`, so
   `_onConnect` subscribes `.../command` (QoS 2) itself on every (re)connect through a local topic buffer (`topic[]`
-  /`status[]` belong to `loop()`). `applySettings()` disconnects when MQTT is disabled or the host is empty, and
-  the library's `disconnect()` waits for its client task - another reason only `loop()` may call it. `setBufferSize`
+  /`status[]` belong to `loop()`). `applySettings()` tears the client down when MQTT is disabled or a required field
+  is empty, and it uses the library's `forceStop()`, never `disconnect()`: `disconnect()` spins on `_stopMqttClient`
+  with no timeout waiting for the disconnected event, and this runs on the netserver loop task, so one unanswered
+  event froze the WebUI. The retained "offline" is published first (blocking QoS 1), so the broker still holds the
+  right state and the will that fires later repeats the same payload. `setBufferSize`
   is sized from the status/topic buffers so the status payload is not split; the client task keeps its default
   6144-byte stack at `NET_TASK_PRIORITY` (`setTaskStackAndPriority(6144, NET_TASK_PRIORITY)`); every `publish()`
   gets an explicit length; the stack is not enlarged (only library callbacks run there - commands execute on the

@@ -36,7 +36,7 @@ The script runs four phases, stopping at the first failure:
 1. **Naming**: scan all immediate subfolders of `builds/` (e.g. `trip5/`, `no_display/`) for a `myoptions.h`, and check every `FIRMWARE` name and filesystem type (see the rules below)
 2. **Configs**: check preprocessor balance in every contributor `myoptions.h` - one `#if`/`#ifdef`/`#ifndef` per `#endif`. A leftover `#endif` closes the include guard early, and because `options_overrides.h` includes that file in every translation unit, a single orphan line fails the entire build
 3. **Build**: copy the working tree into `.build_all/`, install each contributor's `platformio.ini` + `myoptions.h` there, and run `pio run -e <env>` for every `[env:...]` it declares. The scratch copy is deleted afterwards, so the live root config, `use_build.py`'s lock files and the VS Code File Watcher are never touched. Build logs go to a temp directory, kept only when something fails
-4. **Generate**: parse each `myoptions.h` for firmware definitions (commented-out `#define` lines are ignored), skip duplicate `fw_env` names with a `Duplicate!` warning, then write `releases/firmware.txt` in the format `board_env|chip_family|fw_env|friendly_name`, generate the ESP Web Tools manifests in `releases/web_assets/manifests/`, generate `releases/web_assets/firmware-info.json` sorted alphabetically by name, and patch `releases/releases.md` with the per-contributor listings
+4. **Generate**: parse each `myoptions.h` for firmware definitions (commented-out `#define` lines are ignored), skip duplicate `fw_env` names with a `Duplicate!` warning, then write `releases/firmware.txt` in the format `board_env|chip_family|fw_env|friendly_name`, generate the ESP Web Tools manifests in `releases/web_assets/manifests/`, generate `releases/web_assets/firmware-info.json` sorted alphabetically by name, and patch `releases/releases.md` with the per-contributor listings. CI-only folders (see below) are left out of all four files
 
 ### Progress output
 
@@ -55,7 +55,13 @@ Every line is flushed as it is written, so the build reports itself while it run
 
 The `(k/E)` line is printed only for a folder that declares more than one environment. On a failure the last 12 log lines and the log path are printed, the folder stops, and the next folder still runs; the run then exits 1 without writing any release file.
 
-The `releases/` subfolder itself is always skipped. Folders with no `myoptions.h`, incomplete firmware definitions, or names containing spaces/special characters are silently skipped.
+The `releases/` subfolder itself is always skipped. Folders with no `myoptions.h`, incomplete firmware definitions, or names containing spaces/special characters are silently skipped. `builds/test` is skipped in phase 4 only (see [CI-only folder](#ci-only-folder-buildstest)).
+
+### CI-only folder (`builds/test`)
+
+`builds/test` is the config the PR check compiles, so a broken `test` folder must fail the gate. It therefore goes through phases 1-3 like a contributor - naming and filesystem checks, preprocessor balance, and a compile of every env - and is skipped in phase 4: it never appears in `firmware.txt`, the manifests, `firmware-info.json` or `releases.md`. The skip list is `CI_ONLY_FOLDERS` in the script, and phase 4 prints `CI-only (built, never published): test` so the absence is not a surprise.
+
+Nothing downstream may list it either: both release workflows, `build-deploy-page.yml` and `update-builds-in-release.yml` read `firmware.txt` as the authoritative asset list, so an entry there would make `test_*.bin` a required release asset.
 
 ### Requirements
 
@@ -64,7 +70,8 @@ Each contributor's `myoptions.h` must have firmware definitions in this format:
 ```cpp
 #elif defined(ESP32_S3_YOURBOARD)
   #define FIRMWARE "yourusername_your_board.bin" // "esp32_s3_n16r8", "ESP32-S3", "YourUserName"
-  #define FIRMWARE_NAME "Your Friendly Name" // "https://optional-url.com"
+  #define FIRMWARE_NAME "Your Friendly Name"
+  #define GENERATOR_URL "https://trip5.github.io/ehRadio/myoptions/generator.html#..."
   #define ARDUINO_ESP32S3_DEV
 ```
 
@@ -72,6 +79,8 @@ The comments after `FIRMWARE` are critical:
 - First field: board environment from `platformio.ini` (e.g., `"esp32_s3_n16r8"`)
 - Second field: chip family (e.g., `"ESP32-S3"`, `"ESP32"`, `"ESP32-C3"`)
 - Third field: contributor name, which must agree with the contributor folder (e.g., `"Trip5"`, `"Kasperaitis"`)
+
+`GENERATOR_URL` is optional and is the generator link the built device shows on its Update page; it is also the only source of the `releases.md` link. A URL written in a comment on `FIRMWARE_NAME` is not read.
 
 ### Naming rules (enforced)
 
@@ -86,9 +95,10 @@ Entries whose filename starts with `board_` are skipped (bare board binaries, no
 
 ### `releases.md` patching behavior
 
-- Existing `### X Firmware` sections: entries are replaced inline; if X has no firmware data the section is removed entirely
-- New contributors not yet in `releases.md`: a new section is inserted before `### Add Yours`, sorted alphabetically
-- Entry format: `` [`fw_env.bin`](url) `` if a URL is provided in the `FIRMWARE_NAME` comment, else `` `fw_env.bin` ``
+- Existing `### X Firmware` sections: entries are replaced inline; if X has no firmware data the section is removed entirely (its surrounding blank lines go with it)
+- Contributors not yet in `releases.md`: a section is appended at the end of the file, sorted alphabetically. There is no sentinel heading to insert before
+- A blank line is kept above every section header the script writes, whether it replaced an existing section or added one
+- Entry format: `` [`fw_env.bin`](url) `` if the block carries a `GENERATOR_URL`, else `` `fw_env.bin` ``
 
 ### `firmware-info.json` naming
 
@@ -98,7 +108,7 @@ Variant names are formatted as `Contributor FriendlyName` (e.g. `Trip5 Color Scr
 
 1. Create a subfolder under `builds/` using your GitHub username (letters, digits, `_`, `-` only)
 2. Add a `myoptions.h` with your firmware definitions following the format above, naming every `FIRMWARE` as `<folder>_<env>.bin`
-3. Ensure `releases/releases.md` exists with a `### YourName Firmware` section (or let the script add one automatically before `### Add Yours`)
+3. Ensure `releases/releases.md` exists with a `### YourName Firmware` section (or let the script add one at the end of the file)
 4. Run `python builds/prepare_releases.py --check` to confirm the naming and config rules pass
 5. Run `python builds/prepare_releases.py` — it builds your firmware, then merges your entries into `releases/`. Commit the regenerated files
 

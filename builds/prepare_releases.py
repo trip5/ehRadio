@@ -17,6 +17,9 @@ the build has passed.
                 builds/releases/web_assets/firmware-info.json
                 builds/releases/web_assets/manifests/*.json
 
+builds/test goes through phases 1-3 like a contributor - a broken test config must fail the
+gate - but it is CI-only and reaches none of the generated release files.
+
 Usage:
   python builds/prepare_releases.py             # all four phases; asks before compiling
   python builds/prepare_releases.py --yes       # same, without the prompt (CI)
@@ -49,8 +52,11 @@ LOG_LINES_ON_FAIL = 12
 # Not needed to compile, and large: the build copies only what the compiler reads.
 COPY_IGNORE = {
     '.git', '.pio', '.build_all', '.vscode', '__pycache__',
-    'images', 'docs', 'site', 'binaries', 'firmware', 'upload_pkg', 'www_release',
+    'images', 'docs', 'site', 'binaries', 'firmware', 'www_release',
 }
+
+# Validated and built like a contributor, never published: builds/test is the CI-only config.
+CI_ONLY_FOLDERS = {'test'}
 
 # A contributor swap left in place means builds/<folder> may hold swapped content.
 SWAP_MARKERS = (
@@ -110,10 +116,13 @@ def parse_myoptions_h(myoptions_path):
 
     Format expected:
       #define FIRMWARE "filename.bin" // "board_env", "chip_family", "Contributor"
-      #define FIRMWARE_NAME "Friendly Name" // "optional_url"
+      #define FIRMWARE_NAME "Friendly Name"
+      #define GENERATOR_URL "https://.../generator.html#..."   (optional, the device's link)
 
     chip_family may be either the platformio mcu (esp32s3) or the flasher spelling
     (ESP32-S3); mcu_to_chip_family() resolves both when the manifests are written.
+    GENERATOR_URL is the only source of the releases.md link: a URL left in a comment
+    on FIRMWARE_NAME is not read, so a config that has not been converted has none.
 
         Returns:
             firmwares          - list of 5-tuples (board_env, chip_family, fw_env, friendly_name, contributor)
@@ -126,7 +135,8 @@ def parse_myoptions_h(myoptions_path):
     url_map   = {}
 
     fw_pattern        = re.compile(r'#define\s+FIRMWARE\s+"([^"]+)"\s*//\s*"([^"]+)",\s*"([^"]+)",\s*"([^"]+)"')
-    name_pattern      = re.compile(r'#define\s+FIRMWARE_NAME\s+"([^"]+)"(?:\s*//\s*"([^"]*)")?')
+    name_pattern      = re.compile(r'#define\s+FIRMWARE_NAME\s+"([^"]+)"')
+    link_pattern      = re.compile(r'#define\s+GENERATOR_URL\s+"([^"]*)"')
     missing_name_envs = []
 
     fw_matches = list(fw_pattern.finditer(content))
@@ -151,12 +161,14 @@ def parse_myoptions_h(myoptions_path):
         nm       = name_pattern.search(after)
         if nm:
             friendly_name = nm.group(1)
-            url = nm.group(2) or ''
-            if url:
-                url_map[fw_env] = url
         else:
             friendly_name = fw_env
             missing_name_envs.append(fw_env)
+
+        # The link the device shows on its update page, and the releases.md link
+        lm = link_pattern.search(after)
+        if lm and lm.group(1):
+            url_map[fw_env] = lm.group(1)
 
         firmwares.append((board_env, chip_family, fw_env, friendly_name, contributor))
 
@@ -277,6 +289,8 @@ def collect_filesystem_images(script_dir, repo_root):
     """
     images = {}
     for folder in contributor_folders(script_dir):
+        if folder.name in CI_ONLY_FOLDERS:
+            continue
         for board_env, table in board_partition_tables(folder / 'platformio.ini').items():
             if board_env in images:
                 continue
@@ -379,14 +393,34 @@ def generate_firmware_txt(firmwares, output_path):
     print(f'[*] Generated {output_path} with {len(firmwares)} firmware entries')
 
 
+def release_section(disp, entries, url_map):
+    """The whole ### X Firmware block: header plus one entry line per firmware."""
+    section = [f'### {disp} Firmware\n']
+    for fw_env, _ in entries:
+        filename = f'{fw_env}.bin'
+        if fw_env in url_map:
+            section.append(f'  - [`{filename}`]({url_map[fw_env]})\n')
+        else:
+            section.append(f'  - `{filename}`\n')
+    return section
+
+
+def append_section(new_lines, section):
+    """Append a section, keeping one blank line between it and whatever precedes it."""
+    if new_lines and new_lines[-1].strip():
+        new_lines.append('\n')
+    new_lines.extend(section)
+
+
 def generate_releases_md(firmwares, url_map, output_path):
     """
     Patch releases.md in-place:
       - Walk existing lines; when ### X Firmware is found:
           - If X has firmware data → keep header, replace entry lines
           - If X has no firmware data → drop header and its entries
-      - Before ### Add Yours: insert new contributor sections (sorted alphabetically)
-        for contributors not already present in the file
+      - After the walk, append a section for every contributor still unseen, sorted
+        alphabetically. The end of the file is the insertion point.
+      - Each section written gets a blank line above it.
     """
     # Group by contributor (key = lowercase), preserve display name
     by_contributor  = {}  # contributor_lower -> list of (fw_env, friendly_name)
@@ -401,30 +435,12 @@ def generate_releases_md(firmwares, url_map, output_path):
         return
 
     lines = output_path.read_text(encoding='utf-8').splitlines(keepends=True)
-    new_lines        = []
+    new_lines         = []
     seen_contributors = set()
 
     i = 0
     while i < len(lines):
         line = lines[i]
-
-        # Sentinel: insert any new contributors before ### Add Yours
-        if re.match(r'^###\s+Add Yours', line):
-            for key in sorted(by_contributor):
-                if key not in seen_contributors:
-                    disp = display_name[key]
-                    new_lines.append(f'### {disp} Firmware\n')
-                    for fw_env, _ in by_contributor[key]:
-                        filename = f'{fw_env}.bin'
-                        if fw_env in url_map:
-                            new_lines.append(f'  - [`{filename}`]({url_map[fw_env]})\n')
-                        else:
-                            new_lines.append(f'  - `{filename}`\n')
-                    seen_contributors.add(key)
-                    print(f'[OK] Added new section: {disp} Firmware ({len(by_contributor[key])} entries)')
-            new_lines.append(line)
-            i += 1
-            continue
 
         # Contributor section header
         m = re.match(r'^###\s+(.+?)\s+Firmware\s*$', line)
@@ -434,24 +450,39 @@ def generate_releases_md(firmwares, url_map, output_path):
             # Skip existing entry lines
             while i < len(lines) and lines[i].strip().startswith('- '):
                 i += 1
-            if key not in seen_contributors:
-                seen_contributors.add(key)
-                if key in by_contributor:
-                    disp = display_name[key]
-                    new_lines.append(f'### {disp} Firmware\n')
-                    for fw_env, _ in by_contributor[key]:
-                        filename = f'{fw_env}.bin'
-                        if fw_env in url_map:
-                            new_lines.append(f'  - [`{filename}`]({url_map[fw_env]})\n')
-                        else:
-                            new_lines.append(f'  - `{filename}`\n')
-                    print(f'[OK] Updated {disp} Firmware section ({len(by_contributor[key])} entries)')
-                else:
-                    print(f'[!] No firmware for {m.group(1)} -- section removed')
+            if key in seen_contributors:
+                continue
+            seen_contributors.add(key)
+            if key in by_contributor:
+                disp = display_name[key]
+                append_section(new_lines, release_section(disp, by_contributor[key], url_map))
+                print(f'[OK] Updated {disp} Firmware section ({len(by_contributor[key])} entries)')
+            else:
+                print(f'[!] No firmware for {m.group(1)} -- section removed')
+                # Drop the blank line that followed it too, so the gap does not double up.
+                if (i < len(lines) and not lines[i].strip()
+                        and new_lines and not new_lines[-1].strip()):
+                    i += 1
             continue
 
         new_lines.append(line)
         i += 1
+
+    # A dropped last section leaves its blank lines behind, which would double the gap
+    # that append_section() adds.
+    while new_lines and not new_lines[-1].strip():
+        new_lines.pop()
+
+    for key in sorted(by_contributor):
+        if key in seen_contributors:
+            continue
+        disp = display_name[key]
+        append_section(new_lines, release_section(disp, by_contributor[key], url_map))
+        seen_contributors.add(key)
+        print(f'[OK] Added new section: {disp} Firmware ({len(by_contributor[key])} entries)')
+
+    if new_lines and not new_lines[-1].endswith('\n'):
+        new_lines[-1] += '\n'
 
     output_path.write_text(''.join(new_lines), encoding='utf-8')
     print(f'[*] Patched {output_path}')
@@ -836,18 +867,13 @@ def main():
 
     print('Building firmware.txt and manifests...')
 
-    for subfolder in sorted(script_dir.iterdir()):
-        if not subfolder.is_dir():
-            continue
-        if subfolder.name == 'releases':
-            continue
-        if not re.match(r'^[a-zA-Z0-9_-]+$', subfolder.name):
-            continue
+    published = [folder for folder in folders if folder.name not in CI_ONLY_FOLDERS]
+    ci_only = [folder.name for folder in folders if folder.name in CI_ONLY_FOLDERS]
+    if ci_only:
+        print(f'[!] CI-only (built, never published): {", ".join(ci_only)}')
 
+    for subfolder in published:
         myoptions_path = subfolder / 'myoptions.h'
-        if not myoptions_path.exists():
-            continue
-
         firmwares, url_map, missing_name_envs = parse_myoptions_h(myoptions_path)
         if not firmwares:
             continue
@@ -867,6 +893,8 @@ def main():
             all_firmwares.append(entry)
             if fw_env in url_map:
                 all_url_map[fw_env] = url_map[fw_env]
+            else:
+                print(f'  [!] No GENERATOR_URL for {fw_env}; its releases.md entry has no link')
             print(f'  {fw_env} - OK')
 
     if not all_firmwares:

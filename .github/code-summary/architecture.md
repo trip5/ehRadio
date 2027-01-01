@@ -34,6 +34,14 @@ is defined. They share their defect classes, and the same bug has repeatedly app
   afterwards so the live root `platformio.ini`/`myoptions.h` and `use_build.py`'s locks are never touched), then
   the metadata generation. `pr-check.yml` runs it with `--no-build` in `Release metadata check`; the compile gate
   for a release is `build-release-firmware.yml` on the tag. `--check` stops after the two validation phases.
+- **`builds/test` is CI-only.** `CI_ONLY_FOLDERS` keeps it out of `firmware.txt`, the manifests,
+  `firmware-info.json` and `releases.md`, while phases 1-3 still validate and build it, because a broken `test`
+  config must fail the gate. `firmware.txt` is the asset list every consumer trusts (both release workflows,
+  the `firmware-gate` job in `build-deploy-page.yml`, `update-builds-in-release.yml`), so anything listed there
+  becomes a required release asset.
+- **`releases.md` has no sentinel heading.** `generate_releases_md()` walks the `### X Firmware` sections,
+  replaces entries inline, drops a section whose contributor has no firmware left, then appends every unseen
+  contributor at the end of the file, sorted. Every section it writes keeps a blank line above it.
 - Both release workflows also produce one `<board_env>_filesystem.bin` per board: `pio run -e <env> -t buildfs`,
   then the image is copied out of `$BUILD_DIR/littlefs.bin` and deduplicated with an `fs_done` map, exactly like the
   bootloader and partitions. Content is identical across variants, so one image per partition layout is enough. If
@@ -200,7 +208,11 @@ is defined. They share their defect classes, and the same bug has repeatedly app
 
 ### `src/main.cpp`
 - `setup()` major sequence:
-  1. serial + LED + RGB + battery init
+  1. serial + `bootHeapSnapshot("setup-start")`, then the classic-ESP32 BT memory release
+     (`esp_bt_controller_mem_release(ESP_BT_MODE_BTDM)`, `CONFIG_IDF_TARGET_ESP32 && CONFIG_BT_ENABLED`, heap
+     snapshotted either side: nothing in `src/` uses Bluetooth and the prebuilt libs hold that RAM - Bluetooth cannot
+     be initialised afterwards, see [`libraries-and-hardware.md`](libraries-and-hardware.md)), then LED + RGB +
+     battery init
   2. `config.init()`
   3. `backlightControls.init()`
   4. `display.init()` - the boot page comes up with its message line deliberately EMPTY
@@ -286,7 +298,7 @@ mechanism. The unpinned `async_tcp` task floating onto core 1 during a mode swit
 |---|---|---|---|---|
 | `loopTask` | main.cpp | `LOOP_TASK_STACK_SIZE` = 16 KB | 1 (framework) | `SET_LOOP_TASK_STACK_SIZE(LOOP_TASK_STACK_SIZE * 1024)` |
 | `DspTask` | display.cpp | `DSP_TASK_STACK_SIZE` = 8 KB | `DSP_TASK_PRIORITY` (2; must be above every other task on its core) | `loopDspTask`, `DSP_TASK_CORE_ID`; sole caller of `display.loop()` |
-| `netserverLoopTask` | netserver.cpp | `NETSERVER_TASK_STACK_SIZE` = 8 KB | `NETSERVER_TASK_PRIORITY` (2) | Started by `NetServer::startLoopTask()`; sole caller of `netserver.loop()` |
+| `netserverLoopTask` | netserver.cpp | `NETSERVER_TASK_STACK_SIZE` = 8 KB | `NETSERVER_TASK_PRIORITY` (2) | Started by `NetServer::startLoopTask()` (idempotent, result checked, free heap and largest internal block logged on failure); `Startup::loop()` retries a failed create every 5 s; sole caller of `netserver.loop()` |
 | `webBringUpTask` | startup.cpp | `WEB_BRINGUP_TASK_STACK_SIZE` = 8 KB | `LOW_TASK_PRIORITY` (1) | `netserver.begin()` + `startLoopTask()` + `NEWIP` |
 | `doSync` | network.cpp | `NETWORK_TASK_STACK_SIZE` = 8 KB | `LOW_TASK_PRIORITY` (1) | Time/weather sync - runs a TLS handshake |
 | `searchWiFi` x2, `retryStreamConnection`, `wifiReconnectionTask` | network.cpp | `NETWORK_TASK_STACK_SIZE` = 8 KB | `NET_TASK_PRIORITY` (3) | `wifiReconnectionTask` is spawned by the disconnect event and the `ticks()` self-heal |

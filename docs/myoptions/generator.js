@@ -1,6 +1,6 @@
 // @ts-nocheck
 /*  ehRadio myoptions Generator - generator.js
- *  Copyright (C) 2026 Trip5. Licensed from 2026-12-20 and later versions under LICENSE.txt.
+ *  Copyright (C) 2027 Trip5. Licensed from 2026-12-20 and later versions under LICENSE.txt.
  *  Not covered by the repository's GPLv3 LICENSE.
  *  Reads JSON config files and builds a dynamic hardware configuration page.
  *  State is serialized into the URL hash for shareable links.
@@ -96,7 +96,7 @@ var gData = {
 };
 
 var gPioIni = '';  // platformio.ini template text
-var gVersion = '2026.20';   // bump with any behaviour change; generator.html carries it as ?v=
+var gVersion = '2027.1';    // bump with any behaviour change; generator.html carries it as ?v=
 var gCompact = false;       // the cloud-build request drops comments and the pin diagram
 var gPinErrors = 0;         // pins that would fail to build; gates the cloud build
 var gNameError = false;     // FIRMWARE_NAME under 7 chars; gates the cloud build
@@ -107,8 +107,64 @@ var FIRMWARE_NAME_DEFAULT = 'my firmware';   // placeholder and the value used w
 // Extended Firmware File block: builder name + release metadata
 // ============================================================
 var _urlStarred = false;       // the link asked for it with a leading * in the fragment
-var _payloadExtended = false;  // the link already carried eu or a builder name
-var _extendedMode = false;     // effective: starred, or already described by the payload
+var _urlAmp = false;           // the link asked for multi mode with a leading &
+var _multiMode = false;        // effective: & requested it, or the payload has more than one env
+var _payloadBuilder = '';      // builder named by the link (legacy links may use v.BUILDER_NAME)
+var _payloadUpdater = false;   // the link turned Enable Updater on
+
+// ============================================================
+// Environment columns: every DOM lookup goes through genEl/genOne/genAll
+// so the same section code can be built once per environment.
+// ============================================================
+var gCols = [];           // column contexts, in order
+var gActiveCol = null;    // the column scoped helpers resolve against
+var gColCount = 0;        // id source for column roots
+
+function withCol(col, fn) {
+  var prev = gActiveCol;
+  gActiveCol = col;
+  try { return fn(); } finally { gActiveCol = prev; }
+}
+
+function genEl(id) {
+  if (gActiveCol) {
+    var el = gActiveCol.root.querySelector('#' + id);
+    if (el) return el;
+  }
+  return document.getElementById(id);
+}
+
+function genOne(sel) {
+  if (gActiveCol) {
+    var el = gActiveCol.root.querySelector(sel);
+    if (el) return el;
+  }
+  return document.querySelector(sel);
+}
+
+function genAll(sel) {
+  if (gActiveCol) {
+    var list = gActiveCol.root.querySelectorAll(sel);
+    if (list.length) return list;
+  }
+  return document.querySelectorAll(sel);
+}
+
+function curCol() { return gActiveCol || gCols[0] || null; }
+function curBoard() { var c = curCol(); return c ? c.boardData : null; }
+function colRoot() { var c = curCol(); return c ? c.root : document; }
+function eachCol(fn) { gCols.slice().forEach(function(col) { withCol(col, function() { fn(col); }); }); }
+
+// Capture-phase listeners give element handlers the right column scope for the event.
+function bindColEvents(col) {
+  ['input', 'change', 'click'].forEach(function(type) {
+    col.root.addEventListener(type, function() {
+      var prev = gActiveCol;
+      gActiveCol = col;
+      setTimeout(function() { if (gActiveCol === col) gActiveCol = prev; }, 0);
+    }, true);
+  });
+}
 
 // platformio mcu -> the chipFamily spelling the flasher manifests need
 var CHIP_FAMILIES = {
@@ -168,7 +224,7 @@ function hostAllowed() {
 }
 
 function blockHostedCopy() {
-  document.getElementById('content').innerHTML =
+  genEl('content').innerHTML =
     '<h1>ehRadio - myoptions Generator</h1>' +
     '<div id="topinfo">This copy of the generator may only run locally or at ' +
     '<a href="' + CANONICAL_URL + '">the official page</a>.</div>' +
@@ -217,13 +273,12 @@ if (!hostAllowed()) {
       gData.timezones = tzRaw;
     }
 
-    buildPage();
     loadStateFromHash();
     // A fragment-only navigation does not reload the page, so a shared link would
     // otherwise need an F5. Re-run the loader whenever the hash changes.
     window.addEventListener('hashchange', loadStateFromHash);
   }).catch(function(err) {
-    document.getElementById('gen-root').innerHTML =
+    genEl('gen-root').innerHTML =
       '<div style="color:#C80C02;padding:20px;text-align:center;">Error loading configuration files: ' +
       err.message + '<br>Please serve this page via a local HTTP server.</div>';
   });
@@ -273,118 +328,319 @@ function sectionInfoHTML(info) {
 }
 
 // ============================================================
-// Build entire page
+// Build the page: shared Builder box + one column per environment
 // ============================================================
-function buildPage() {
-  var root = document.getElementById('gen-root');
+var gPreviewWired = false;
+
+function buildPageWith(count) {
+  var root = genEl('gen-root');
   root.innerHTML = '';
+  gCols = [];
+  gActiveCol = null;
+  count = Math.max(1, count || 1);
 
-  // 1. Firmware File section (declared in firmwareFileFields)
-  root.appendChild(buildNameSection());
-  validateNameFields();
+  root.appendChild(buildBuilderSection());
 
-  // 2. Board section
-  root.appendChild(buildBoardSection());
+  var wrap = document.createElement('div');
+  wrap.id = 'env-columns';
+  wrap.className = 'env-columns';
+  root.appendChild(wrap);
 
-  // 3. Pin color legend
-  root.appendChild(buildPinLegend());
+  for (var i = 0; i < count; i++) addColumnDom(i);
+  applyEnvMode();
 
-  // 4. SPI Bus sections (rendered inside board section update)
-  var spiDiv = document.createElement('div');
-  spiDiv.id = 'spi-sections';
-  root.appendChild(spiDiv);
-
-  // 5. Display section — render now, before any state is applied
-  root.appendChild(buildSingleSelectSection(gData.display, 'display-section', 'dsp-sel', onDisplayChange));
-  onDisplayChange();
-
-  // 6. Audio section
-  root.appendChild(buildSingleSelectSection(gData.audio, 'audio-section', 'aud-sel', onAudioChange));
-  onAudioChange();
-
-  // 7. Input section
-  root.appendChild(buildCheckboxGroupSection(gData.input, 'input-section'));
-
-  // 8. Peripherals section
-  root.appendChild(buildCheckboxGroupSection(gData.peripherals, 'peripherals-section'));
-
-  // 9. User Defaults section (includes Locale and Time Zone)
-  root.appendChild(buildDefaultsSection());
-
-  // 10. Extra custom defines section
-  root.appendChild(buildExtraDefinesSection());
-
-  // Show buttons
-  document.getElementById('buttons-area2').style.display = 'flex';
-  // A local checkout gets the extra button; the published page does not need it
-  var localBtn = document.getElementById('copy-local-btn');
+  genEl('buttons-area2').style.display = 'flex';
+  var localBtn = genEl('copy-local-btn');
   if (localBtn && isLocalPage()) localBtn.style.display = '';
+  var localBtn2 = genEl('copy-local-btn-2');
+  if (localBtn2 && isLocalPage()) localBtn2.style.display = '';
 
-  // Wire up preview debounce (document-level, one-time setup)
-  document.addEventListener('input', schedulePreviewUpdate);
-  document.addEventListener('change', schedulePreviewUpdate);
-  // Reveal preview section
-  document.getElementById('preview-section').classList.remove('hidden');
+  if (!gPreviewWired) {
+    document.addEventListener('input', schedulePreviewUpdate);
+    document.addEventListener('change', schedulePreviewUpdate);
+    gPreviewWired = true;
+  }
 }
 
-// ============================================================
-// Name section
-// ============================================================
-// BUILDER_NAME is not a firmware define: it composes FIRMWARE and implies ENABLE_UPDATER
-function firmwareFileFields() {
-  return [
-    { define: 'FIRMWARE_NAME', type: 'text', optional: false, placeholder: FIRMWARE_NAME_DEFAULT,
-      comment: "your ehRadio's name; leave blank to use 'my firmware'" },
-    { define: 'BUILDER_NAME', type: 'text', optional: false, extended: true,
-      label: 'Builder Name',
-      comment: "the builder's folder name in builds folder, no spaces; writes the release FIRMWARE line, non-empty activates ENABLE_UPDATER" }
-  ];
-}
+// Builds a column and puts it at `position` in both #env-columns and gCols
+function addColumnDom(position) {
+  var wrap = genEl('env-columns');
+  var at = Math.max(0, Math.min(position == null ? gCols.length : position, gCols.length));
+  var col = { index: at, id: ++gColCount, boardData: null, boardEntry: null, root: null };
+  var root = document.createElement('div');
+  root.className = 'env-column';
+  root.id = 'env-col-' + col.id;
+  root.__col = col;
+  col.root = root;
+  wrap.insertBefore(root, wrap.children[at] || null);
+  gCols.splice(at, 0, col);
+  bindColEvents(col);
 
-function buildNameSection() {
-  var sec = makeSection('Firmware File',
-    'Give your build a name (or not).');
-
-  firmwareFileFields().forEach(function(def) {
-    var row = document.createElement('div');
-    row.className = 'ctrl-row';
-    var cell = makeDefineCell(def, 'name', null, null);
-    // Naming the builder needs the * unlock
-    if (def.extended) cell.classList.add('extended-cell', 'hidden');
-    row.appendChild(cell);
-    sec.appendChild(row);
+  withCol(col, function() {
+    root.appendChild(buildNameSection(col));
+    root.appendChild(buildBoardSection());
+    root.appendChild(buildPinLegend());
+    var spiDiv = document.createElement('div');
+    spiDiv.id = 'spi-sections';
+    root.appendChild(spiDiv);
+    root.appendChild(buildSingleSelectSection(gData.display, 'display-section', 'dsp-sel', function() { onDisplayChange(); }));
+    root.appendChild(buildSingleSelectSection(gData.audio, 'audio-section', 'aud-sel', function() { onAudioChange(); }));
+    root.appendChild(buildCheckboxGroupSection(gData.input, 'input-section'));
+    root.appendChild(buildCheckboxGroupSection(gData.peripherals, 'peripherals-section'));
+    root.appendChild(buildDefaultsSection(col));
+    root.appendChild(buildExtraDefinesSection());
+    root.appendChild(buildColumnPreview());
+    onDisplayChange();
+    onAudioChange();
   });
+  return col;
+}
 
-  // Indicator, not a control: a Builder Name is what defines it
+// Every column ends with its own preview; multi mode shows it, single mode the global one
+function buildColumnPreview() {
+  var sec = makeSection('Pin Configuration Preview');
+  sec.className = 'gen-section preview-section hidden';
+  var pre = document.createElement('pre');
+  pre.className = 'preview-text';
+  sec.appendChild(pre);
+  return sec;
+}
+
+function builderBoxVisible() {
+  return _urlStarred || _urlAmp || _multiMode || builderNameValue() !== '' || updaterChecked();
+}
+
+function updaterBoxVisible() {
+  return _urlStarred || updaterChecked();
+}
+
+// Page-level toggle: never scoped to a column, or only the clicked column's buttons change
+function applyEnvMode() {
+  withCol(null, applyEnvModeNow);
+}
+
+function applyEnvModeNow() {
+  if (gCols.length > 1) _multiMode = true;
+  var multi = _multiMode;
+  var box = genEl('builder-section');
+  if (box) box.classList.toggle('hidden', !builderBoxVisible());
+  genAll('.updater-row').forEach(function(row) { row.classList.toggle('hidden', !updaterBoxVisible()); });
+  // The row holds FIRMWARE_NAME; only the buttons come and go
+  genAll('.env-add-btn').forEach(function(btn) { btn.classList.toggle('hidden', !multi); });
+  genAll('.env-del-btn').forEach(function(btn) { btn.classList.toggle('hidden', !multi || gCols.length <= 1); });
+  genAll('.env-move').forEach(function(row) { row.classList.toggle('hidden', !multi); });
+  genAll('.defaults-nav').forEach(function(row) { row.classList.toggle('hidden', !multi); });
+  genAll('.name-hint').forEach(function(row) { row.classList.toggle('hidden', !multi); });
+  gCols.forEach(function(c, i) {
+    var l = c.root.querySelector('.move-left');
+    var r = c.root.querySelector('.move-right');
+    if (l) l.classList.toggle('invisible', i === 0);
+    if (r) r.classList.toggle('invisible', i === gCols.length - 1);
+  });
+  refreshDefaultsNav();
+  var cols = genEl('env-columns');
+  if (cols) {
+    cols.classList.toggle('multi', multi);
+    cols.style.setProperty('--env-count', String(gCols.length));
+    cols.style.setProperty('--env-rows', String((gCols[0] && gCols[0].root.children.length) || 11));
+  }
+  var content = document.getElementById('content');
+  if (content) content.classList.toggle('multi', multi);
+  var preview = genEl('preview-section');
+  if (preview) preview.classList.toggle('hidden', multi);
+  document.querySelectorAll('.preview-section').forEach(function(sec) {
+    sec.classList.toggle('hidden', !multi);
+  });
+  var singleRow = genEl('buttons-area2');
+  var multiRow = genEl('multi-buttons-area');
+  if (singleRow) singleRow.style.display = multi ? 'none' : 'flex';
+  if (multiRow) multiRow.style.display = multi ? 'flex' : 'none';
+  updateCloudBuildGate();
+  validateNameFields();
+}
+
+// ============================================================
+// Builder box: shared Builder Name + Enable Updater
+// ============================================================
+function buildBuilderSection() {
+  var sec = makeSection('Builder Name',
+    'Shared by every environment.');
+  sec.id = 'builder-section';
+  sec.classList.add('hidden');
+
+  var row = document.createElement('div');
+  row.className = 'ctrl-row';
+  row.style.justifyContent = 'center';
+  var cell = document.createElement('div');
+  cell.className = 'ctrl-cell';
+  var lbl = document.createElement('div');
+  lbl.className = 'ctrl-label mandatory';
+  lbl.textContent = 'Builder Name';
+  var help = document.createElement('span');
+  help.className = 'help-btn';
+  help.textContent = '?';
+  help.title = 'Help';
+  help.onclick = function(e) {
+    e.stopPropagation();
+    showHelp('Builder Name', "the builder's folder name in builds folder, no spaces; writes the release FIRMWARE line in every environment");
+  };
+  lbl.appendChild(help);
+  cell.appendChild(lbl);
+  var inp = document.createElement('input');
+  inp.type = 'text';
+  inp.id = 'builder-name';
+  inp.className = 'wide-text';
+  inp.dataset.define = 'BUILDER_NAME';
+  inp.dataset.type = 'text';
+  inp.dataset.defaultVal = '';
+  inp.addEventListener('input', onBuilderChanged);
+  cell.appendChild(inp);
+  row.appendChild(cell);
+  sec.appendChild(row);
+
   var upRow = document.createElement('div');
   upRow.className = 'ctrl-row updater-row hidden';
-  var upCell = document.createElement('div');
-  upCell.className = 'ctrl-cell';
-  var upLbl = document.createElement('div');
-  upLbl.className = 'ctrl-label mandatory';
-  upLbl.textContent = 'ENABLE_UPDATER';
+  upRow.style.justifyContent = 'center';
+  var upLbl = document.createElement('label');
+  upLbl.className = 'opt-label';
+  var upChk = document.createElement('input');
+  upChk.type = 'checkbox';
+  upChk.id = 'enable-updater';
+  upChk.addEventListener('change', onBuilderChanged);
+  var upTxt = document.createElement('span');
+  upTxt.textContent = 'Enable Updater';
   var upHelp = document.createElement('span');
   upHelp.className = 'help-btn';
   upHelp.textContent = '?';
   upHelp.title = 'Help';
   upHelp.onclick = function(e) {
+    e.preventDefault();
     e.stopPropagation();
-    showHelp('ENABLE_UPDATER', 'written whenever a Builder Name is set');
+    showHelp('Enable Updater', 'writes ENABLE_OTA_UPDATES and the OTA comment; needs a Builder Name');
   };
+  upLbl.appendChild(upChk);
+  upLbl.appendChild(upTxt);
   upLbl.appendChild(upHelp);
-  upCell.appendChild(upLbl);
-  upRow.appendChild(upCell);
+  upRow.appendChild(upLbl);
   sec.appendChild(upRow);
 
-  var builderCtl = sec.querySelector('[data-define="BUILDER_NAME"]');
-  if (builderCtl) builderCtl.addEventListener('input', refreshExtendedMode);
+  var warn = document.createElement('div');
+  warn.className = 'name-warning hidden';
+  warn.id = 'builder-warning';
+  sec.appendChild(warn);
+
+  return sec;
+}
+
+function onBuilderChanged() {
+  refreshBuilderVisibility();
+  validateNameFields();
+  schedulePreviewUpdate();
+}
+
+function refreshBuilderVisibility() {
+  var box = genEl('builder-section');
+  if (box) box.classList.toggle('hidden', !builderBoxVisible());
+  genAll('.updater-row').forEach(function(row) { row.classList.toggle('hidden', !updaterBoxVisible()); });
+}
+
+// ============================================================
+// Name section (per environment)
+// ============================================================
+function firmwareFileFields() {
+  return [
+    { define: 'FIRMWARE_NAME', type: 'text', optional: false, placeholder: FIRMWARE_NAME_DEFAULT,
+      comment: "your ehRadio's name" }
+  ];
+}
+
+function buildNameSection(col) {
+  var sec = makeSection('Firmware File',
+    'Give your build a name (or not).');
+
+  var row = document.createElement('div');
+  row.className = 'ctrl-row env-nav';
+
+  var del = document.createElement('button');
+  del.type = 'button';
+  del.className = 'env-btn env-del-btn hidden';
+  del.title = 'Remove this environment';
+  del.textContent = '\u2212';
+  del.onclick = function(e) {
+    e.preventDefault();
+    e.stopPropagation();
+    removeEnvColumn(col);
+  };
+  row.appendChild(del);
+
+  var cell = makeDefineCell(firmwareFileFields()[0], 'name', null, null);
+  row.appendChild(cell);
+
+  var add = document.createElement('button');
+  add.type = 'button';
+  add.className = 'env-btn env-add-btn';
+  add.title = 'Add an environment (copies the User Defaults)';
+  add.textContent = '+';
+  add.onclick = function(e) {
+    e.preventDefault();
+    e.stopPropagation();
+    addEnvColumn(col);
+  };
+  row.appendChild(add);
+
+  sec.appendChild(row);
+
+  // Reorder row: the unusable arrow keeps its space so "Move" stays centred
+  var moveRow = document.createElement('div');
+  moveRow.className = 'ctrl-row env-nav env-move hidden';
+  var left = document.createElement('button');
+  left.type = 'button';
+  left.className = 'env-btn move-left';
+  left.title = 'Move this environment left';
+  left.textContent = '\u2190';
+  left.onclick = function(e) {
+    e.preventDefault();
+    e.stopPropagation();
+    moveEnvColumn(col, -1);
+  };
+  var moveLbl = document.createElement('span');
+  moveLbl.className = 'env-btn-label';
+  moveLbl.textContent = 'Move';
+  var right = document.createElement('button');
+  right.type = 'button';
+  right.className = 'env-btn move-right';
+  right.title = 'Move this environment right';
+  right.textContent = '\u2192';
+  right.onclick = function(e) {
+    e.preventDefault();
+    e.stopPropagation();
+    moveEnvColumn(col, 1);
+  };
+  moveRow.appendChild(left);
+  moveRow.appendChild(moveLbl);
+  moveRow.appendChild(right);
+  sec.appendChild(moveRow);
+
   var nameCtl = sec.querySelector('[data-define="FIRMWARE_NAME"]');
-  if (nameCtl) nameCtl.addEventListener('input', validateNameFields);
+  if (nameCtl) {
+    nameCtl.addEventListener('input', validateNameFields);
+    nameCtl.addEventListener('keydown', function(e) {
+      if (e.key !== 'Enter') return;
+      e.preventDefault();
+      tryImportColumn(col, nameCtl);
+    });
+  }
 
   var warn = document.createElement('div');
   warn.className = 'name-warning hidden';
   warn.id = 'name-warning';
   sec.appendChild(warn);
+
+  // Multi mode only: the name box doubles as the link import field
+  var hint = document.createElement('div');
+  hint.className = 'name-hint hidden';
+  hint.textContent = 'Paste a single-environment URL above and press enter to import it.';
+  sec.appendChild(hint);
 
   return sec;
 }
@@ -465,27 +721,48 @@ function buildPinLegend() {
   return wrap;
 }
 
-function onBoardChange() {
-  var sel = document.getElementById('board-sel');
+var gBoardCache = {};
+
+function loadBoardFor(col, entry) {
+  if (!entry) return Promise.resolve(null);
+  if (gBoardCache[entry.file]) {
+    col.boardData = gBoardCache[entry.file];
+    col.boardEntry = entry;
+    return Promise.resolve(col.boardData);
+  }
+  return fetchJSON(entry.file).then(function(data) {
+    gBoardCache[entry.file] = data[0]; // boards json files are arrays with one item
+    col.boardData = data[0];
+    col.boardEntry = entry;
+    return col.boardData;
+  });
+}
+
+function onBoardChange(quiet) {
+  var col = curCol();
+  if (!col) return;
+  var sel = genEl('board-sel');
+  if (!sel) return;
   var boardEntry = gData.boards[parseInt(sel.value)];
   if (!boardEntry) return;
 
-  fetchJSON(boardEntry.file).then(function(data) {
-    gData.boardData = data[0]; // boards json files are arrays with one item
-    updateBoardImageArea();
-    updateSPISections();
-    validateAllPins();
-    updateAllResetButtons();
-    updatePreview();
+  loadBoardFor(col, boardEntry).then(function() {
+    withCol(col, function() {
+      updateBoardImageArea();
+      updateSPISections();
+      validateAllPins();
+      updateAllResetButtons();
+      if (!quiet) updatePreview();
+    });
   }).catch(function(err) {
     console.error('Board file error:', err);
   });
 }
 
 function updateBoardImageArea() {
-  var bd = gData.boardData;
+  var bd = curBoard();
   if (!bd) return;
-  var area = document.getElementById('board-image-area');
+  var area = genEl('board-image-area');
   area.innerHTML = '';
 
   if (bd.info) {
@@ -510,14 +787,32 @@ function updateBoardImageArea() {
     area.appendChild(hint);
   }
 
-  if (bd.url) {
-    var link = document.createElement('a');
-    link.href = bd.url;
-    link.target = '_blank';
-    link.rel = 'noopener';
-    link.className = 'board-url-link';
-    link.textContent = 'click here for more information';
-    area.appendChild(link);
+  // Board links: "urls": [{ "Label": "https://..." }, ...] - one line per link
+  var links = [];
+  if (Array.isArray(bd.urls)) {
+    bd.urls.forEach(function(entry) {
+      if (!entry || typeof entry !== 'object') return;
+      Object.keys(entry).forEach(function(label) {
+        var href = String(entry[label] || '').trim();
+        if (/^https?:\/\//i.test(href)) links.push({ label: label, href: href });
+      });
+    });
+  } else if (typeof bd.url === 'string' && /^https?:\/\//i.test(bd.url)) {
+    links.push({ label: 'click here for more information', href: bd.url });
+  }
+  if (links.length) {
+    var linksDiv = document.createElement('div');
+    linksDiv.className = 'board-url-links';
+    links.forEach(function(l) {
+      var a = document.createElement('a');
+      a.href = l.href;
+      a.target = '_blank';
+      a.rel = 'noopener';
+      a.className = 'board-url-link';
+      a.textContent = l.label;
+      linksDiv.appendChild(a);
+    });
+    area.appendChild(linksDiv);
   }
 
   // Reset-all-pins ↶ link (only if board has default_pins)
@@ -549,8 +844,8 @@ function updateBoardImageArea() {
 }
 
 function updateSPISections() {
-  var bd = gData.boardData;
-  var container = document.getElementById('spi-sections');
+  var bd = curBoard();
+  var container = genEl('spi-sections');
 
   // Snapshot current SPI state before clearing (preserve across board changes)
   var spiState = {};
@@ -653,11 +948,11 @@ function updateSPISections() {
 }
 
 function applyDefaultPins() {
-  var bd = gData.boardData;
+  var bd = curBoard();
   if (!bd || !bd.default_pins || !bd.default_pins[0]) return;
   var defaults = bd.default_pins[0];
   Object.keys(defaults).forEach(function(pinName) {
-    var els = document.querySelectorAll('[data-pin="' + pinName + '"]');
+    var els = genAll('[data-pin="' + pinName + '"]');
     els.forEach(function(el) {
       el.value = defaults[pinName];
     });
@@ -669,7 +964,7 @@ function applyDefaultPins() {
 // Called before applyDefaultPins so section rebuilds happen before pin fill
 // ============================================================
 function applyDefaultSelects() {
-  var bd = gData.boardData;
+  var bd = curBoard();
   if (!bd) return;
 
   // Process explicit default_selects if present
@@ -698,10 +993,10 @@ function applyDefaultSelects() {
 function applyDefaultSelectString(str) {
   // SPI bus checkbox (single uppercase letter, e.g. "A", "B")
   if (/^[A-Z]$/.test(str)) {
-    var spiChk = document.getElementById('spi-chk-' + str);
+    var spiChk = genEl('spi-chk-' + str);
     if (spiChk) {
       spiChk.checked = true;
-      var pinsWrap = document.getElementById('spi-pins-' + str);
+      var pinsWrap = genEl('spi-pins-' + str);
       if (pinsWrap) pinsWrap.classList.remove('hidden');
       var nl = spiChk.nextElementSibling;
       if (nl && nl.tagName === 'SPAN') nl.style.color = '#fff';
@@ -713,7 +1008,7 @@ function applyDefaultSelectString(str) {
   var dspItems = gData.display.slice(1);
   var dspIdx = dspItems.findIndex(function(d) { return d.define === str; });
   if (dspIdx >= 0) {
-    var dspSel = document.getElementById('dsp-sel');
+    var dspSel = genEl('dsp-sel');
     if (dspSel && parseInt(dspSel.value) !== dspIdx) {
       dspSel.value = dspIdx;
       onDisplayChange();
@@ -725,7 +1020,7 @@ function applyDefaultSelectString(str) {
   var audItems = gData.audio.slice(1);
   var audIdx = audItems.findIndex(function(a) { return a.define === str; });
   if (audIdx >= 0) {
-    var audSel = document.getElementById('aud-sel');
+    var audSel = genEl('aud-sel');
     if (audSel && parseInt(audSel.value) !== audIdx) {
       audSel.value = audIdx;
       onAudioChange();
@@ -749,10 +1044,10 @@ function applyDefaultSelectString(str) {
 }
 
 function revealCheckItem(itemId) {
-  var chk = document.getElementById(itemId + '-chk');
+  var chk = genEl(itemId + '-chk');
   if (!chk || chk.checked) return;
   chk.checked = true;
-  var body = document.getElementById(itemId + '-body');
+  var body = genEl(itemId + '-body');
   if (body && body.children.length > 0) {
     body.classList.remove('hidden');
     var nl = chk.nextElementSibling;
@@ -762,7 +1057,7 @@ function revealCheckItem(itemId) {
 
 // Auto-enable input/peripheral items whose pins appear in board default_pins
 function autoEnablePinnedItems() {
-  var bd = gData.boardData;
+  var bd = curBoard();
   if (!bd || !bd.default_pins || !bd.default_pins[0]) return;
   var defaults = bd.default_pins[0];
 
@@ -794,7 +1089,7 @@ function applyDefaultSelectObject(obj) {
     var val = obj[defName];
 
     // Optional sub-define checkbox (data-opt-for)
-    var optChk = document.querySelector('input[type="checkbox"][data-opt-for="' + defName + '"]');
+    var optChk = genOne('input[type="checkbox"][data-opt-for="' + defName + '"]');
     if (optChk) {
       var enable = (val !== false && val !== 'false');
       optChk.checked = enable;
@@ -815,7 +1110,7 @@ function applyDefaultSelectObject(obj) {
     }
 
     // Default item checkbox (data-def-item)
-    var defChk = document.querySelector('input[type="checkbox"][data-def-item="' + defName + '"]');
+    var defChk = genOne('input[type="checkbox"][data-def-item="' + defName + '"]');
     if (defChk) {
       var enable2 = (val !== false && val !== 'false');
       defChk.checked = enable2;
@@ -831,7 +1126,7 @@ function applyDefaultSelectObject(obj) {
     }
 
     // Generic control: find all elements with matching data-define
-    var controls = document.querySelectorAll('[data-define="' + defName + '"]');
+    var controls = genAll('[data-define="' + defName + '"]');
     controls.forEach(function(ctrl) {
       if (ctrl.tagName === 'SELECT') {
         ctrl.value = String(val);
@@ -850,12 +1145,12 @@ function applyDefaultSelectObject(obj) {
 // Reset buttons (↶) — show for pins+selects that have board defaults
 // ============================================================
 function updateAllResetButtons() {
-  var bd = gData.boardData;
+  var bd = curBoard();
   var pinDefaults = (bd && bd.default_pins && bd.default_pins[0]) ? bd.default_pins[0] : null;
   var selectDefaults = getSelectDefaults();
 
   // 1. Pin inputs — show ↶ if pin name is in default_pins
-  var allPinInputs = document.querySelectorAll('input[data-type="pin"]');
+  var allPinInputs = genAll('input[data-type="pin"]');
   allPinInputs.forEach(function(inp) {
     var pinName = inp.dataset.pin || inp.dataset.define;
     var rstBtn = findRstBtn(inp);
@@ -879,7 +1174,7 @@ function updateAllResetButtons() {
   if (selectDefaults) {
     Object.keys(selectDefaults).forEach(function(defName) {
       var val = selectDefaults[defName];
-      var controls = document.querySelectorAll('[data-define="' + defName + '"]');
+      var controls = genAll('[data-define="' + defName + '"]');
       controls.forEach(function(ctrl) {
         var rstBtn = findRstBtn(ctrl);
         if (!rstBtn) return;
@@ -897,7 +1192,7 @@ function updateAllResetButtons() {
 
 // Extract the merged object from default_selects array
 function getSelectDefaults() {
-  var bd = gData.boardData;
+  var bd = curBoard();
   if (!bd || !bd.default_selects || !bd.default_selects.length) return null;
   var merged = {};
   bd.default_selects.forEach(function(item) {
@@ -928,7 +1223,7 @@ function findRstBtn(ctrl) {
 // Set a single control's value (used by individual ↶ buttons)
 function setSingleControlValue(defName, val) {
   // Optional sub-define checkbox
-  var optChk = document.querySelector('input[type="checkbox"][data-opt-for="' + defName + '"]');
+  var optChk = genOne('input[type="checkbox"][data-opt-for="' + defName + '"]');
   if (optChk && !optChk.checked) {
     optChk.checked = true;
     var ctrlCell = optChk.closest('.ctrl-cell');
@@ -940,7 +1235,7 @@ function setSingleControlValue(defName, val) {
     }
   }
   // Default item checkbox
-  var defChk = document.querySelector('input[type="checkbox"][data-def-item="' + defName + '"]');
+  var defChk = genOne('input[type="checkbox"][data-def-item="' + defName + '"]');
   if (defChk && !defChk.checked) {
     defChk.checked = true;
     var defItem = defChk.closest('.default-item');
@@ -952,7 +1247,7 @@ function setSingleControlValue(defName, val) {
     }
   }
   // Set the control value
-  var controls = document.querySelectorAll('[data-define="' + defName + '"]');
+  var controls = genAll('[data-define="' + defName + '"]');
   controls.forEach(function(ctrl) {
     if (ctrl.tagName === 'SELECT') {
       ctrl.value = String(val);
@@ -970,7 +1265,7 @@ function setSingleControlValue(defName, val) {
 // SPI selector helpers
 // ============================================================
 function getAvailableBuses() {
-  var bd = gData.boardData;
+  var bd = curBoard();
   if (!bd || !bd.spi) return ['A'];
   return bd.spi;
 }
@@ -1000,7 +1295,7 @@ function makeSpiSelect(defName, defObj, scopeId) {
 function updateAllSpiSelectors() {
   var buses = getAvailableBuses();
   var defaultBus = buses[buses.length - 1];
-  var sels = document.querySelectorAll('select[data-type="spi"]');
+  var sels = genAll('select[data-type="spi"]');
   sels.forEach(function(sel) {
     var current = sel.value;
     sel.innerHTML = '';
@@ -1052,13 +1347,13 @@ function buildSingleSelectSection(dataArr, secId, selId, onChangeFn) {
 }
 
 function onDisplayChange() {
-  var sel = document.getElementById('dsp-sel');
+  var sel = genEl('dsp-sel');
   if (!sel) return;
   var items = gData.display.slice(1);
   var item = items[parseInt(sel.value)];
   if (!item) return;
 
-  var detail = document.getElementById('display-section-detail');
+  var detail = genEl('display-section-detail');
   detail.innerHTML = '';
 
   if (item.info) {
@@ -1072,13 +1367,13 @@ function onDisplayChange() {
 }
 
 function onAudioChange() {
-  var sel = document.getElementById('aud-sel');
+  var sel = genEl('aud-sel');
   if (!sel) return;
   var items = gData.audio.slice(1);
   var item = items[parseInt(sel.value)];
   if (!item) return;
 
-  var detail = document.getElementById('audio-section-detail');
+  var detail = genEl('audio-section-detail');
   detail.innerHTML = '';
 
   if (item.info) {
@@ -1301,7 +1596,7 @@ function makeControl(def, scopeId) {
     inp2.dataset.define = def.define;
     inp2.dataset.type = 'numeric';
     inp2.dataset.scope = scopeId || '';
-    inp2.dataset.defaultVal = String(inp2.value);   // JSON default, restored by clearStateQuiet
+    inp2.dataset.defaultVal = String(inp2.value);   // JSON default, kept for the board reset
     return inp2;
 
   } else if (type === 'text') {
@@ -1501,12 +1796,53 @@ function toggleCheckItemBody(chk, body) {
 
 // User Defaults section
 // ============================================================
-function buildDefaultsSection() {
+function buildDefaultsSection(col) {
   var meta = getSectionMeta(gData.defaults);
   var items = meta.items;
 
   var sec = makeSection(meta.title || 'User Defaults', meta.info);
   sec.id = 'defaults-section';
+
+  // Copy All / Paste All: multi mode only, one page-local stash shared by every column
+  var defaultsNav = document.createElement('div');
+  defaultsNav.className = 'ctrl-row defaults-nav hidden';
+  var copyGroup = document.createElement('span');
+  copyGroup.className = 'defaults-group';
+  var copyBtn = document.createElement('button');
+  copyBtn.type = 'button';
+  copyBtn.className = 'env-btn defaults-copy';
+  copyBtn.title = 'Copy all User Defaults';
+  copyBtn.textContent = '\uD83D\uDDD0';   // the copy glyph webui_tool.html uses
+  copyBtn.onclick = function(e) {
+    e.preventDefault();
+    e.stopPropagation();
+    copyDefaults(col);
+  };
+  var copyLbl = document.createElement('span');
+  copyLbl.className = 'env-btn-label';
+  copyLbl.textContent = 'Copy All';
+  copyGroup.appendChild(copyBtn);
+  copyGroup.appendChild(copyLbl);
+  var pasteGroup = document.createElement('span');
+  pasteGroup.className = 'defaults-group defaults-paste-group';
+  var pasteBtn = document.createElement('button');
+  pasteBtn.type = 'button';
+  pasteBtn.className = 'env-btn defaults-paste';
+  pasteBtn.title = 'Paste all User Defaults';
+  pasteBtn.textContent = '\u21A7';
+  pasteBtn.onclick = function(e) {
+    e.preventDefault();
+    e.stopPropagation();
+    pasteDefaults(col);
+  };
+  var pasteLbl = document.createElement('span');
+  pasteLbl.className = 'env-btn-label';
+  pasteLbl.textContent = 'Paste All';
+  pasteGroup.appendChild(pasteBtn);
+  pasteGroup.appendChild(pasteLbl);
+  defaultsNav.appendChild(copyGroup);
+  defaultsNav.appendChild(pasteGroup);
+  sec.appendChild(defaultsNav);
 
   items.forEach(function(item) {
     // Locale select — render complex dropdown from gData.locale
@@ -1739,11 +2075,19 @@ function makeSection(title, info) {
 }
 
 // ============================================================
-// Pin validation
+// Pin validation (per column, summed for the gate)
 // ============================================================
 function validateAllPins() {
+  var total = 0;
+  eachCol(function() { total += validatePinsInCol(); });
+  gPinErrors = total;
+  updateCloudBuildGate();
+  return gPinErrors;
+}
+
+function validatePinsInCol() {
   // Gather all visible pin inputs
-  var allPinInputs = Array.from(document.querySelectorAll('input[data-type="pin"]'));
+  var allPinInputs = Array.from(genAll('input[data-type="pin"]'));
   var visiblePins = allPinInputs.filter(function(el) {
     return isElementVisible(el);
   });
@@ -1753,7 +2097,7 @@ function validateAllPins() {
       el.classList.remove('pin-error', 'pin-ok', 'pin-dup', 'pin-i2c', 'pin-en', 'pin-safe');
   });
 
-  var bd = gData.boardData;
+  var bd = curBoard();
   var validPins = bd ? bd.valid_pins : null;
   var safePins = bd ? bd.safe_pins : null;
 
@@ -1815,35 +2159,43 @@ function validateAllPins() {
     }
   });
 
-  gPinErrors = pinErrors;
-  updateCloudBuildGate();
+  return pinErrors;
 }
 
-// A cloud build costs a runner, so it stays off while a pin or the name would fail the compile
+var gGateMsg = '';
+
+// A cloud build costs a runner, so it stays off while a pin or a name would fail the compile.
+// In multi mode the cloud build is hidden (single-environment only) and the file buttons gate on errors.
 function updateCloudBuildGate() {
   var pinBad = gPinErrors > 0;
-  var bad = pinBad || gNameError;
-  var btn = document.getElementById('cloud-build-btn');
+  var nameBad = gNameError;
+  var multi = _multiMode || gCols.length > 1;
+  var bad = pinBad || nameBad;
+  var btn = genEl('cloud-build-btn');
   if (btn) {
-    btn.disabled = bad;
-    btn.title = bad
-      ? (pinBad && gNameError ? 'Fix the highlighted pins and Firmware Name first'
-        : (pinBad ? 'Fix the highlighted pins first' : 'Fix the Firmware Name first'))
-      : '';
+    btn.disabled = bad || multi;
+    btn.title = bad ? 'Fix the highlighted pins and names first' : '';
   }
-  var note = document.getElementById('cloud-gate-note');
+  var note = genEl('cloud-gate-note');
   if (note) {
     var msg = '';
-    if (pinBad && gNameError) {
-      msg = gPinErrors + (gPinErrors === 1 ? ' pin' : ' pins') + ' and the Firmware Name need fixing!';
+    if (pinBad && nameBad) {
+      msg = gPinErrors + (gPinErrors === 1 ? ' pin' : ' pins') + ' and a name need fixing!';
     } else if (pinBad) {
       msg = gPinErrors + (gPinErrors === 1 ? ' pin needs' : ' pins need') + ' to be fixed!';
-    } else if (gNameError) {
-      msg = 'Firmware Name needs 7 characters or more!';
+    } else if (nameBad) {
+      msg = gGateMsg || 'Fix the highlighted fields first!';
     }
     note.textContent = msg;
     note.classList.toggle('hidden', !msg);
   }
+  // Pins gate the cloud build only; a name-level error blocks the files too
+  var fileButtons = ['get-options-btn', 'get-pio-btn', 'copy-options-btn', 'copy-pio-btn',
+                     'get-options-2', 'get-pio-2', 'copy-options-2', 'copy-pio-2'];
+  fileButtons.forEach(function(id) {
+    var b = genEl(id);
+    if (b) b.disabled = nameBad;
+  });
 }
 
 function isElementVisible(el) {
@@ -1860,48 +2212,48 @@ function isElementVisible(el) {
 // ============================================================
 function clearAllSections() {
   // SPI bus checkboxes
-  document.querySelectorAll('input[type="checkbox"][data-spi-bus]').forEach(function(chk) {
+  genAll('input[type="checkbox"][data-spi-bus]').forEach(function(chk) {
     chk.checked = false;
     var bus = chk.dataset.spiBus;
-    var pinsWrap = document.getElementById('spi-pins-' + bus);
+    var pinsWrap = genEl('spi-pins-' + bus);
     if (pinsWrap) pinsWrap.classList.add('hidden');
     var nl = chk.nextElementSibling;
     if (nl && nl.tagName === 'SPAN') nl.style.color = '';
   });
 
   // Display dropdown — reset to first item
-  var dspSel = document.getElementById('dsp-sel');
+  var dspSel = genEl('dsp-sel');
   if (dspSel && parseInt(dspSel.value) !== 0) {
     dspSel.value = 0;
     onDisplayChange();
   }
 
   // Audio dropdown — reset to first item
-  var audSel = document.getElementById('aud-sel');
+  var audSel = genEl('aud-sel');
   if (audSel && parseInt(audSel.value) !== 0) {
     audSel.value = 0;
     onAudioChange();
   }
 
   // Item checkboxes only: optional and flag checkboxes live inside these sections too
-  document.querySelectorAll('#input-section input[type="checkbox"][data-item-id]').forEach(function(chk) {
+  genAll('#input-section input[type="checkbox"][data-item-id]').forEach(function(chk) {
     chk.checked = false;
-    var body = document.getElementById(chk.dataset.itemId + '-body');
+    var body = genEl(chk.dataset.itemId + '-body');
     if (body) body.classList.add('hidden');
     var nl = chk.nextElementSibling;
     if (nl && nl.tagName === 'SPAN') nl.style.color = '';
   });
 
-  document.querySelectorAll('#peripherals-section input[type="checkbox"][data-item-id]').forEach(function(chk) {
+  genAll('#peripherals-section input[type="checkbox"][data-item-id]').forEach(function(chk) {
     chk.checked = false;
-    var body = document.getElementById(chk.dataset.itemId + '-body');
+    var body = genEl(chk.dataset.itemId + '-body');
     if (body) body.classList.add('hidden');
     var nl = chk.nextElementSibling;
     if (nl && nl.tagName === 'SPAN') nl.style.color = '';
   });
 
   // Optional sub-define checkboxes
-  document.querySelectorAll('input[type="checkbox"][data-opt-for]').forEach(function(chk) {
+  genAll('input[type="checkbox"][data-opt-for]').forEach(function(chk) {
     chk.checked = false;
     var ctrlCell = chk.closest('.ctrl-cell');
     if (!ctrlCell) return;
@@ -1915,7 +2267,7 @@ function clearAllSections() {
   });
 
   // Default item checkboxes
-  document.querySelectorAll('input[type="checkbox"][data-def-item]').forEach(function(chk) {
+  genAll('input[type="checkbox"][data-def-item]').forEach(function(chk) {
     chk.checked = false;
     var defItem = chk.closest('.default-item');
     if (!defItem) return;
@@ -1927,9 +2279,9 @@ function clearAllSections() {
 
   // Extra defines
   ['extra-defines-chk'].forEach(function(id) {
-    var chk = document.getElementById(id);
+    var chk = genEl(id);
     if (chk) chk.checked = false;
-    var ctrl = document.getElementById(id.replace('-chk', '-ctrl'));
+    var ctrl = genEl(id.replace('-chk', '-ctrl'));
     if (ctrl) ctrl.classList.add('hidden');
     if (chk) {
       var nl = chk.nextElementSibling;
@@ -1946,7 +2298,7 @@ function resetToBoardDefaults(quiet) {
   // Step 0: Clear all sections (uncheck/deselect everything)
   clearAllSections();
   // Step 1: Reset all pin inputs to their stored JSON defaults (or blank)
-  document.querySelectorAll('input[data-type="pin"]').forEach(function(el) {
+  genAll('input[data-type="pin"]').forEach(function(el) {
     el.value = (el.dataset.defaultVal !== undefined) ? el.dataset.defaultVal : '';
   });
   // Step 2: Apply board default_selects (enables sections, sets dropdowns/values)
@@ -1965,36 +2317,22 @@ function resetPins() {
   resetToBoardDefaults(false);
 }
 
-// Blank baseline for a state from the URL: no board defaults, so nothing the
-// link omits is invented.
-function clearStateQuiet() {
-  clearAllSections();
-  document.querySelectorAll('[data-default-val]').forEach(function(el) {
-    var defVal = el.dataset.defaultVal;
-    if (el.type === 'radio') { el.checked = (el.value === defVal); return; }
-    el.value = defVal;   // '' for a bare board pin, JSON default for a define pin
-  });
-  var xTxt = document.getElementById('extra-defines-text');
-  if (xTxt) xTxt.value = '';
-  validateAllPins();
-}
-
 // ============================================================
 // Pin Configuration Preview (live, debounced 2 s)
 // ============================================================
 var _previewTimer = null;
 
 function buildPreviewText() {
-  var bd = gData.boardData;
+  var bd = curBoard();
   if (!bd) return '';
   var boardName = bd.name || 'Unknown Board';
 
-  var dspSel = document.getElementById('dsp-sel');
+  var dspSel = genEl('dsp-sel');
   var dspItems = gData.display.slice(1);
   var dspItem = dspSel ? dspItems[parseInt(dspSel.value)] : null;
   var dspName = dspItem ? dspItem.name : '';
 
-  var audSel = document.getElementById('aud-sel');
+  var audSel = genEl('aud-sel');
   var audItems = gData.audio.slice(1);
   var audItem = audSel ? audItems[parseInt(audSel.value)] : null;
   var audName = audItem ? audItem.name : '';
@@ -2016,8 +2354,16 @@ function buildPreviewText() {
 }
 
 function updatePreview() {
-  var el = document.getElementById('preview-text');
-  if (el) el.textContent = buildPreviewText();
+  // The preview follows the mode, not the column count: one column in multi has its own
+  if (_multiMode) {
+    eachCol(function(col) {
+      var pre = col.root.querySelector('.preview-text');
+      if (pre) pre.textContent = buildPreviewText();
+    });
+  } else {
+    var el = genEl('preview-text');
+    if (el) el.textContent = gCols[0] ? withCol(gCols[0], buildPreviewText) : '';
+  }
   validateNameFields();
   updateJsonDebug();   // same debounce as the pin preview
 }
@@ -2030,51 +2376,69 @@ function schedulePreviewUpdate() {
 // ============================================================
 // Output generation: myoptions.h
 // ============================================================
-function generateOptionsH(shareUrl) {
-  var bd = gData.boardData;
-  var out = '#ifndef myoptions_h\n#define myoptions_h\n\n';
+function optionsBanner() {
+  var out = '';
+  out += '/*        ************************************************************************      */\n';
+  out += '/*        *        This file must be in the root folder of the sketch !!!        *      */\n';
+  out += '/*        ************************************************************************      */\n';
+  out += '/*        . . .  CHECK options.h for full options, examples, and overrides   . . .      */\n';
+  out += '\n';
+  return out;
+}
 
-  // The cloud-build request carries only what compiles: no banner, no summary, no pin diagram.
+function indentLines(text, pad) {
+  return text.split('\n').map(function(line) { return line === '' ? '' : pad + line; }).join('\n');
+}
+
+function multiEnvDebugBlock() {
+  var guards = gCols.map(function(col) {
+    return withCol(col, function() { return firmwareEnvName().toUpperCase(); });
+  });
+  var first = guards[0] || 'MY_FIRMWARE';
+  var lines = [];
+  lines.push('// In VSCode, the first environment in platformio.ini is used to evaluate the #ifdef chains');
+  lines.push('// The first "build_flags = -D' + first + '" is a #define... so to debug, we need to undefine it first:');
+  lines.push('//');
+  lines.push('//#undef ' + first);
+  lines.push('//');
+  lines.push('// Uncomment the next line for safety (pio does weird things otherwise)...');
+  lines.push('//');
+  lines.push('//#error YOU MUST COMMENT THE "#undef ' + first + '" AT THE TOP OF MYOPTIONS.H!');
+  lines.push('//');
+  lines.push('// Then uncomment the build to debug:');
+  lines.push('//');
+  guards.forEach(function(g) { lines.push('//#define ' + g); });
+  return lines.join('\n') + '\n\n';
+}
+
+// One environment's body: summary, pin diagram and sections (no banner, no guard)
+function optionsEnvBody(shareUrl) {
+  var bd = curBoard();
+  var out = '';
   if (!gCompact) {
     var boardName = bd ? bd.name : 'Unknown Board';
-
-    // Determine display name
-    var dspSel = document.getElementById('dsp-sel');
+    var dspSel = genEl('dsp-sel');
     var dspItems = gData.display.slice(1);
     var dspItem = dspSel ? dspItems[parseInt(dspSel.value)] : null;
     var dspName = dspItem ? dspItem.name : '';
-
-    // Determine audio name
-    var audSel = document.getElementById('aud-sel');
+    var audSel = genEl('aud-sel');
     var audItems = gData.audio.slice(1);
     var audItem = audSel ? audItems[parseInt(audSel.value)] : null;
     var audName = audItem ? audItem.name : '';
 
-    out += '/*        ************************************************************************      */\n';
-    out += '/*        *        This file must be in the root folder of the sketch !!!        *      */\n';
-    out += '/*        ************************************************************************      */\n';
-    out += '/*        . . .  CHECK options.h for full options, examples, and overrides   . . .      */\n';
-    out += '\n';
-
-    // Summary comments
     out += '// ' + boardName + '\n';
     out += '// Display: ' + dspName + '\n';
     out += '// Audio Decoder: ' + audName + '\n';
-
-    // SPI bus usage
     collectSpiAssignments().forEach(function(a) {
       out += '// SPI Bus ' + a.bus + ': ' + a.device + '\n';
     });
     out += '//\n';
-
-    // Pin diagram
     buildPinDiagram().forEach(function(line) {
       out += '// ' + line + '\n';
     });
     out += '\n';
   }
 
-  // --- Sections ---
   out += outputNameSection(shareUrl);
   out += outputSpiSection();
   out += outputSingleSelectSection(gData.display, 'display-section', 'dsp-sel', 'Display');
@@ -2083,6 +2447,40 @@ function generateOptionsH(shareUrl) {
   out += outputCheckboxGroupSection(gData.peripherals, 'peripherals-section', 'Peripherals');
   out += outputDefaultsSection();
   out += outputExtraDefinesSection();
+  return out;
+}
+
+function generateOptionsH(shareUrl, envUrls) {
+  // One environment writes today's unwrapped file even from an & link
+  var multi = gCols.length > 1;
+  var out = '#ifndef myoptions_h\n#define myoptions_h\n\n';
+
+  if (!gCompact) {
+    out += optionsBanner();
+    if (updaterOn()) out += '#define ENABLE_OTA_UPDATES // enables online updates\n\n';
+    if (multi) {
+      out += '// This is a multi-environment myoptions.h created by the generator at ' + CANONICAL_URL + '\n';
+      out += '// Here is the full URL for these builds: ' + shareUrl + '\n\n';
+      out += multiEnvDebugBlock();
+      gCols.forEach(function(col, i) {
+        var guard = withCol(col, function() { return firmwareEnvName().toUpperCase(); });
+        var url = (envUrls && envUrls[i]) ? envUrls[i] : shareUrl;
+        if (i > 0) out += '\n';
+        out += '#if defined(' + guard + ')\n\n';
+        out += indentLines(withCol(col, function() { return optionsEnvBody(url); }), '  ')
+          .replace(/\n+$/, '\n');
+        out += '\n#endif // ' + guard + '\n';
+      });
+    } else if (gCols[0]) {
+      out += withCol(gCols[0], function() { return optionsEnvBody(shareUrl); });
+      // A hint for anyone reading the file on how to reach multi mode
+      out += '\n// Activate multi-environment mode in the generator by inserting an ampersand (&) into the url after the hash.\n';
+      out += '// For example: .../generator.html#~7Z... becomes .../generator.html#&~7Z...\n';
+    }
+  } else if (gCols[0]) {
+    // The cloud-build request carries only what compiles: one environment, no banner or summary.
+    out += withCol(gCols[0], function() { return optionsEnvBody(shareUrl); });
+  }
 
   out += '\n#endif // myoptions_h\n';
   return out;
@@ -2121,30 +2519,37 @@ function outputNameSection(shareUrl) {
     return '#define FIRMWARE_NAME "' + firmwareNameValue() + '"\n';
   }
   if (extendedActive()) return outputExtendedFirmwareBlock('Firmware File', shareUrl);
-  var def = firmwareFileFields()[0];   // FIRMWARE_NAME is the whole old-style block
+  var def = firmwareFileFields()[0];
   var out = sectionHeader('Firmware File');
-  var ctrl = findVisibleControl(def.define, null);
-  if (ctrl) {
-    out += outputLine(def.define, formatValue(firmwareNameValue(), def.type, def.define), def.comment);
-  }
+  out += outputLine(def.define, formatValue(firmwareNameValue(), def.type, def.define), def.comment);
+  out += outputGeneratorUrlLine(shareUrl);
   return out;
 }
 
+// The device shows this link on its update page; the release pipeline reads it for releases.md
+function outputGeneratorUrlLine(shareUrl) {
+  return outputLine('GENERATOR_URL', formatValue(shareUrl, 'text', 'GENERATOR_URL'),
+    'the link to this configuration in the generator');
+}
+
 // The release pipeline parses these lines: spacing and the // are not cosmetic
+var OTA_COMMENT = '// filename used for OTA update: prefix is contributor/builds folder name + _ + the build name + .bin // ESP Board family, ESP chip family, Contributer\'s Name / Github ID\n';
+
 function outputExtendedFirmwareBlock(title, shareUrl) {
-  var bd = gData.boardData || {};
+  var bd = curBoard() || {};
   var builder = builderNameValue();
+  var boardEnv = (gActiveCol && gActiveCol.boardEnvName) || bd.env || '';
   var out = sectionHeader(title || 'Firmware File');
   out += '#define FIRMWARE "' + builder + '_' + firmwareEnvName() + '.bin" // "' +
-         (bd.env || '') + '", "' + boardMcu(bd) + '", "' + builder + '"\n';
-  out += '#define FIRMWARE_NAME "' + firmwareNameValue() + '" // "' +
-         shareUrl + '"\n';
-  out += '#define ENABLE_UPDATER // enables online updates\n';
+         boardEnv + '", "' + boardMcu(bd) + '", "' + builder + '"\n';
+  if (updaterOn()) out += OTA_COMMENT;
+  out += '#define FIRMWARE_NAME "' + firmwareNameValue() + '"\n';
+  out += '#define GENERATOR_URL "' + shareUrl + '"\n';
   return out;
 }
 
 function outputSpiSection() {
-  var bd = gData.boardData;
+  var bd = curBoard();
   if (!bd) return '';
   var spiItems = gData.spi.slice(1);
   var hasAny = false;
@@ -2153,11 +2558,11 @@ function outputSpiSection() {
     var busKey = busObj.spi;
     if (!bd.spi || !bd.spi.includes(busKey)) return;
     // Only output pins for SPI buses that the user has checked
-    var chk = document.getElementById('spi-chk-' + busKey);
+    var chk = genEl('spi-chk-' + busKey);
     if (!chk || !chk.checked) return;
     if (busObj.pins) {
       busObj.pins.forEach(function(pinName) {
-        var el = document.querySelector('input[data-pin="' + pinName + '"]');
+        var el = genOne('input[data-pin="' + pinName + '"]');
         if (el && isElementVisible(el)) {
           body += outputLine(pinName, el.value, null);
           hasAny = true;
@@ -2172,7 +2577,7 @@ function outputSpiSection() {
 function outputSingleSelectSection(dataArr, secId, selId, defaultTitle) {
   var meta = getSectionMeta(dataArr);
   var items = meta.items;
-  var sel = document.getElementById(selId);
+  var sel = genEl(selId);
   if (!sel) return '';
   var item = items[parseInt(sel.value)];
   if (!item) return '';
@@ -2193,8 +2598,8 @@ function outputSingleSelectSection(dataArr, secId, selId, defaultTitle) {
   if (pins) {
     if (typeof pins === 'string') pins = [pins];
     pins.forEach(function(pinName) {
-      var el = document.querySelector('#' + secId + '-detail input[data-pin="' + pinName + '"]');
-      if (!el) el = document.querySelector('#' + secId + '-detail [data-define="' + pinName + '"]');
+      var el = genOne('#' + secId + '-detail input[data-pin="' + pinName + '"]');
+      if (!el) el = genOne('#' + secId + '-detail [data-define="' + pinName + '"]');
       if (el && isElementVisible(el)) {
         out += outputLine(pinName, el.value, null);
       }
@@ -2266,7 +2671,7 @@ function outputCheckboxGroupSection(dataArr, secId, defaultTitle) {
 
   items.forEach(function(item, idx) {
     var itemId = secId + '-item-' + idx;
-    var chk = document.getElementById(itemId + '-chk');
+    var chk = genEl(itemId + '-chk');
     if (!chk || !chk.checked) return;
 
     // Top-level define
@@ -2284,7 +2689,7 @@ function outputCheckboxGroupSection(dataArr, secId, defaultTitle) {
     if (pins) {
       if (typeof pins === 'string') pins = [pins];
       pins.forEach(function(pinName) {
-        var el = document.querySelector('#' + itemId + '-body input[data-pin="' + pinName + '"]');
+        var el = genOne('#' + itemId + '-body input[data-pin="' + pinName + '"]');
         if (el && isElementVisible(el)) {
           body += outputLine(pinName, el.value, null);
         }
@@ -2339,17 +2744,17 @@ function outputDefaultsSection() {
   items.forEach(function(item) {
     // Locale select — output DSP_LANGUAGE
     if (item.type === 'locale_select') {
-      var locChk = document.getElementById('locale-chk');
+      var locChk = genEl('locale-chk');
       if (!locChk || !locChk.checked) return;
-      var locSel = document.getElementById('locale-sel');
+      var locSel = genEl('locale-sel');
       if (locSel) body += outputLine(item.define, '"' + locSel.value + '"');
       return;
     }
     // Timezone select — output TIMEZONE_NAME and TIMEZONE_POSIX
     if (item.type === 'timezone_select') {
-      var tzChk = document.getElementById('tz-chk');
+      var tzChk = genEl('tz-chk');
       if (!tzChk || !tzChk.checked) return;
-      var tzSel = document.getElementById('tz-sel');
+      var tzSel = genEl('tz-sel');
       if (!tzSel) return;
       var tzName = tzSel.value;
       var tzPosix = gData.timezones[tzName] || '';
@@ -2358,7 +2763,7 @@ function outputDefaultsSection() {
       return;
     }
 
-    var chk = document.querySelector('[data-def-item="' + item.define + '"]');
+    var chk = genOne('[data-def-item="' + item.define + '"]');
     if (!chk || !chk.checked) return;
 
     // flag type: bare define, no value widget
@@ -2382,8 +2787,8 @@ function outputDefaultsSection() {
 }
 
 function outputExtraDefinesSection() {
-  var chk = document.getElementById('extra-defines-chk');
-  var txt = document.getElementById('extra-defines-text');
+  var chk = genEl('extra-defines-chk');
+  var txt = genEl('extra-defines-text');
   if (!chk || !chk.checked || !txt) return '';
 
   var raw = txt.value || '';
@@ -2400,8 +2805,8 @@ function outputExtraDefinesSection() {
 // Control value helpers
 // ============================================================
 function findControlInContainer(defineName, containerId, containerEl) {
-  var container = containerEl || (containerId ? document.getElementById(containerId) : document);
-  if (!container) container = document;
+  var container = containerEl || (containerId ? genEl(containerId) : colRoot());
+  if (!container) container = colRoot();
 
   // Radio groups: find checked radio
   var radios = container.querySelectorAll('input[type="radio"][data-define="' + defineName + '"]');
@@ -2417,8 +2822,8 @@ function findControlInContainer(defineName, containerId, containerEl) {
 }
 
 function findVisibleControl(defineName, containerId) {
-  var container = containerId ? document.getElementById(containerId) : document;
-  if (!container) container = document;
+  var container = containerId ? genEl(containerId) : colRoot();
+  if (!container) container = colRoot();
   var els = container.querySelectorAll('[data-define="' + defineName + '"]');
   for (var i = 0; i < els.length; i++) {
     if (isElementVisible(els[i])) return els[i];
@@ -2427,7 +2832,7 @@ function findVisibleControl(defineName, containerId) {
 }
 
 function findOptCheckbox(defineName, containerId) {
-  var container = containerId ? document.getElementById(containerId) : document;
+  var container = containerId ? genEl(containerId) : colRoot();
   if (!container) return null;
   return container.querySelector('input[type="checkbox"][data-opt-for="' + defineName + '"]');
 }
@@ -2456,7 +2861,13 @@ function textControlValue(defineName) {
 }
 
 function builderNameValue() {
-  return textControlValue('BUILDER_NAME');
+  var el = document.getElementById('builder-name');
+  return el ? String(el.value).trim() : '';
+}
+
+function updaterChecked() {
+  var el = document.getElementById('enable-updater');
+  return !!(el && el.checked);
 }
 
 // Blank FIRMWARE_NAME is allowed; every output uses the same default name
@@ -2465,12 +2876,12 @@ function firmwareNameValue() {
 }
 
 function isFirmwareFileField(defineName) {
-  return defineName === 'FIRMWARE_NAME' || defineName === 'BUILDER_NAME';
+  return defineName === 'FIRMWARE_NAME';
 }
 
 // Set a define's control without the visibility rule, for restoring a link
 function setDefineValue(defineName, val) {
-  document.querySelectorAll('[data-define="' + defineName + '"]').forEach(function(el) {
+  genAll('[data-define="' + defineName + '"]').forEach(function(el) {
     if (el.tagName === 'SELECT') el.value = val;
     else if (el.type === 'radio') el.checked = (el.value === String(val));
     else if (el.type !== 'checkbox') el.value = val;
@@ -2483,71 +2894,103 @@ function firmwareEnvName() {
   return name.toLowerCase().replace(/[^a-z0-9_]/g, '_').replace(/^_+|_+$/g, '') || 'my_firmware';
 }
 
+// Normalised environment name shared by the duplicate check and the writers
+function envNameKey(name) {
+  return String(name || FIRMWARE_NAME_DEFAULT).toLowerCase()
+    .replace(/[^a-z0-9_]/g, '_').replace(/^_+|_+$/g, '') || 'my_firmware';
+}
+
+function envNameDuplicated(col) {
+  var key = withCol(col, function() { return envNameKey(firmwareNameValue()); });
+  var n = 0;
+  eachCol(function() { if (envNameKey(firmwareNameValue()) === key) n++; });
+  return n > 1;
+}
+
 // FIRMWARE_NAME needs 7 characters; blank uses "my firmware" and is a grey hint.
-// A builder name becomes a folder and an asset prefix, so it must be a plain segment.
+// The builder becomes a folder and asset prefix; Enable Updater needs it.
 function validateNameFields() {
-  var el = document.getElementById('name-warning');
-  if (!el) return true;
-  var msgs = [];
-  var name = textControlValue('FIRMWARE_NAME');
-  var nameShort = name.length > 0 && name.length < 7;
-  if (nameShort) msgs.push('Firmware Name must be 7 characters or more.');
-  if (_extendedMode) {
+  var errors = false;
+  var gate = '';
+  var dup = false;
+  var keys = {};
+  eachCol(function() {
+    var k = envNameKey(firmwareNameValue());
+    if (keys[k]) dup = true;
+    keys[k] = true;
+  });
+
+  eachCol(function() {
+    var el = genEl('name-warning');
+    if (!el) return;
+    var msgs = [];
+    var name = textControlValue('FIRMWARE_NAME');
+    var nameShort = name.length > 0 && name.length < 7;
+    if (nameShort) msgs.push('Firmware Name must be 7 characters or more.');
+    if (dup && envNameDuplicated(curCol())) msgs.push('Another environment already uses this name.');
+    var muted = false;
+    if (!msgs.length && name === '') {
+      msgs.push('Must be 7 characters or more.  Leave blank for "' + FIRMWARE_NAME_DEFAULT + '".');
+      muted = true;
+    }
+    el.textContent = msgs.join(' ');
+    el.classList.toggle('muted', muted);
+    el.classList.toggle('hidden', msgs.length === 0);
+    if (nameShort) { errors = true; if (!gate) gate = 'Firmware Name needs 7 characters or more!'; }
+    if (dup && envNameDuplicated(curCol())) { errors = true; if (!gate) gate = 'Two environments share a name!'; }
+  });
+
+  var bw = document.getElementById('builder-warning');
+  if (bw) {
+    var bmsgs = [];
     var b = builderNameValue();
     if (b && !/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(b)) {
-      msgs.push('Builder Name must be a folder name: letters, digits, dot, dash or underscore, no spaces.');
-    } else if (!boardMcu(gData.boardData)) {
-      msgs.push('This board has no board_build.mcu, so the FIRMWARE chip field cannot be written.');
+      bmsgs.push('Builder Name must be a folder name: letters, digits, dot, dash or underscore, no spaces.');
     }
+    if (updaterChecked() && b === '') {
+      bmsgs.push('Enable Updater needs a Builder Name first.');
+    }
+    if (b !== '' || updaterChecked()) {
+      eachCol(function() {
+        if (curBoard() && !boardMcu(curBoard())) {
+          var msg = 'This board has no board_build.mcu, so the FIRMWARE chip field cannot be written.';
+          if (bmsgs.indexOf(msg) < 0) bmsgs.push(msg);
+        }
+      });
+    }
+    bw.textContent = bmsgs.join(' ');
+    bw.classList.toggle('hidden', bmsgs.length === 0);
+    if (bmsgs.length) { errors = true; if (!gate) gate = bmsgs[0]; }
   }
-  var muted = false;
-  if (!msgs.length && name === '') {
-    msgs.push('Must be 7 characters or more.  Leave blank for "' + FIRMWARE_NAME_DEFAULT + '".');
-    muted = true;
-  }
-  el.textContent = msgs.join(' ');
-  el.classList.toggle('muted', muted);
-  el.classList.toggle('hidden', msgs.length === 0);
-  gNameError = nameShort;
+
+  gNameError = errors;
+  gGateMsg = gate;
   updateCloudBuildGate();
-  return msgs.length === 0;
+  return !errors;
 }
 
-// The extended block needs a builder name: without one the output is the old style
+// A Builder Name writes the release FIRMWARE line in every environment
 function extendedActive() {
-  return _extendedMode && builderNameValue() !== '';
+  return builderNameValue() !== '';
 }
 
-function setExtendedVisible(on) {
-  document.querySelectorAll('.extended-cell').forEach(function(cell) {
-    cell.classList.toggle('hidden', !on);
-  });
+// Enable Updater adds ENABLE_OTA_UPDATES and the OTA comment; it needs a builder
+function updaterOn() {
+  return updaterChecked() && builderNameValue() !== '';
 }
 
-function setUpdaterVisible(on) {
-  document.querySelectorAll('.updater-row').forEach(function(row) {
-    row.classList.toggle('hidden', !on);
-  });
-}
-
-// The payload unlocks the section on its own once it names a builder
-function stateHasExtended(state) {
-  if (!state) return false;
-  if (typeof state.by === 'string' && state.by.trim() !== '') return true;
+function stateBuilder(state) {
+  if (!state) return '';
+  if (typeof state.by === 'string') return state.by.trim();
   var v = state.v || {};   // links written before by existed
-  return typeof v.BUILDER_NAME === 'string' && v.BUILDER_NAME.trim() !== '';
+  return (typeof v.BUILDER_NAME === 'string') ? v.BUILDER_NAME.trim() : '';
 }
 
-// Effective extended mode: the * marker, or a link that already names a builder
-function refreshExtendedMode() {
-  var on = _urlStarred || _payloadExtended;
-  if (on !== _extendedMode) {
-    _extendedMode = on;
-    setExtendedVisible(on);
-    updatePreview();
-  }
-  setUpdaterVisible(_extendedMode && builderNameValue() !== '');
-  validateNameFields();
+function stateUpdater(state) {
+  if (!state) return false;
+  if (state.eu === true) return true;
+  if (state.eu === false) return false;
+  return stateBuilder(state) !== '';   // legacy links: a builder implied ENABLE_OTA_UPDATES
 }
 
 // ============================================================
@@ -2557,7 +3000,7 @@ function collectSpiAssignments() {
   var assignments = [];
 
   // Display - SPI type always uses Bus A
-  var dspSel = document.getElementById('dsp-sel');
+  var dspSel = genEl('dsp-sel');
   var dspItems = gData.display.slice(1);
   if (dspSel) {
     var dspItem = dspItems[parseInt(dspSel.value)];
@@ -2567,7 +3010,7 @@ function collectSpiAssignments() {
   }
 
   // Check all spi-type selectors in visible sections
-  var spiSels = document.querySelectorAll('select[data-type="spi"]');
+  var spiSels = genAll('select[data-type="spi"]');
   spiSels.forEach(function(sel) {
     if (!isElementVisible(sel)) return;
     var bus = sel.value;
@@ -2601,7 +3044,7 @@ function getDeviceNameForScope(scope) {
 
   // Audio
   if (scope === 'audio') {
-    var audSel = document.getElementById('aud-sel');
+    var audSel = genEl('aud-sel');
     var audItems = gData.audio.slice(1);
     if (audSel) return audItems[parseInt(audSel.value)].name;
   }
@@ -2613,7 +3056,7 @@ function getDeviceNameForScope(scope) {
 // ASCII Pin Diagram + Pins Inventory
 // ============================================================
 function buildPinDiagram() {
-  var bd = gData.boardData;
+  var bd = curBoard();
   var lines = [];
 
   // Only match pure integers (avoids "3V3" parsing as 3, "5V" as 5, etc.)
@@ -2626,7 +3069,7 @@ function buildPinDiagram() {
   // Build pin -> [define names] map for all visible pin inputs
   // A pin can serve multiple functions (e.g. SPI MISO shared by display + SD card)
   var pinDefMap = {};
-  var allPinInputs = document.querySelectorAll('input[data-type="pin"]');
+  var allPinInputs = genAll('input[data-type="pin"]');
   allPinInputs.forEach(function(el) {
     if (!isElementVisible(el)) return;
     var val = parsePin(el.value);
@@ -2717,44 +3160,121 @@ function padLeft(str, width) {
 // ============================================================
 // platformio.ini generation
 // ============================================================
-function generatePlatformioIni(shareUrl) {
-  var bd = gData.boardData;
-  if (!bd) return '; No board selected\n';
-
-  // Get firmware name for the env
-  var firmwareName = firmwareNameValue();
-  var envName = firmwareEnvName();
-
-  // Build the header using simple [radio_name] / [url] placeholder replacement
-  var header = buildPioHeader(firmwareName, shareUrl);
-
-  // Board section
-  var boardSection = buildBoardSection_pio(bd);
-
-  // Env section with deduped lib_deps and build_src_filter
-  var envSection = buildEnvSection_pio(bd, envName, firmwareName);
-
-  return header + boardSection + envSection;
+// Board sections are compared on the settings they emit, not the board name
+function boardSectionSignature(bd) {
+  if (!bd) return '';
+  var skip = ['name', 'default_pins', 'default_selects', 'spi', 'valid_pins', 'safe_pins',
+              'left_pins', 'right_pins', 'image', 'info', 'url', 'urls'];
+  var keys = Object.keys(bd).filter(function(k) { return skip.indexOf(k) < 0; }).sort();
+  return keys.map(function(k) { return k + '=' + String(bd[k]); }).join('\n');
 }
 
-function buildPioHeader(firmwareName, shareableUrl) {
-  // Simple placeholder replacement - preserves template exactly as written
-  return gPioIni
-    .replace('[radio_name]', firmwareName)
-    .replace('[url]', shareableUrl || window.location.href.split('#')[0]);
+// Each column gets the board env section it uses: identical settings share one,
+// a collision between differing settings gets _1, _2...
+function assignBoardEnvNames() {
+  var used = {};
+  var byBase = {};
+  gCols.forEach(function(col) {
+    var bd = col.boardData || {};
+    var base = bd.env || 'board';
+    var sig = boardSectionSignature(bd);
+    if (!byBase[base]) byBase[base] = [];
+    var chosen = '';
+    if (!used[base]) {
+      used[base] = sig;
+      byBase[base].push(base);
+      chosen = base;
+    } else if (used[base] === sig) {
+      chosen = base;
+    } else {
+      var existing = byBase[base].filter(function(n) { return used[n] === sig; })[0];
+      if (existing) {
+        chosen = existing;
+      } else {
+        var n = 1;
+        while (used[base + '_' + n]) n++;
+        chosen = base + '_' + n;
+        used[chosen] = sig;
+        byBase[base].push(chosen);
+      }
+    }
+    col.boardEnvName = chosen;
+  });
 }
 
-function buildBoardSection_pio(bd) {
+function boardEnvFor(col) {
+  return (col && col.boardEnvName) || (col && col.boardData && col.boardData.env) || 'board';
+}
+
+function pioEnvBanner() {
+  return '\n; -----------------------------------------------------------------------\n' +
+         '; RADIO FIRMWARES\n' +
+         '; -----------------------------------------------------------------------\n';
+}
+
+function generatePlatformioIni() {
+  if (!gCols.length) return '; No board selected\n';
+  var multi = gCols.length > 1;
+  assignBoardEnvNames();
+  var builder = builderNameValue();
+  var headerName = withCol(gCols[0], firmwareNameValue);
+  var header = buildPioHeader(headerName, multi, builder);
+
+  if (!multi) {
+    return withCol(gCols[0], function() {
+      var bd = curBoard();
+      if (!bd) return '; No board selected\n';
+      return header + buildBoardSection_pio(bd) +
+        buildEnvSection_pio(bd, firmwareEnvName(), firmwareNameValue(), true);
+    });
+  }
+
+  var out = header;
+  var seenBoards = {};
+  gCols.forEach(function(col) {
+    if (!col.boardData) return;
+    var envName = boardEnvFor(col);
+    if (seenBoards[envName]) return;
+    seenBoards[envName] = true;
+    out += buildBoardSection_pio(col.boardData, envName);
+  });
+  out += pioEnvBanner();
+  var firstEnv = true;
+  gCols.forEach(function(col) {
+    if (!col.boardData) return;
+    var envOut = withCol(col, function() {
+      return buildEnvSection_pio(curBoard(), firmwareEnvName(), firmwareNameValue(), false,
+        boardEnvFor(col));
+    });
+    out += (firstEnv ? '' : '\n') + envOut;
+    firstEnv = false;
+  });
+  return out;
+}
+
+function buildPioHeader(firmwareName, multi, builder) {
+  // The link lives in myoptions.h now; [url] stays in the template for cloud_build.py
+  var text = gPioIni.replace(/^; \[url\]\r?\n/m, '');
+  if (multi && builder) {
+    text = text.replace(/^; \[radio_name\] \(generated by [^\r\n]*\)\r?\n/m,
+      '; ' + builder + "'s Radios\n");
+    if (text.indexOf('[radio_name]') >= 0) text = text.replace('[radio_name]', builder + "'s Radios");
+    return text;
+  }
+  return text.replace('[radio_name]', firmwareName);
+}
+
+function buildBoardSection_pio(bd, envName) {
   var out = '\n';
   out += '; -----------------------------------------------------------------------\n';
   out += '; Board: ' + bd.name + '\n';
   out += '; -----------------------------------------------------------------------\n';
-  out += '[' + bd.env + ']\n';
+  out += '[' + (envName || bd.env) + ']\n';
   out += 'extends = ehradio\n';
   out += 'board = ' + bd.board + '\n';
 
   // board_build.*, board_upload.*, and any other generic platformio.ini fields
-  var skipFields = ['name', 'env', 'board', 'build_flags', 'default_pins', 'default_selects', 'spi', 'valid_pins', 'safe_pins', 'left_pins', 'right_pins', 'image', 'info', 'url'];
+  var skipFields = ['name', 'env', 'board', 'build_flags', 'default_pins', 'default_selects', 'spi', 'valid_pins', 'safe_pins', 'left_pins', 'right_pins', 'image', 'info', 'url', 'urls'];
   Object.keys(bd).forEach(function(key) {
     if (skipFields.includes(key)) return;
     out += key + ' = ' + bd[key] + '\n';
@@ -2770,16 +3290,14 @@ function buildBoardSection_pio(bd) {
   return out;
 }
 
-function buildEnvSection_pio(bd, envName, firmwareName) {
-  var out = '\n';
-  out += '; -----------------------------------------------------------------------\n';
-  out += '; RADIO FIRMWARES\n';
-  out += '; -----------------------------------------------------------------------\n';
+function buildEnvSection_pio(bd, envName, firmwareName, withBanner, boardEnv) {
+  boardEnv = boardEnv || bd.env || 'board';
+  var out = withBanner ? pioEnvBanner() : '';
   out += '[env:' + envName + ']\n';
-  out += 'extends = ' + bd.env + '\n';
+  out += 'extends = ' + boardEnv + '\n';
   out += 'build_flags =\n';
-  out += '  ${' + bd.env + '.build_flags}\n';
-  out += '  -D' + envName + '\n';
+  out += '  ${' + boardEnv + '.build_flags}\n';
+  out += '  -D' + envName.toUpperCase() + '\n';
 
   // Collect lib_deps from all active items
   var libDepsStr = '';
@@ -2815,7 +3333,7 @@ function buildEnvSection_pio(bd, envName, firmwareName) {
   }
 
   // Display
-  var dspSel = document.getElementById('dsp-sel');
+  var dspSel = genEl('dsp-sel');
   var dspItems = gData.display.slice(1);
   if (dspSel) {
     var dspItem = dspItems[parseInt(dspSel.value)];
@@ -2826,7 +3344,7 @@ function buildEnvSection_pio(bd, envName, firmwareName) {
   }
 
   // Audio
-  var audSel = document.getElementById('aud-sel');
+  var audSel = genEl('aud-sel');
   var audItems = gData.audio.slice(1);
   if (audSel) {
     var audItem = audItems[parseInt(audSel.value)];
@@ -2838,7 +3356,7 @@ function buildEnvSection_pio(bd, envName, firmwareName) {
 
   // Input items
   gData.input.slice(1).forEach(function(item, idx) {
-    var chk = document.getElementById('input-section-item-' + idx + '-chk');
+    var chk = genEl('input-section-item-' + idx + '-chk');
     if (!chk || !chk.checked) return;
     addLibDep(item.lib_deps);
     addBuildFilter(item.build_src_filter);
@@ -2846,7 +3364,7 @@ function buildEnvSection_pio(bd, envName, firmwareName) {
 
   // Peripherals items
   gData.peripherals.slice(1).forEach(function(item, idx) {
-    var chk = document.getElementById('peripherals-section-item-' + idx + '-chk');
+    var chk = genEl('peripherals-section-item-' + idx + '-chk');
     if (!chk || !chk.checked) return;
     addLibDep(item.lib_deps);
     addBuildFilter(item.build_src_filter);
@@ -2905,27 +3423,62 @@ function resolveLibraryRef(val) {
 // ============================================================
 // File download / copy helpers
 // ============================================================
+// One single-environment URL per column, for each block's GENERATOR_URL
+function envShareUrls() {
+  var by = builderNameValue();
+  var eu = updaterChecked();
+  return Promise.all(gCols.map(function(col) {
+    return withCol(col, function() {
+      var st = { sv: 3 };
+      var env = serializeEnvState();
+      Object.keys(env).forEach(function(k) { st[k] = env[k]; });
+      if (by) { st.by = by; st.eu = eu; }
+      return encodeStateFragment(JSON.stringify(st)).then(function(hash) {
+        return CANONICAL_URL + '#' + hash;
+      });
+    });
+  }));
+}
+
 function getFile(type) {
   shareUrls().then(function(urls) {
     if (type === 'options') {
-      downloadFile('myoptions.h', generateOptionsH(urls.canonical));
+      envShareUrls().then(function(envUrls) {
+        downloadFile('myoptions.h', generateOptionsH(urls.canonical, envUrls));
+        window.location.href = urls.local;
+      });
     } else {
-      downloadFile('platformio.ini', generatePlatformioIni(urls.canonical));
+      downloadFile('platformio.ini', generatePlatformioIni());
+      window.location.href = urls.local;
     }
-    window.location.href = urls.local;
   });
 }
 
 function copyFile(type) {
   shareUrls().then(function(urls) {
-    var content = type === 'options' ? generateOptionsH(urls.canonical) : generatePlatformioIni(urls.canonical);
-    navigator.clipboard.writeText(content).then(function() {
-      window.location.href = urls.local;
-      showAlert('info', type === 'options' ? 'myoptions.h copied to clipboard!' : 'platformio.ini copied to clipboard!', 2500);
-    }, function() {
-      window.location.href = urls.local;
-      showAlert('error', 'Could not copy to clipboard.', 3000);
-    });
+    if (type === 'options') {
+      envShareUrls().then(function(envUrls) {
+        var content = generateOptionsH(urls.canonical, envUrls);
+        copyTextThen(content, 'myoptions.h copied to clipboard!', urls.local);
+      });
+    } else {
+      copyTextThen(generatePlatformioIni(), 'platformio.ini copied to clipboard!', urls.local);
+    }
+  });
+}
+
+function copyTextThen(content, okMsg, localUrl) {
+  if (!navigator.clipboard) {
+    window.location.href = localUrl;
+    window.prompt('Clipboard unavailable - copy this:', content);
+    return;
+  }
+  navigator.clipboard.writeText(content).then(function() {
+    window.location.href = localUrl;
+    showAlert('info', okMsg, 2500);
+  }, function() {
+    window.location.href = localUrl;
+    showAlert('error', 'Could not copy to clipboard.', 3000);
   });
 }
 
@@ -2938,7 +3491,7 @@ var CLOUD_BUILD_TEMPLATE_URL =
 var CLOUD_BUILD_MAX_URL = 7500;   // GitHub refuses a request URL over 8192 characters
 
 function cloudBuildIssueUrl(body) {
-  var name = firmwareNameValue();
+  var name = gCols[0] ? withCol(gCols[0], firmwareNameValue) : FIRMWARE_NAME_DEFAULT;
   var url = CLOUD_BUILD_ISSUE_URL
     + '?template=cloud-build.md'
     + '&title=' + encodeURIComponent('Firmware request: ' + name);
@@ -2975,10 +3528,13 @@ function stripIniNoise(text) {
 }
 
 function generatePlatformioIniCompact() {
-  var bd = gData.boardData;
-  if (!bd) return '';
-  return stripIniNoise(buildBoardSection_pio(bd)
-    + buildEnvSection_pio(bd, firmwareEnvName(), firmwareNameValue()));
+  if (!gCols[0]) return '';
+  return withCol(gCols[0], function() {
+    var bd = curBoard();
+    if (!bd) return '';
+    return stripIniNoise(buildBoardSection_pio(bd) +
+      buildEnvSection_pio(bd, firmwareEnvName(), firmwareNameValue(), true));
+  });
 }
 
 function replaceBlock(text, start, end, inner) {
@@ -3024,6 +3580,7 @@ var CLOUD_BUILD_BARE_BODY = 'Firmware: <generator link here>\n\n'
 
 function requestCloudBuild() {
   // The button is disabled while a pin or name is wrong, but a handler can still be reached stale
+  if (_multiMode || gCols.length > 1) { updateCloudBuildGate(); return; }
   if (gPinErrors > 0 || gNameError) { updateCloudBuildGate(); return; }
   // Opened here, in the click, so a fetch that finishes a moment later cannot be blocked as a popup.
   var win = window.open('', '_blank');
@@ -3055,8 +3612,11 @@ function downloadFile(filename, text) {
 // Copy link (state -> encoded URL hash)
 // ============================================================
 function stateHash() {
-  // Never writes the * prefix: it is an input-only unlock for one editing session
-  return encodeStateFragment(JSON.stringify(serializeState()));
+  // * is input-only; & is written while multi mode is on with a single environment
+  var prefix = (_multiMode && gCols.length === 1) ? '&' : '';
+  return encodeStateFragment(JSON.stringify(serializeState())).then(function(hash) {
+    return prefix + hash;
+  });
 }
 
 function shareUrls() {
@@ -3103,7 +3663,7 @@ var URL_INCOMPLETE_TEXT = 'The URL was incomplete so some elements are missing.'
 // Reveal JSON debug panel: the payload in the URL bar, and how the page differs
 // ============================================================
 function toggleJsonDebug() {
-  var sec = document.getElementById('json-section');
+  var sec = genEl('json-section');
   if (!sec) return;
   var opening = sec.classList.contains('hidden');
   setJsonDebugOpen(opening);
@@ -3111,28 +3671,30 @@ function toggleJsonDebug() {
 }
 
 function setJsonDebugOpen(open) {
-  var sec = document.getElementById('json-section');
+  var sec = genEl('json-section');
   if (!sec) return;
   sec.classList.toggle('hidden', !open);
-  var btn = document.getElementById('json-toggle');
+  var btn = genEl('json-toggle');
   if (btn) btn.textContent = open ? 'Hide JSON' : 'Reveal JSON';
 }
 
 function setUrlWarning(on, text) {
-  var el = document.getElementById('url-warning');
+  var el = genEl('url-warning');
   if (!el) return;
   if (on && text) el.textContent = text;
   el.classList.toggle('hidden', !on);
 }
 
-// The fragment body, minus the leading * that requests the extended block
+// The fragment body, minus the leading * (extended unlock) and & (multi unlock), * first
 function hashFragment() {
   var hash = window.location.hash;
-  if (!hash || hash.length < 2) return { present: false, raw: '', starred: false };
+  if (!hash || hash.length < 2) return { present: false, raw: '', starred: false, ampersanded: false };
   var body = hash.substring(1);
   var starred = body.charAt(0) === '*';
   if (starred) body = body.substring(1);
-  return { present: body.length > 0, raw: body, starred: starred };
+  var ampersanded = body.charAt(0) === '&';
+  if (ampersanded) body = body.substring(1);
+  return { present: body.length > 0, raw: body, starred: starred, ampersanded: ampersanded };
 }
 
 // The payload currently in the URL bar, or null when there is none (set by loadStateFromHash)
@@ -3212,6 +3774,15 @@ function recoverStateFromHash() {
 function normalizeStateForDiff(state) {
   if (!state || typeof state !== 'object') return state;
   var s = JSON.parse(JSON.stringify(state));
+  // sv is the writer's mark, not state: sv 2 links are still the same shape
+  delete s.sv;
+  if (Array.isArray(s.envs)) {
+    s.envs = s.envs.map(function(e) { return normalizeStateForDiff(e); });
+    if (s.by && s.eu === undefined) s.eu = true;
+    return s;
+  }
+  // A builder without eu is a pre-checkbox link: the updater was on
+  if (s.by && s.eu === undefined) s.eu = true;
   if (s.dd && s.dn) delete s.dn;
   if (s.ad && s.an) delete s.an;
   var checks = [].concat(s.co || [], s.cd || []);
@@ -3228,7 +3799,7 @@ function normalizeStateForDiff(state) {
   }
   // A visible control with an unchecked optional/default box is stale DOM, not state
   if (s.v) {
-    var checkedKeys = document.querySelectorAll('input[type="checkbox"][data-opt-for], input[type="checkbox"][data-def-item]');
+    var checkedKeys = genAll('input[type="checkbox"][data-opt-for], input[type="checkbox"][data-def-item]');
     var optional = {};
     checkedKeys.forEach(function(chk) {
       optional[chk.dataset.optFor || chk.dataset.defItem] = true;
@@ -3245,6 +3816,15 @@ function normalizeStateForDiff(state) {
 function stateDiffKeys(a, b) {
   var out = [];
   function walk(prefix, x, y) {
+    var ax = Array.isArray(x), ay = Array.isArray(y);
+    if (ax || ay) {
+      var xn = ax ? x : [], yn = ay ? y : [];
+      var len = Math.max(xn.length, yn.length);
+      for (var i = 0; i < len; i++) {
+        walk(prefix + '[' + i + ']', xn[i], yn[i]);
+      }
+      return;
+    }
     var both = (Object.prototype.toString.call(x) === '[object Object]' &&
                 Object.prototype.toString.call(y) === '[object Object]');
     if (both) {
@@ -3264,9 +3844,9 @@ function stateDiffKeys(a, b) {
 }
 
 function updateJsonDebug() {
-  var el = document.getElementById('json-text');
+  var el = genEl('json-text');
   if (!el) return;
-  var verdict = document.getElementById('json-verdict');
+  var verdict = genEl('json-verdict');
   var hash = window.location.hash;
   var hasHash = !!(hash && hash.length > 1);
   var payload = stateFromHash();
@@ -3430,18 +4010,18 @@ function defineIsUnique(items, def) {
 // ============================================================
 // State serialization / deserialization
 // ============================================================
-function serializeState() {
-  var state = { sv: 2 };
+function serializeEnvState() {
+  var state = {};
 
   // Board: name only (no positional index)
-  var boardSel = document.getElementById('board-sel');
+  var boardSel = genEl('board-sel');
   if (boardSel) {
     var _bi = parseInt(boardSel.value);
     if (gData.boards[_bi]) state.bn = gData.boards[_bi].name;
   }
 
   // Display: a unique define replaces the name, otherwise keep both for resolution
-  var dspSel = document.getElementById('dsp-sel');
+  var dspSel = genEl('dsp-sel');
   if (dspSel) {
     var _di = parseInt(dspSel.value);
     var _dspItems = gData.display.slice(1);
@@ -3456,7 +4036,7 @@ function serializeState() {
   }
 
   // Audio: a unique define replaces the name, otherwise keep both for resolution
-  var audSel = document.getElementById('aud-sel');
+  var audSel = genEl('aud-sel');
   if (audSel) {
     var _ai = parseInt(audSel.value);
     var _audItems = gData.audio.slice(1);
@@ -3473,7 +4053,7 @@ function serializeState() {
   // Checked input items — define, else pins signature, else name
   var ci = [];
   gData.input.slice(1).forEach(function(item, idx) {
-    var chk = document.getElementById('input-section-item-' + idx + '-chk');
+    var chk = genEl('input-section-item-' + idx + '-chk');
     if (chk && chk.checked) ci.push(itemKey(item));
   });
   if (ci.length) state.ci = ci;
@@ -3481,41 +4061,38 @@ function serializeState() {
   // Checked peripheral items
   var cp = [];
   gData.peripherals.slice(1).forEach(function(item, idx) {
-    var chk = document.getElementById('peripherals-section-item-' + idx + '-chk');
+    var chk = genEl('peripherals-section-item-' + idx + '-chk');
     if (chk && chk.checked) cp.push(itemKey(item));
   });
   if (cp.length) state.cp = cp;
 
   // Checked SPI buses (only save checked ones — unchecked = no SPI data)
   var cs = [];
-  document.querySelectorAll('input[type="checkbox"][data-spi-bus]').forEach(function(chk) {
+  genAll('input[type="checkbox"][data-spi-bus]').forEach(function(chk) {
     if (chk.checked) cs.push(chk.dataset.spiBus);
   });
   if (cs.length) state.cs = cs;
 
   // Checked optional sub-define checkboxes (the per-define "include" toggle)
   var co = [];
-  document.querySelectorAll('input[type="checkbox"][data-opt-for]').forEach(function(chk) {
+  genAll('input[type="checkbox"][data-opt-for]').forEach(function(chk) {
     if (chk.checked) co.push(chk.dataset.optFor);
   });
 
-  // Checked default items (by define name); the updater only exists with a builder
+  // Checked default items (by define name)
   var cd = [];
-  document.querySelectorAll('input[type="checkbox"][data-def-item]').forEach(function(chk) {
+  genAll('input[type="checkbox"][data-def-item]').forEach(function(chk) {
     if (!chk.checked) return;
-    if (chk.dataset.defItem === 'ENABLE_UPDATER' && !extendedActive()) return;
     cd.push(chk.dataset.defItem);
   });
 
-  // The two Firmware File fields travel at the top level, not in the value map
+  // The Firmware File name travels at the env level, not in the value map
   var fnValue = textControlValue('FIRMWARE_NAME');
   if (fnValue) state.fn = fnValue;
-  var byValue = builderNameValue();
-  if (byValue) state.by = byValue;
 
   // Pin values by define, blanks included so decode can clear a pin
   var pinEntries = [];
-  document.querySelectorAll('input[data-type="pin"]').forEach(function(el) {
+  genAll('input[data-type="pin"]').forEach(function(el) {
     if (!isElementVisible(el)) return;
     var pinKey = el.dataset.define || el.dataset.pin;
     if (!pinKey) return;
@@ -3533,14 +4110,14 @@ function serializeState() {
   // All visible non-pin define values (selects, radios, text/number inputs)
   var v = {};
   var _skipIds = { 'board-sel': 1, 'dsp-sel': 1, 'aud-sel': 1 };
-  document.querySelectorAll('select[data-define]').forEach(function(sel) {
+  genAll('select[data-define]').forEach(function(sel) {
     if (_skipIds[sel.id]) return;
     if (isElementVisible(sel)) v[sel.dataset.define] = sel.value;
   });
-  document.querySelectorAll('input[type="radio"][data-define]:checked').forEach(function(rad) {
+  genAll('input[type="radio"][data-define]:checked').forEach(function(rad) {
     if (isElementVisible(rad)) v[rad.dataset.define] = rad.value;
   });
-  document.querySelectorAll('input[data-define]').forEach(function(inp) {
+  genAll('input[data-define]').forEach(function(inp) {
     if (inp.type === 'radio' || inp.type === 'checkbox') return;
     if (isFirmwareFileField(inp.dataset.define)) return;   // travels as fn / by
     if (inp.dataset.type === 'pin') return;
@@ -3560,12 +4137,159 @@ function serializeState() {
   if (Object.keys(v).length) state.v = v;
 
   // Extra custom text (enabled flag + text)
-  var xChk = document.getElementById('extra-defines-chk');
-  var xTxt = document.getElementById('extra-defines-text');
+  var xChk = genEl('extra-defines-chk');
+  var xTxt = genEl('extra-defines-text');
   if (xChk && xChk.checked) state.xe = true;
   if (xTxt && xTxt.value && xTxt.value.trim() !== '') state.xd = xTxt.value;
 
   return state;
+}
+
+// sv 3 always: flat for one environment, envs[] for multi (the reader looks for envs)
+function serializeState() {
+  var by = builderNameValue();
+  var eu = updaterChecked();
+  var envs = gCols.map(function(col) { return withCol(col, serializeEnvState); });
+  if (gCols.length > 1) {
+    var multi = { sv: 3 };
+    if (by) { multi.by = by; multi.eu = eu; }
+    multi.envs = envs;
+    return multi;
+  }
+  var state = { sv: 3 };
+  var first = envs[0] || {};
+  Object.keys(first).forEach(function(k) { state[k] = first[k]; });
+  if (by) { state.by = by; state.eu = eu; }
+  return state;
+}
+
+// The User Defaults slice of an env state (the + button copies only this)
+function defaultsDefines() {
+  var names = {};
+  var meta = getSectionMeta(gData.defaults);
+  meta.items.forEach(function(item) { if (item && item.define) names[item.define] = true; });
+  return names;
+}
+
+function defaultsStateOf(env) {
+  var names = defaultsDefines();
+  var out = {};
+  if (env.bn) out.bn = env.bn;
+  var cd = (env.cd || []).filter(function(k) { return names[k]; });
+  if (cd.length) out.cd = cd;
+  var cm = {};
+  Object.keys(env.cm || {}).forEach(function(k) { if (names[k]) cm[k] = env.cm[k]; });
+  if (Object.keys(cm).length) out.cm = cm;
+  return out;
+}
+
+// + clones the clicked column's board and User Defaults into a new column beside it
+function addEnvColumn(col) {
+  if (!col) return Promise.resolve();
+  var fresh = defaultsStateOf(withCol(col, serializeEnvState));
+  _multiMode = true;
+  var newCol = addColumnDom(gCols.indexOf(col) + 1);
+  applyEnvMode();
+  return applyEnvState(newCol, fresh).then(function() {
+    validateAllPins();
+    applyEnvMode();
+    updatePreview();
+  });
+}
+
+function removeEnvColumn(col) {
+  if (!col || gCols.length <= 1) return Promise.resolve();
+  var idx = gCols.indexOf(col);
+  if (idx < 0) return Promise.resolve();
+  gCols.splice(idx, 1);
+  if (col.root.parentNode) col.root.parentNode.removeChild(col.root);
+  applyEnvMode();
+  validateAllPins();
+  updatePreview();
+  return Promise.resolve();
+}
+
+var gDefaultsStash = null;   // the User Defaults a Copy All took, page-local
+
+// Copy All: the same slice of the state the + button clones
+function copyDefaults(col) {
+  if (!col) return;
+  var slice = defaultsStateOf(withCol(col, serializeEnvState));
+  gDefaultsStash = { cd: slice.cd || [], cm: slice.cm || {} };
+  refreshDefaultsNav();
+}
+
+// Paste All: blank this column's User Defaults, then apply the stash like a state
+function pasteDefaults(col) {
+  if (!col || !gDefaultsStash) return;
+  var stash = gDefaultsStash;
+  withCol(col, function() {
+    genAll('#defaults-section input[type="checkbox"][data-def-item]').forEach(function(chk) {
+      chk.checked = false;
+      var item = chk.closest('.default-item');
+      var ctrl = item ? item.querySelector('.default-item-ctrl') : null;
+      if (ctrl) ctrl.classList.add('hidden');
+      var lbl = chk.nextElementSibling;
+      if (lbl) lbl.style.color = '';
+    });
+    applyStateNew({ cd: stash.cd, cm: stash.cm });
+  });
+  updatePreview();
+}
+
+function refreshDefaultsNav() {
+  document.querySelectorAll('.defaults-nav').forEach(function(nav) {
+    nav.classList.toggle('armed', !!gDefaultsStash);
+  });
+}
+
+// Move an environment one place left or right: DOM order and gCols move together
+function moveEnvColumn(col, dir) {
+  var idx = gCols.indexOf(col);
+  var to = idx + dir;
+  if (idx < 0 || to < 0 || to >= gCols.length) return;
+  var wrap = genEl('env-columns');
+  var other = gCols[to].root;
+  wrap.insertBefore(col.root, dir < 0 ? other : other.nextSibling);
+  gCols.splice(idx, 1);
+  gCols.splice(to, 0, col);
+  applyEnvMode();
+  validateAllPins();
+  updatePreview();
+}
+
+// A pasted link, a #fragment or the bare code: everything after a # is the code
+function pastedFragment(text) {
+  var v = String(text || '').trim();
+  var hash = v.indexOf('#');
+  if (hash >= 0) v = v.substring(hash + 1);
+  while (v.charAt(0) === '*' || v.charAt(0) === '&') v = v.substring(1);
+  return v;
+}
+
+// A single-environment link pasted into FIRMWARE_NAME and entered replaces that column
+function tryImportColumn(col, ctl) {
+  var code = pastedFragment(ctl.value);
+  if (code.length < 8) return;
+  decodeStateFragment(code).then(function(state) {
+    if (!state || Array.isArray(state.envs)) return;
+    importColumnState(col, state);
+  }, function() { /* an ordinary name, not a link */ });
+}
+
+function importColumnState(col, state) {
+  var idx = gCols.indexOf(col);
+  if (idx < 0) return Promise.resolve();
+  gCols.splice(idx, 1);
+  if (col.root.parentNode) col.root.parentNode.removeChild(col.root);
+  var newCol = addColumnDom(idx);
+  applyEnvMode();
+  return applyEnvState(newCol, state).then(function() {
+    validateAllPins();
+    applyEnvMode();
+    updatePreview();
+    showAlert('info', 'Profile imported into this environment.', 2500);
+  });
 }
 
 var _stateGen = 0;
@@ -3574,21 +4298,28 @@ function loadStateFromHash() {
   var gen = ++_stateGen;
   _urlRecovered = null;
   _payloadFromUrl = null;
-  _payloadExtended = false;
+  _payloadBuilder = '';
+  _payloadUpdater = false;
   var frag = hashFragment();
   if (!frag.present) {
-    // No state - trigger initial board load
     _urlStarred = false;
-    onBoardChange(false);
+    _urlAmp = false;
+    _multiMode = false;
+    buildPageWith(1);
+    withCol(gCols[0], function() { onBoardChange(true); });
+    updatePreview();
     return Promise.resolve();
   }
   _urlStarred = frag.starred;
+  _urlAmp = frag.ampersanded;
   return decodeStateFragment(frag.raw).then(function(state) {
     if (gen !== _stateGen) return;
     _payloadFromUrl = state;
-    _payloadExtended = stateHasExtended(state);
-    // Blank baseline: nothing the link omits may be filled in from board defaults.
-    clearStateQuiet();
+    var envs = Array.isArray(state.envs) ? state.envs : [state];
+    _multiMode = _urlAmp || envs.length > 1;
+    _payloadBuilder = stateBuilder(state);
+    _payloadUpdater = stateUpdater(state);
+    buildPageWith(envs.length);
     _checkUrlOnNext = true;
     applyState(state, gen);
   }).catch(function(err) {
@@ -3599,71 +4330,95 @@ function loadStateFromHash() {
     if (salvaged) {
       console.warn('State in the URL hash was incomplete; recovered what survived.', err);
       _urlRecovered = salvaged.payload;
-      _payloadExtended = stateHasExtended(salvaged.payload);
-      clearStateQuiet();
+      var recoveredEnvs = Array.isArray(salvaged.payload.envs) ? salvaged.payload.envs : [salvaged.payload];
+      _multiMode = _urlAmp || recoveredEnvs.length > 1;
+      buildPageWith(recoveredEnvs.length);
       applyState(salvaged.payload, gen);
       return;
     }
     console.warn('Could not load state from URL hash:', err);
-    onBoardChange(false);
+    _multiMode = false;
+    buildPageWith(1);
+    withCol(gCols[0], function() { onBoardChange(true); });
+    updatePreview();
   });
 }
 
 function applyState(state, gen) {
-  // Board resolution by name
-  var resolvedBoardIdx = 0;
-  if (state.bn) {
-    var nameIdx = gData.boards.findIndex(function(b) { return b.name === state.bn; });
-    if (nameIdx >= 0) resolvedBoardIdx = nameIdx;
-  }
-  var boardSel = document.getElementById('board-sel');
-  if (boardSel) boardSel.value = resolvedBoardIdx;
-
-  // Load board data, then apply state
-  var boardEntry = gData.boards[resolvedBoardIdx];
-  fetchJSON(boardEntry.file).then(function(data) {
-    // A newer state was requested while this fetch was in flight.
+  var envStates = Array.isArray(state.envs) ? state.envs : [state];
+  var binp = document.getElementById('builder-name');
+  if (binp) binp.value = stateBuilder(state);
+  var uchk = document.getElementById('enable-updater');
+  if (uchk) uchk.checked = stateUpdater(state);
+  refreshBuilderVisibility();
+  applyEnvMode();
+  var chain = Promise.resolve();
+  envStates.forEach(function(envState, idx) {
+    chain = chain.then(function() {
+      if (gen !== undefined && gen !== _stateGen) return;
+      var col = gCols[idx];
+      if (col) return applyEnvState(col, envState || {}, gen);
+    });
+  });
+  return chain.then(function() {
     if (gen !== undefined && gen !== _stateGen) return;
-    gData.boardData = data[0];
-    updateBoardImageArea();
-    updateSPISections();
-
-    // Display: resolve by define + name
-    if (state.dd !== undefined || state.dn !== undefined) {
-      var dspSel = document.getElementById('dsp-sel');
-      if (dspSel) {
-        var _dsp = gData.display.slice(1);
-        var dspIdx = -1;
-        if (state.dd && state.dn) dspIdx = _dsp.findIndex(function(d) { return d.define === state.dd && d.name === state.dn; });
-        if (dspIdx < 0 && state.dn) dspIdx = _dsp.findIndex(function(d) { return d.name === state.dn; });
-        if (dspIdx < 0 && state.dd) dspIdx = _dsp.findIndex(function(d) { return d.define === state.dd; });
-        if (dspIdx >= 0) dspSel.value = dspIdx;
-        onDisplayChange();
-      }
-    } else {
-      onDisplayChange();
-    }
-
-    // Audio: resolve by define + name
-    if (state.ad !== undefined || state.an !== undefined) {
-      var audSel = document.getElementById('aud-sel');
-      if (audSel) {
-        var _aud = gData.audio.slice(1);
-        var audIdx = -1;
-        if (state.ad && state.an) audIdx = _aud.findIndex(function(a) { return a.define === state.ad && a.name === state.an; });
-        if (audIdx < 0 && state.an) audIdx = _aud.findIndex(function(a) { return a.name === state.an; });
-        if (audIdx < 0 && state.ad) audIdx = _aud.findIndex(function(a) { return a.define === state.ad; });
-        if (audIdx >= 0) audSel.value = audIdx;
-        onAudioChange();
-      }
-    } else {
-      onAudioChange();
-    }
-
-    // Apply control values and finish
-    applyStateNew(state);
     validateAllPins();
+    refreshBuilderVisibility();
     updatePreview();
+  });
+}
+
+function applyEnvState(col, state, gen) {
+  return withCol(col, function() {
+    var resolvedBoardIdx = 0;
+    if (state.bn) {
+      var nameIdx = gData.boards.findIndex(function(b) { return b.name === state.bn; });
+      if (nameIdx >= 0) resolvedBoardIdx = nameIdx;
+    }
+    var boardSel = genEl('board-sel');
+    if (boardSel) boardSel.value = resolvedBoardIdx;
+    var boardEntry = gData.boards[resolvedBoardIdx];
+    return loadBoardFor(col, boardEntry).then(function() {
+      return withCol(col, function() {
+        if (gen !== undefined && gen !== _stateGen) return;
+        updateBoardImageArea();
+        updateSPISections();
+
+        // Display: resolve by define + name
+        if (state.dd !== undefined || state.dn !== undefined) {
+          var dspSel = genEl('dsp-sel');
+          if (dspSel) {
+            var _dsp = gData.display.slice(1);
+            var dspIdx = -1;
+            if (state.dd && state.dn) dspIdx = _dsp.findIndex(function(d) { return d.define === state.dd && d.name === state.dn; });
+            if (dspIdx < 0 && state.dn) dspIdx = _dsp.findIndex(function(d) { return d.name === state.dn; });
+            if (dspIdx < 0 && state.dd) dspIdx = _dsp.findIndex(function(d) { return d.define === state.dd; });
+            if (dspIdx >= 0) dspSel.value = dspIdx;
+            onDisplayChange();
+          }
+        } else {
+          onDisplayChange();
+        }
+
+        // Audio: resolve by define + name
+        if (state.ad !== undefined || state.an !== undefined) {
+          var audSel = genEl('aud-sel');
+          if (audSel) {
+            var _aud = gData.audio.slice(1);
+            var audIdx = -1;
+            if (state.ad && state.an) audIdx = _aud.findIndex(function(a) { return a.define === state.ad && a.name === state.an; });
+            if (audIdx < 0 && state.an) audIdx = _aud.findIndex(function(a) { return a.name === state.an; });
+            if (audIdx < 0 && state.ad) audIdx = _aud.findIndex(function(a) { return a.define === state.ad; });
+            if (audIdx >= 0) audSel.value = audIdx;
+            onAudioChange();
+          }
+        } else {
+          onAudioChange();
+        }
+
+        applyStateNew(state);
+      });
+    });
   });
 }
 
@@ -3672,10 +4427,10 @@ function applyStateNew(state) {
   // 0. Check SPI buses (cs = array of checked bus letters, e.g. ["A","B"])
   if (state.cs) {
     state.cs.forEach(function(bus) {
-      var chk = document.getElementById('spi-chk-' + bus);
+      var chk = genEl('spi-chk-' + bus);
       if (!chk) return;
       chk.checked = true;
-      var pinsWrap = document.getElementById('spi-pins-' + bus);
+      var pinsWrap = genEl('spi-pins-' + bus);
       if (pinsWrap) pinsWrap.classList.remove('hidden');
       var nl = chk.nextElementSibling;
       if (nl && nl.tagName === 'SPAN') nl.style.color = '#fff';
@@ -3684,10 +4439,10 @@ function applyStateNew(state) {
 
   // Helper: reveal a checked check-item body
   function revealItem(itemId) {
-    var chk = document.getElementById(itemId + '-chk');
+    var chk = genEl(itemId + '-chk');
     if (!chk) return;
     chk.checked = true;
-    var body = document.getElementById(itemId + '-body');
+    var body = genEl(itemId + '-body');
     if (body && body.children.length > 0) {
       body.classList.remove('hidden');
       var nl = chk.nextElementSibling;
@@ -3734,7 +4489,7 @@ function applyStateNew(state) {
 
   // 3a. Optional sub-define checkboxes
   optDefs.forEach(function(defName) {
-    document.querySelectorAll('input[type="checkbox"][data-opt-for="' + defName + '"]').forEach(function(chk) {
+    genAll('input[type="checkbox"][data-opt-for="' + defName + '"]').forEach(function(chk) {
       chk.checked = true;
       var cell = chk.closest('.ctrl-cell');
       var ctrlDiv = cell ? cell.querySelector('div[id]') : null;
@@ -3746,7 +4501,7 @@ function applyStateNew(state) {
 
   // 3b. Default items
   defDefs.forEach(function(defName) {
-    var chk = document.querySelector('input[type="checkbox"][data-def-item="' + defName + '"]');
+    var chk = genOne('input[type="checkbox"][data-def-item="' + defName + '"]');
     if (!chk) return;
     chk.checked = true;
     var defItem = chk.closest('.default-item');
@@ -3758,7 +4513,7 @@ function applyStateNew(state) {
 
   // 5. Apply pin values - plain define key, or scope|define when the define repeats
   if (state.p) {
-    var pinEls = Array.prototype.slice.call(document.querySelectorAll('input[data-type="pin"]'));
+    var pinEls = Array.prototype.slice.call(genAll('input[data-type="pin"]'));
     Object.keys(state.p).forEach(function(rawKey) {
       var bar = rawKey.indexOf('|');
       var scope = bar >= 0 ? rawKey.substring(0, bar) : '';
@@ -3780,23 +4535,23 @@ function applyStateNew(state) {
   if (Object.keys(values).length) {
     Object.keys(values).forEach(function(defName) {
       var val = String(values[defName]);
-      document.querySelectorAll('select[data-define="' + defName + '"]')
+      genAll('select[data-define="' + defName + '"]')
         .forEach(function(sel) {
           // An option dropped from a JSON must not leave the control lying about its value
           var has = Array.prototype.some.call(sel.options, function(o) { return o.value === val; });
           if (has) sel.value = val;
         });
-      document.querySelectorAll('input[type="radio"][data-define="' + defName + '"]')
+      genAll('input[type="radio"][data-define="' + defName + '"]')
         .forEach(function(rad) { rad.checked = (rad.value === val); });
-      document.querySelectorAll('input[data-define="' + defName + '"]:not([type="radio"]):not([type="checkbox"]):not([data-type="pin"])')
+      genAll('input[data-define="' + defName + '"]:not([type="radio"]):not([type="checkbox"]):not([data-type="pin"])')
         .forEach(function(inp) { inp.value = val; });
     });
   }
 
   // 7. Extra custom text (xe = enabled flag, xd = text)
-  var xChk = document.getElementById('extra-defines-chk');
-  var xCtrl = document.getElementById('extra-defines-ctrl');
-  var xTxt = document.getElementById('extra-defines-text');
+  var xChk = genEl('extra-defines-chk');
+  var xCtrl = genEl('extra-defines-ctrl');
+  var xTxt = genEl('extra-defines-text');
   var xText = (typeof state.xd === 'string') ? state.xd : '';
   var hasXText = xText.trim() !== '';
 
@@ -3811,45 +4566,41 @@ function applyStateNew(state) {
     if (xLbl) xLbl.style.color = '#fff';
   }
 
-  // Firmware File fields travel as fn / by; older links carried them inside v
+  // FIRMWARE_NAME travels as fn; older links carried it inside v
   if (typeof state.fn === 'string' && state.fn !== '') setDefineValue('FIRMWARE_NAME', state.fn);
-  if (typeof state.by === 'string' && state.by !== '') setDefineValue('BUILDER_NAME', state.by);
-
-  // The updater define doubles as the unlock for the extended block
-  refreshExtendedMode();
 }
 
 // ============================================================
 // Board zoom
 // ============================================================
 function openZoom(src) {
-  var overlay = document.getElementById('zoom-overlay');
-  var img = document.getElementById('zoom-img');
+  var overlay = genEl('zoom-overlay');
+  var img = genEl('zoom-img');
   img.src = src;
   overlay.classList.remove('hidden');
 }
 
 function closeZoom() {
-  document.getElementById('zoom-overlay').classList.add('hidden');
+  genEl('zoom-overlay').classList.add('hidden');
 }
 
 // ============================================================
 // Help popup
 // ============================================================
 function showHelp(defineName, comment) {
-  document.getElementById('help-define-name').textContent = defineName;
+  genEl('help-define-name').textContent = defineName;
 
   // Linkify URLs in comment
   var html = comment.replace(/(https?:\/\/[^\s)]+)/g, function(url) {
     return '<a href="' + url + '" target="_blank" rel="noopener">' + url + '</a>';
   });
-  document.getElementById('help-text').innerHTML = html;
-  document.getElementById('help-overlay').classList.remove('hidden');
+  genEl('help-text').innerHTML = html;
+  genEl('help-overlay').classList.remove('hidden');
 }
 
 function closeHelp(event, force) {
-  if (force || (event && event.target === document.getElementById('help-overlay'))) {
-    document.getElementById('help-overlay').classList.add('hidden');
+  if (force || (event && event.target === genEl('help-overlay'))) {
+    genEl('help-overlay').classList.add('hidden');
   }
 }
 
@@ -3858,7 +4609,7 @@ function closeHelp(event, force) {
 // ============================================================
 var _alertTimer = null;
 function showAlert(type, msg, duration) {
-  var bar = document.getElementById('alert-bar');
+  var bar = genEl('alert-bar');
   bar.className = type;
   bar.textContent = msg;
   bar.classList.remove('hidden');

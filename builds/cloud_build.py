@@ -11,7 +11,8 @@ execution on the runner.
 Usage:
   python builds/cloud_build.py --check                 # audit every builds/<name>/ pair
   python builds/cloud_build.py --self-test             # built-in malicious cases must be rejected
-  python builds/cloud_build.py --extract BODY --out DIR  # issue body -> the two files
+  python builds/cloud_build.py --extract BODY --out DIR  # issue body -> the two files, plus
+                                                         # GENERATOR_URL from the Firmware: line
   python builds/cloud_build.py --ini INI --options H --user NAME --out DIR [--suffix N]
                                   [--github-output FILE]
 """
@@ -352,9 +353,9 @@ def sanitize_platformio(text, warnings, source=""):
 # myoptions.h
 # ---------------------------------------------------------------------------
 
-# A cloud build has no online updater: options.h #errors on ENABLE_UPDATER without FIRMWARE, so the
-# pair is dropped together and FIRMWARE_NAME carries the build name instead.
-STRIPPED_DEFINES = re.compile(r"^\s*#\s*define\s+(FIRMWARE|ENABLE_UPDATER)\b")
+# A cloud build has no OTA updater: options.h #errors on ENABLE_OTA_UPDATES without FIRMWARE, so the
+# pair is dropped together and FIRMWARE_NAME carries the build name instead. The old name is stripped too.
+STRIPPED_DEFINES = re.compile(r"^\s*#\s*define\s+(FIRMWARE|ENABLE_OTA_UPDATES|ENABLE_UPDATER)\b")
 
 
 def sanitize_options(text, warnings, strip=True):
@@ -456,15 +457,69 @@ def extract_blocks(body):
     return found, missing
 
 
+# The configuration link rides on the body's first line, never in the compact myoptions.h: a
+# 2 KB link in the request would eat the CLOUD_BUILD_MAX_URL budget. It goes into the built
+# firmware as GENERATOR_URL, which the device shows as its own Generator Link.
+FIRMWARE_LINE_RE = re.compile(r"^Firmware:\s*(\S+)\s*$", re.MULTILINE)
+GENERATOR_LINK_RE = re.compile(r"^https?://[A-Za-z0-9._~:/?#@!$&'()*+,;=%\[\]-]{1,4096}$")
+GENERATOR_DEFINE_RE = re.compile(r"^([ \t]*)#[ \t]*define[ \t]+GENERATOR_URL\b[^\r\n]*", re.MULTILINE)
+
+
+def generator_link_of(body):
+    """The link on the body's Firmware: line, or '' when it is absent or not a plain URL."""
+    match = FIRMWARE_LINE_RE.search(body or "")
+    if not match:
+        return ""
+    link = match.group(1)
+    return link if GENERATOR_LINK_RE.match(link) else ""
+
+
+def _generator_anchor(lines):
+    """Where the define goes: under FIRMWARE_NAME, else under the include guard."""
+    for prefix in ("#define FIRMWARE_NAME", "#define myoptions_h"):
+        for index, line in enumerate(lines):
+            if line.lstrip().startswith(prefix):
+                return index
+    return None
+
+
+def inject_generator_url(text, link):
+    """Put `#define GENERATOR_URL "<link>"` into a myoptions.h, in place where one already exists.
+
+    The generator writes one define per environment, so a multi-environment config has every
+    existing line rewritten where it stands (indentation kept) - collapsing them to a single line
+    under the first FIRMWARE_NAME would leave environments 2..N building without the link.
+    """
+    if not link:
+        return text
+    define = f'#define GENERATOR_URL "{link}"'
+    if GENERATOR_DEFINE_RE.search(text):
+        return GENERATOR_DEFINE_RE.sub(lambda match: match.group(1) + define, text)
+    lines = text.splitlines(keepends=True)
+    anchor = _generator_anchor(lines)
+    if anchor is None:
+        return text
+    if not lines[anchor].endswith("\n"):
+        lines[anchor] += "\n"
+    lines.insert(anchor + 1, define + "\n")
+    return "".join(lines)
+
+
 def cmd_extract(args):
-    found, missing = extract_blocks(read_text(args.extract))
+    body = read_text(args.extract)
+    found, missing = extract_blocks(body)
     if missing:
         raise ConfigError("the issue body", "has no block for " + "; ".join(missing))
+    link = generator_link_of(body)
+    if not link and FIRMWARE_LINE_RE.search(body):
+        print("warning: the Firmware: line carries no usable URL; GENERATOR_URL is not injected")
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
     sizes = {}
     for name, text in found.items():
         decoded = decode_block(name, text)
+        if name == "myoptions.h":
+            decoded = inject_generator_url(decoded, link)
         (out / name).write_text(decoded, encoding="utf-8", newline="\n")
         sizes[name] = {"sent": len(text.strip()), "decoded": len(decoded)}
     print(json.dumps(sizes))
@@ -578,13 +633,63 @@ def cmd_self_test():
 
     stripped = sanitize_options(
         '#ifndef myoptions_h\n#define myoptions_h\n#define FIRMWARE "a.bin" // "x", "y"\n'
-        '#define ENABLE_UPDATER // enables online updates\n#define FIRMWARE_NAME "a"\n#endif\n', [])
-    if re.search(r"#\s*define\s+ENABLE_UPDATER", stripped) or \
-            re.search(r"#\s*define\s+FIRMWARE\b", stripped) or "FIRMWARE_NAME" not in stripped:
+        '#define GENERATOR_URL "https://x/y"\n'
+        '#define ENABLE_OTA_UPDATES // enables online updates\n#define ENABLE_UPDATER\n'
+        '#define FIRMWARE_NAME "a"\n#endif\n', [])
+    if re.search(r"#\s*define\s+ENABLE_OTA_UPDATES", stripped) or \
+            re.search(r"#\s*define\s+ENABLE_UPDATER\b", stripped) or \
+            re.search(r"#\s*define\s+FIRMWARE\b", stripped) or "FIRMWARE_NAME" not in stripped or \
+            "GENERATOR_URL" not in stripped:
         failures += 1
-        print("FAIL  upstream defines are dropped")
+        print("FAIL  upstream defines are dropped, GENERATOR_URL and FIRMWARE_NAME kept")
     else:
-        print("ok    upstream defines are dropped, FIRMWARE_NAME kept")
+        print("ok    upstream defines are dropped, GENERATOR_URL and FIRMWARE_NAME kept")
+
+    # The configuration link comes from the body's Firmware: line and nowhere else.
+    link_cases = [
+        ("link read from the Firmware: line",
+         generator_link_of("Firmware: https://trip5.github.io/ehRadio/myoptions/generator.html#~x\n"),
+         "https://trip5.github.io/ehRadio/myoptions/generator.html#~x"),
+        ("no Firmware: line means no link", generator_link_of("just text\n"), ""),
+        ("a quote in the link is refused", generator_link_of('Firmware: https://x/"\n'), ""),
+        ("a non-URL is refused", generator_link_of("Firmware: not-a-url\n"), ""),
+    ]
+    for label, got, want in link_cases:
+        if got != want:
+            failures += 1
+            print(f"FAIL  {label}: got {got!r}")
+
+    sample_options = ('#ifndef myoptions_h\n#define myoptions_h\n#define FIRMWARE_NAME "a"\n'
+                      '#define ENABLE_OTA_UPDATES\n#endif\n')
+    link = "https://trip5.github.io/ehRadio/myoptions/generator.html#~abc"
+    want = ('#ifndef myoptions_h\n#define myoptions_h\n#define FIRMWARE_NAME "a"\n'
+            f'#define GENERATOR_URL "{link}"\n#define ENABLE_OTA_UPDATES\n#endif\n')
+    injected = inject_generator_url(sample_options, link)
+    if injected != want:
+        failures += 1
+        print(f"FAIL  the link is injected under FIRMWARE_NAME: {injected!r}")
+    elif inject_generator_url(sample_options, "") != sample_options:
+        failures += 1
+        print("FAIL  no link leaves myoptions.h alone")
+    elif '#define myoptions_h\n#define GENERATOR_URL "https://x/y"\n' not in \
+            inject_generator_url('#ifndef myoptions_h\n#define myoptions_h\n#endif\n', "https://x/y"):
+        failures += 1
+        print("FAIL  the include guard anchors the define when there is no FIRMWARE_NAME")
+    else:
+        print("ok    GENERATOR_URL follows the Firmware: line, or the guard, or nothing")
+
+    multi_env = ('#ifndef myoptions_h\n#define myoptions_h\n'
+                 '#if defined(A)\n  #define FIRMWARE_NAME "a"\n  #define GENERATOR_URL "https://old/a"\n#endif\n'
+                 '#if defined(B)\n  #define FIRMWARE_NAME "b"\n  #define GENERATOR_URL "https://old/b"\n#endif\n'
+                 '#endif\n')
+    want_multi = (multi_env.replace('"https://old/a"', f'"{link}"')
+                          .replace('"https://old/b"', f'"{link}"'))
+    if inject_generator_url(multi_env, link) != want_multi:
+        failures += 1
+        print(f"FAIL  each environment's GENERATOR_URL is replaced in place: "
+              f"{inject_generator_url(multi_env, link)!r}")
+    else:
+        print("ok    a multi-environment config keeps one GENERATOR_URL per environment")
 
     # The generated header says where the configuration came from; a build page link was wrong once
     # that page was removed, so the contract is that the caller's source wins.

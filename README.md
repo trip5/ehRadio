@@ -11,8 +11,9 @@
 ehRadio runs on an ESP32-S3 to play Internet radio streams.
 
 A radio may be built using an ESP32-S3, an audio decoder, a display, and some inputs.
-ESP32-WROOM boards are possible but are untested. PSRAM is required so WROVER boards are not supported.
-In some cases, like for the ES3C28P, no peripherals are even needed.
+ESP32-WROVER boards (classic ESP32 with PSRAM) work too.
+PSRAM is required so WROOM boards without PSRAM are not supported.
+In some cases, like for the ES3C28P, everything needed is already on-board.
 
 To develop, I prefer [VS Code](https://code.visualstudio.com/) but you may try other IDEs.
 I compile using [Platformio](https://platformio.org/) but it may compile in Arduino IDE as well.
@@ -37,23 +38,17 @@ with more codec support and ability to play high-bitrate streams.
 ### Features For Users
 
   - Uses ёRadio input control architecture
-    - up to 2 rotaries and 6 control buttons
+    - up to 2 rotary encoders and 6 control buttons
     - touchscreen control (basic swipes and taps)
     - IR remote control
     - up to 8 Go-To buttons (favorites)
 
   - Display Options Changeable While Running
-    - 37 locales available
-      - Matrix fonts contain most Latin / Cyrillic characters
-      - other fonts will fallback to available characters
-    - system font
-    - clock font
-    - themes
-    - screen layout
-    - VU type
+    - 37 locales available (Matrix fonts contain most Latin / Cyrillic characters)
+    - all changeable: system font, clock font, theme, VU type, screen layout
 
   - Mobile-first WebUI design
-    - 50 locales available
+    - 50 locales available (may be different than display)
     - WebUI easily accessed using [ehDP](https://github.com/trip5/eh-Device-Scanner)
     - radio station streams can be explored using [Radio-browser](https://www.radio-browser.info/) API search
     - playlists can be edited, imported, exported to files
@@ -61,19 +56,14 @@ with more codec support and ability to play high-bitrate streams.
     - upload files directly using the SD Card Manager
     - WebUI themes match display themes
 
-  - [Web flasher](https://trip5.github.io/ehRadio/flasher.html)
-    - updates will preserve your NVS preferences and filesystem
-
-  - Internet OTA updates
-    - make getting a new version easy-peasy
-    - *caveat:* your build must be in the `builds` folder of this repository
+  - Firmware updates made easy through the Generator's "Build in the Cloud" option
 
 ### Features For Builders
 
   - Development is primarily focused on ESP32-S3
-    - 8MB+ flash recommended (4MB possible but will break features)
+    - 8MB+ flash recommended (4MB supported but will disable on-device firmware updating)
     - PSRAM is required (2MB supported, 4MB+ recommended)
-    - ESP-WROVER with PSRAM supported but untested (feedback is welcome)
+    - ESP32-WROVER with PSRAM supported and tested
 
   - Multiple decoders supported
     - I2S DAC Modules are recommended and well-supported: PCM5102,UDA1334, MAX98357A, ES8311 (mono)
@@ -83,9 +73,7 @@ with more codec support and ability to play high-bitrate streams.
     - multiple themes and layouts compiled-in
     - tools in codebase to edit/import themes and layouts
 
-  - SPI architecture supports non-standard pins
-    - uses custom-named buses `SPIA` and `SPIB` defined in `myoptions.h`
-    - recommended to use default pins wherever possible
+  - SPI architecture supports non-standard pins (custom-named buses `SPIA` & `SPIB`)
 
   - Read the [Hardware Choices](Hardware.md) guide for more information
 
@@ -147,7 +135,10 @@ Important for saving your edits is to click `Copy Link`.
 The URL is rebuilt and copied to your clipboard.
 This URL contains your entire configuration so it may be useful to paste it to a note for later re-use.
 
-Next to that is a `Build in the Cloud` button. With that, you can submit an "issue" to the ehRadio repository.
+That link also travels inside the firmware as `GENERATOR_URL`, so the device itself remembers it:
+the WebUI's settings and update pages both show a **Generator Link** button that opens your own configuration again.
+
+Next to the `Copy Link` is a `Build in the Cloud` button. With that, you can submit an "issue" to the ehRadio repository.
 After submission, your firmware will be built (which takes about 10 to 20 minutes).
 Pay attention to the comments as a bot will reply with a special link to the online flasher when it is ready to flash.
 Your firmware link will expire in two weeks or so.
@@ -283,18 +274,22 @@ This folder contains no files, only the 2 subfolders.
 
 This folder contains all needed file for the WebUI.
 
-The standard ehRadio `platformio.ini` file runs `extra_scripts` to build a staged copy of this folder in `.pio/fsdata/`, gzipping every file except `rb_srvrs.json`. LittleFS is packed from that copy, so the source tree is never modified, and the smaller `.gz` files increase throughput for the WebUI.
+The standard ehRadio `platformio.ini` file runs `extra_scripts` to build a staged copy of this folder in `.pio/fsdata/`, gzipping every file.
+LittleFS is packed from that copy, so the source tree is never modified, and the smaller `.gz` files increase throughput for the WebUI.
+
+These files can also be uploaded via the WebUI if they fail to download automatically.
 
 ### `/data/data`
 
 This folder contains files needed for operation. You can put your own files here that make the radio run "out of the box."
-None are mandatory.  All of these files should be exported directly from ehRadio.
+None are mandatory.  All of these files can be exported directly from ehRadio as backups (except `rb_srvrs.json`).
 
 Examples of these files may be found in the `/builds/data` folder:
   - `playlist.csv` contains a list of radio streams (up to 65,535 stations)
   - `wifi.csv` is list of Wireless APs and passwords (up to 5 APs)
   - `theme1.json`...`theme10.json` custom themes (must be single exported themes)
   - `layout1.json`...`layout10.json` custom layouts (must be single exported layouts)
+  - `rb_srvrs.json` a list of Radio Browser servers (device rebuilds this file)
 
 ---
 
@@ -444,6 +439,7 @@ There are notes in the `libraries` folder regarding some of the "Frankenstein" o
 
 | Date       | Release Notes    |
 | ---------- | ---------------- |
+| 2027.01.01 | ✨ Generator updated, improved updating flow from WebUI to Generator (fixes to WebUI files, updating on-device, 4MB flash size), [Issue #329](https://github.com/trip5/ehRadio/issues/329): classic ESP32 fixes, MQTT anonymous (thanks yutserkovnyi!) |
 | 2026.12.26 | Generator updated, `network.cpp` fixes ([PR #321](https://github.com/trip5/ehRadio/pull/321)) |
 | 2026.12.20 | Generator updated (shorter URLs), ILI9488/9486 gamma fix added |
 | 2026.12.16 | Documentation updates (esp. RTC & Isolation), `platformio.ini` stages `data` files, fixes to: WebUI, buffer bar flicker, stream re-connect |
@@ -495,6 +491,7 @@ Thanks to:
 
   - [kle7rx](https://github.com/kle7rx) - the best debugger and stress-tester a dev would never ask for... 😉
     `ru_RU` translation, mute functionality, VS1053/I2S fixing, Isolation schematics, SSD1327 fixes, SD1322 fixes, NV3007 support, OLED128x64 Minimal & Compact layouts, Default layouts for OLED256x64 & TFT428x142, nice layouts for TFT480x320
+  - [yutserkovnyi](https://github.com/yutserkovnyi) - for confirming classic ESP32 and suggesting fixes
   - [PetarBadzhakov](https://github.com/PetarBadzhakov), `network.cpp` fixes
   - [death-kiss78](https://github.com/death-kiss78) - some `ro_RO` & `it_IT` translations, SDMMC testing, initiated SD File Manager, inspired screensaver info text & screensaver sleep, sleep command fixes
   - [Kasperaitis](https://github.com/kasperaitis) - `lt_LT` translation, initiating locales, battery support and widget, and a bunch of work for ES3C28P (including ES8311 decoder, FT6336 touchscreen)

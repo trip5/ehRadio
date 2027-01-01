@@ -1236,3 +1236,15 @@ is kept for web streams and skipped for `AUDIO_LOCALFILE`, so a paused local tra
 `performAudioTask()` does not touch the held block while `m_f_running` is false. It also re-reads `m_f_running` after
 taking the audio mutex, so a chunk cannot be written after a pause that arrived while it was waiting for that mutex.
 
+## Post-Graft Patch Fixes (2027.01.01)
+
+**Files changed**: `src/libraries/I2S_Audio/Audio.cpp` (`m_i2s_chan_cfg.dma_desc_num`), `Audio.h` (gap comment).
+
+The channel was created with `dma_desc_num = 64` whatever the target. One descriptor is 1 KB of internal RAM
+(256 frames x 2 channels x 2 bytes), so the ring costs 64 KB - more than a classic ESP32's ~159 KB internal heap
+can spare with WiFi and the BT controller's reserved regions in it. On a WROVER the allocation failed
+(`i2s_alloc_dma_desc: allocate DMA buffer failed`) and the assert that follows turned into a boot loop. The depth
+now comes from `I2S_DMA_DESC_NUM` in `options.h`: 24 on `CONFIG_IDF_TARGET_ESP32` (24 KB, 256 ms at 24 kHz), 64
+elsewhere, where the deeper ring is still the headroom for a network burst that deschedules the audio task. The
+reporter measured 16 descriptors stuttering on AAC 96k and 24 clean.
+

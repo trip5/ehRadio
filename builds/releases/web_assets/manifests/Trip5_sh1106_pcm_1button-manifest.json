@@ -1,6 +1,6 @@
 {
-  "name": "ehRadio - OLED with 1-Button",
-  "version": "2026.12.26",
+  "name": "ehRadio - sh1106_pcm_1button",
+  "version": "2027.01.01",
   "funding_url": "https://github.com/sponsors/trip5",
   "builds": [
     {

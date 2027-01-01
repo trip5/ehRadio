@@ -30,14 +30,15 @@
 #endif
 
 
-const char* const Config::wwwFiles[] = {"options.js", "script.js", "script2.js",
-                                        "logo.svg", "icon.png", "style.css", "themes.css", "rb_srvrs.json", "timezones.json",
-                                        "curated.html", "editor.html", "irrecord.html", "options.html", "sdmanager.html", "search.html", "updform.html",
+const char* const Config::wwwFiles[] = {"options.js", "script.js", "script2.js", "style.css", "themes.css", "timezones.json",
+                                        "curated.html", "editor.html", "irrecord.html", "options.html", "sdmanager.html", "search.html",
                                         "player.html"}; // keep main page at end (deleted when upgraded, last to be downloaded, so user sees emptyfs_html with wait message)
 const size_t Config::wwwFilesCount = sizeof(Config::wwwFiles) / sizeof(Config::wwwFiles[0]);
 
-const char* const Config::dataFiles[] = {PLAYLIST_FILE, SSIDS_FILE, VERSION_FILE, THEME_SLOT_FILES, LAYOUT_SLOT_FILES};
-// The theme and layout slots are optional files rather than required ones, so they are here purely to keep pruneLittleFS() from deleting them
+const char* const Config::dataFiles[] = {PLAYLIST_FILE, SSIDS_FILE, VERSION_FILE, THEME_SLOT_FILES, LAYOUT_SLOT_FILES,
+                                         "rb_srvrs.json"};
+// The theme and layout slots are optional files rather than required ones, so they are here purely to keep pruneLittleFS() from deleting them;
+// rb_srvrs.json is rebuilt by the services task under /data, so it must survive the prune too
 const size_t Config::dataFilesCount = sizeof(Config::dataFiles) / sizeof(Config::dataFiles[0]);
 
 #if defined(SPI_BUS_SECONDARY)
@@ -468,6 +469,19 @@ static const char* const gotoDefault[GOTO_COUNT] = {
   BTN_GOTO5_URL, BTN_GOTO6_URL, BTN_GOTO7_URL, BTN_GOTO8_URL,
 };
 
+// The check is off: its cached result, the OTA retry budget and the WebUI notice go too
+void Config::clearUpdateCheck() {
+  if (LittleFS.exists(NEWVER_PATH)) LittleFS.remove(NEWVER_PATH);
+  if (LittleFS.exists(NEWVER_META_PATH)) LittleFS.remove(NEWVER_META_PATH);
+  netserver.newVersion = String(RADIOVERSION);
+  netserver.newVersionAvailable = false;
+  saveValue(&store.newVerAttempts, static_cast<uint8_t>(0));
+  saveValue(store.newVerUpdate, "");
+  char msg[96];
+  snprintf(msg, sizeof(msg), "{\"onlineupdateavailable\":false,\"remoteVersion\":\"%s\"}", RADIOVERSION);
+  websocket.textAll(msg);
+}
+
 void Config::defaultSettings(const char *val, uint8_t clientId) {
   if (strcmp(val, "controls") == 0) {
     saveValue(&store.smartstart, (bool)SMART_START);
@@ -589,10 +603,19 @@ void Config::defaultSettings(const char *val, uint8_t clientId) {
     saveValue(&store.dbcutautoalways, (bool)DBCUT_AUTO_OVERWRITE);
     saveValue(&store.dbcutenable, (bool)DBCUT_ENABLE);
     saveValue(&store.wifiscanbest, (bool)WIFI_SCAN_BEST_RSSI);
+    saveValue(&store.checkForUpdates, (bool)CHECK_FOR_UPDATES);
     saveValue(&store.autoupdate, false);
+    // The OTA retry budget belongs to these two switches; a reset that leaves the check off drops the cache too
+    if (store.checkForUpdates) {
+      saveValue(&store.newVerAttempts, static_cast<uint8_t>(0));
+      saveValue(store.newVerUpdate, "");
+    } else {
+      clearUpdateCheck();
+    }
     saveValue(&store.ehdp, (bool)EHDP);
     saveValue(store.ehdpname, "");
     char tmp[MDNS_LENGTH]; snprintf(tmp, MDNS_LENGTH, "ehradio-%x", (unsigned)getChipId()); saveValue(store.mdnsname, tmp);
+    netserver.requestOnChange(GETACTIVE, clientId);   // the Auto Update row follows the reset switch
     netserver.requestOnChange(GETSYSTEM, clientId);
     return;
   }
@@ -1119,6 +1142,10 @@ void Config::bootInfo() {
   #ifdef FILESURL
     BOOTLOG("Files URL:\t%s", FILESURL);
   #endif
+  #ifdef CHECKUPDATEURL
+    BOOTLOG("Check URL:\t%s", CHECKUPDATEURL);
+    BOOTLOG("Check for Updates:\t%s", store.checkForUpdates?"true":"false");
+  #endif
   #ifdef UPDATEURL
     BOOTLOG("Update URL:\t%s", UPDATEURL);
     BOOTLOG("Auto Update:\t%s", store.autoupdate?"true":"false");
@@ -1263,13 +1290,14 @@ const configKeyMap Config::keyMap[] = {
   CONFIG_KEY_ENTRY(dbcutauto, "dbcutauto"),
   CONFIG_KEY_ENTRY(dbcutautoalways, "dbcutautoalways"),
   CONFIG_KEY_ENTRY(dbcutenable, "dbcutenable"),
-  CONFIG_KEY_ENTRY(wifiscanbest, "wifiscan"),
-  CONFIG_KEY_ENTRY(autoupdate, "autoupdate"),
-  CONFIG_KEY_ENTRY(newVerAttempts, "newverattempt"),
-  CONFIG_KEY_ENTRY(newVerUpdate, "newverupdate"),
   CONFIG_KEY_ENTRY(ehdp, "ehdp"),
   CONFIG_KEY_ENTRY(ehdpname, "ehdpname"),
   CONFIG_KEY_ENTRY(mdnsname, "mdnsname"),
+  CONFIG_KEY_ENTRY(wifiscanbest, "wifiscan"),
+  CONFIG_KEY_ENTRY(checkForUpdates, "chkupdates"),
+  CONFIG_KEY_ENTRY(autoupdate, "autoupdate"),
+  CONFIG_KEY_ENTRY(newVerAttempts, "newverattempt"),
+  CONFIG_KEY_ENTRY(newVerUpdate, "newverupdate"),
   // MQTT
   CONFIG_KEY_ENTRY(mqttenable, "mqttenable"),
   CONFIG_KEY_ENTRY(mqtthost, "mqtthost"),

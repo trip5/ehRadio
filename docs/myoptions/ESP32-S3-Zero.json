@@ -1,0 +1,34 @@
+[
+  {
+    "name": "ESP32-S3-Zero (4MB Flash 2MB PSRAM)",
+    "env": "esp32_s3_zero",
+    "board": "esp32-s3-devkitc-1",
+    "board_build.mcu": "esp32s3",
+    "upload_speed": "921600",
+    "build_flags": "-DBOARD_HAS_PSRAM -DARDUINO_USB_MODE=1 -DARDUINO_USB_CDC_ON_BOOT=1",
+    "board_build.arduino.memory_type": "qio_qspi",
+    "board_build.flash_mode": "qio",
+    "board_build.psram_type": "qspi",
+    "board_build.partitions": "builds/partitions/ehradio_4MB.csv",
+    "board_upload.flash_size": "4MB",
+    "board_upload.maximum_size": "4194304",
+    "default_pins": [{
+      "SPIA_SCK": 12 , "SPIA_MISO": 13, "SPIA_MOSI": 11,
+      "SPIB_SCK": 38 , "SPIB_MISO": 39, "SPIB_MOSI": 40,
+      "I2C_SDA": 42, "I2C_SCL": 41, "RGB_LED_PIN": 21
+    }],
+    "spi": [ "A", "B" ],
+    "safe_pins": [ 1, 2, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 38, 39, 40, 41, 42 ],
+    "valid_pins": [ 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 21, 38, 39, 40, 41, 42, 43, 44, 45 ],
+    "left_pins": [ "5V", "G", "3V3", "1", "2", "3", "4", "5", "6" ],
+    "right_pins": [ "43", "44", "13", "12", "11", "10", "9", "8", "7" ],
+    "image": "ESP32-S3-Zero.webp",
+    "info": "Single USB-C port: Serial is USB CDC (ARDUINO_USB_CDC_ON_BOOT=1)",
+    "urls": [{
+      "Waveshare docs": "https://docs.waveshare.com/ESP32-S3-Zero",
+      "ESPboards info": "https://www.espboards.dev/esp32/esp32-s3-zero/",
+      "Mischianti datasheet": "https://mischianti.org/waveshare-esp32-s3-zero-high-resolution-datasheet-pinout-and-specs/",
+      "S3 Espressif docs": "https://docs.espressif.com/projects/esp-dev-kits/en/latest/esp32s3/esp32-s3-devkitc-1/index.html"
+    }]
+  }
+]

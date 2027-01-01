@@ -83,6 +83,9 @@
 - Board/profile selector and hardware wiring table.
 - Sets many user defaults that flow into `config_t` via macros.
 - Enables/disables many runtime features by compile-time macro presence.
+- `GENERATOR_URL` (optional) is the configuration link the generator writes under `FIRMWARE_NAME`. It is the
+  only source of the `releases.md` link in `prepare_releases.py`, and the device serves it to the update
+  page as `/generatorurl.js`. A URL left in a comment on `FIRMWARE_NAME` is not read.
 
 ### myoptions generator (`docs/myoptions/generator.html`, `generator.js`)
 - **Separate license.** These two files are **not** under the repo's GPLv3; see
@@ -96,7 +99,12 @@
   official page and `LICENSE.txt`. It is a visible deterrent, not a lock: the JS is public.
 - **State URL.** `serializeState()` -> JSON -> `deflate-raw` + base64url with a leading `~` when
   `CompressionStream` exists; otherwise the exact legacy `encodeURIComponent(base64(JSON))` is written
-  so an older page can still open it. The optional `*` extended-mode marker comes before `~`.
+  so an older page can still open it. Two lock prefixes come before the payload: `*` and `&`, `*`
+  first. `*` is input-only (the writer never emits it); `&` is written while multi mode holds one
+  environment and dropped at two or more, where the `envs` array marks the payload itself. `sv: 3`
+  is written in every link this generator makes; `sv` is a mark, not state - the reader decides
+  multi by the presence of `envs`, so the `sv: 2` links written before multi still load, and
+  `normalizeStateForDiff()` deletes `sv` on both sides so they still report a match.
 - **Backward compatibility.** Legacy links (no `~`) still decode through
   `decodeStateFragment()`; `recoverStateFromHash()` (cut-short repair) runs only for them. A truncated
   `~` link is undecodable by design. `normalizeStateForDiff()` maps legacy `co`/`cd` + `v` to the new
@@ -106,6 +114,123 @@
 - **New state shape.** `cm` replaces `co` + `cd` and carries the control value, or boolean `true` for
   pins and flags; a unique display/audio define omits its duplicate `dn`/`an` name. The decoder
   accepts both shapes.
+- **Multi-environment builds.** `&` in the fragment (or a payload with two or more `envs`) turns on
+  multi mode: `buildPageWith(count)` builds one `.env-column` per environment inside `#env-columns`
+  under a shared Builder box, and every DOM lookup goes through `genEl()`/`genOne()`/`genAll()` -
+  scoped to `gActiveCol` (`withCol()`), falling back to `document` - with `bindColEvents()` giving a
+  column's handlers that scope in the capture phase. `addColumnDom(position)` inserts a column at a
+  position in `gCols` and `#env-columns`. `+` clones the source board and the User Defaults only
+  (`defaultsStateOf()`), FIRMWARE_NAME blank; `−` removes a column; both work in place and **leave
+  the address bar alone** - the bottom buttons serialise the live page (`shareUrls()` ->
+  `stateHash()`), so an F5 before one discards them like any other edit. `−` is hidden with one
+  column and only the buttons hide with `+`/`−` - the `.env-nav` row holds FIRMWARE_NAME. Duplicate
+  normalised env names (`envNameKey()`) set `gNameError`. `applyEnvMode()` is a **page-level**
+  toggle and runs its body under `withCol(null, …)`: called from a column handler its `genAll()`
+  calls would otherwise touch only the clicked column's buttons (a new column kept its hidden `−`).
+- **Paste-to-import.** Enter in a column's FIRMWARE_NAME passes the text to `pastedFragment()`
+  (everything after the first `#`, else the whole text, with `*`/`&` stripped) and
+  `decodeStateFragment()`. A state that decodes and carries no `envs` array replaces that column
+  (`importColumnState()` -> `addColumnDom(idx)` + `applyEnvState()`); a multi link or plain text is
+  left as an ordinary name. The pasted link's `by`/`eu` are ignored. Multi mode shows a `.name-hint`
+  line under the name warning saying so; single mode keeps the hint hidden.
+- **User Defaults Copy All / Paste All (multi only).** A `.defaults-nav` row under the section
+  heading holds two `.env-btn` circles with `.env-btn-label` text: "Copy All" (U+1F5D0, the glyph
+  `webui_tool.html`'s clipbtn uses) and "Paste All" (U+21A7). `copyDefaults()` stashes
+  `defaultsStateOf(serializeEnvState())` - the same `{ cd, cm }` slice `+` clones - in the
+  page-local `gDefaultsStash`, and `refreshDefaultsNav()` adds `.armed` to every nav; until then the
+  paste group is `visibility: hidden` so it keeps its space. `pasteDefaults()` unchecks every
+  `input[data-def-item]` in `#defaults-section`, hides its `.default-item-ctrl`, then runs
+  `applyStateNew({ cd, cm })` so the existing state code checks and fills the items; `updatePreview()`
+  follows. Hover brightens through `.env-btn:hover`, and
+  `.defaults-nav:has(.defaults-paste:hover) .defaults-copy` brightens copy while paste is hovered.
+- **Move environments (multi only).** A `.env-move` row under FIRMWARE_NAME holds
+  `button.env-btn.move-left` (U+2190), a "Move" label and `.move-right` (U+2192);
+  `moveEnvColumn(col, dir)` moves the column's root and its `gCols` entry together, so the visual
+  order and the state / platformio env order stay the same thing. `applyEnvModeNow()` hides the row
+  in single mode and puts `.invisible` on `←` for the first column and on `→` for the last
+  (`visibility: hidden`, so the row does not shift).
+- **Column layout.** `--col-w: calc(min(100vw, 960px) - 80px)` is the single-environment column
+  width; in multi `#content` becomes `width: max-content` so the **page** scrolls sideways, and
+  `#content.multi > :not(#gen-root)` plus `#builder-section` keep one column width, centred over the
+  strip. `.env-columns.multi` is a grid (`grid-auto-flow: column`, `repeat(var(--env-count), var(--col-w))`
+  columns, `repeat(var(--env-rows), auto)` rows, both set by `applyEnvMode()`) and `.env-column` is
+  `display: contents`, so the Nth child of every column is the same row and the same section lines
+  up across environments. Every column adds the same children in the same order (an extra or missing
+  one would shift the rows). Each column ends with its own `.preview-section` / `.preview-text`
+  (`buildColumnPreview()`): multi shows those, single mode keeps the global `#preview-section` below
+  the buttons; `updatePreview()` follows `_multiMode`, not the column count.
+- **State shape and links.** One environment is the flat payload (plus `by`/`eu` when a
+  builder is set) with `&` on the fragment; two or more are `{ by?, eu?, envs: [...] }`.
+  `serializeEnvState()` is the per-environment payload and `envShareUrls()` encodes one `sv: 2` link
+  per column for that block's `GENERATOR_URL`, while the multi `myoptions.h` header carries the multi
+  link. A `by` with no `eu` is a pre-checkbox link and reads as `eu: true`; `eu: false` is written
+  whenever a builder exists and the checkbox is off. `normalizeStateForDiff()` and
+  `stateDiffKeys()` walk `envs[]` for the debug panel, and `by` without `eu` normalises to `true` on
+  both sides so old links still report a match.
+- **Builder box and rule B.** The shared Builder box (`#builder-section`) sits above the columns and
+  shows with `*`, `&`, an existing builder or a ticked checkbox; `Enable Updater` (`#enable-updater`)
+  needs `*`. A Builder Name writes the release `FIRMWARE` line and its three-field comment in every
+  environment; the checkbox adds `#define ENABLE_OTA_UPDATES` once below the `CHECK options.h` banner plus
+  the OTA comment under each `FIRMWARE` line; ticking it without a builder sets `gNameError`.
+  Name-level errors disable the Get/Copy file buttons; pin errors keep gating only the cloud build.
+- **Multi output.** Two or more environments write `generateOptionsH(shareUrl, envUrls)` as
+  `#if defined(<GUARD>)` blocks indented two spaces, a blank line before `#endif // <GUARD>` and one
+  between blocks, after the multi header comments and `multiEnvDebugBlock()` (`#undef` + `#error`
+  for the first guard, every guard as `//#define`). One environment writes today's unwrapped file
+  even from an `&` link, ending with two comment lines that tell a reader of the file how to reach
+  multi mode (`// Activate multi-environment mode … inserting an ampersand (&) …` and the
+  `#~7Z` -> `#&~7Z` example) above `#endif // myoptions_h`; the compact cloud-build request and the
+  multi file do not carry them.
+  `generatePlatformioIni()` dedupes board sections by the settings they emit
+  (`boardSectionSignature()`): identical settings share one `[<env>]`, a clash gets `_1`, `_2` in the
+  section, `extends`, `${...build_flags}` and the FIRMWARE comment; the header becomes
+  `; <Builder>'s Radios` when a builder is set; `-D` flags are uppercase in every build; one
+  `; RADIO FIRMWARES` banner covers all env sections. `builds/prepare_releases.py` reads every
+  `#define FIRMWARE` in a file, so a multi `myoptions.h` yields one firmware per block with the
+  first comment field as its board environment.
+- **Board JSON: `urls`, and the pin table.** A board file may carry
+  `"urls": [{ "Label": "https://…", … }]` - an array of label/link objects rendered by
+  `updateBoardImageArea()` under the board image, one `<a class="board-url-link">` per entry on its
+  own line with the label as its text (http/https only; a legacy `"url"` string still renders as
+  the single "click here for more information" link). `urls`, `url`, `image`, `info`, `left_pins`,
+  `right_pins`, `default_pins`, `default_selects`, `spi`, `valid_pins` and `safe_pins` are skipped
+  by `buildBoardSection_pio()` and by `boardSectionSignature()`, so they never reach `platformio.ini`
+  or split a shared board section. `buildPinDiagram()` draws the ASCII diagram from `left_pins` /
+  `right_pins`, then lists **used** pins that are not in those lists (or all used pins when the
+  board has no lists, as on the ES3C28P) as a `Pin  Function` table under the diagram - so a board
+  needs no `other_pins` field; a pin appears there only once a visible pin input uses it.
+- **Board JSON: the two pin lists do different jobs.** `valid_pins` is a hard gate - a pin outside it paints
+  red *and* raises `gPinErrors`, which disables the cloud build - so it holds every exposed GPIO **plus** any
+  on-board-only pin a define names (the ESP32-S3 Zero's RGB LED is GPIO21 and is on no header). `safe_pins`
+  only picks the blue *Safe* colour: `valid` minus strapping (0, 3, 45, 46), UART0 (43, 44), the RGB LED pin
+  and anything the board itself consumes (on the ES3C28P every pin its own defaults name). GPIO35-37 are
+  valid only where the PSRAM is quad (N4R2, N16R4, Super Mini); on the octal 8 MB parts they are PSRAM.
+- **Board JSON: PSRAM mode.** 2 MB and 4 MB S3 PSRAM is quad, so those boards take
+  `board_build.arduino.memory_type = qio_qspi` with `psram_type = qspi`; only the 8 MB part takes
+  `qio_opi` / `opi`. A 4 MB board uses `ehradio_4MB.csv`, which has no app1, so the online updater
+  cannot run there. The S3 has no chip-default SPIB (`options.h` `#error`s), so 38/39/40 and the I2C 42/41
+  are house conventions kept the same across the S3 files; SPIA 12/13/11 is the chip default.
+- **Board JSON: serial follows the USB connector count.** `-DARDUINO_USB_CDC_ON_BOOT=1` belongs to the
+  one-connector boards with no USB-UART bridge (`es3c28p`, Zero, Super Mini): it makes `Serial` the USB CDC
+  port. The two-connector DevKitC keeps UART0, so `Serial` appears on the CP2102 UART port. Flashing is
+  unaffected either way - esptool talks to the ROM bootloader over USB-Serial/JTAG.
+- **Board JSON: classic ESP32 is WROVER-only.** WROOM has no PSRAM, so the three `ESP32-DevKitC_{4,8,16}MB`
+  files differ only by flash size, which picks the partition table; PSRAM size changes no build flag and no
+  pin. `platform-espressif32` 8.0.0's `esp-wrover-kit.json` injects neither `BOARD_HAS_PSRAM` nor the cache
+  fix (`esp32cam.json` does), so both stay in `build_flags`. `-mfix-esp32-psram-cache-issue` works around a
+  pre-ECO-V3 silicon bug: needed on rev<3, harmless but slightly slower on rev3, and the revision is not
+  visible on a board - hence unconditional. GPIO16/17 are the PSRAM CS/CLK and GPIO6-11 the flash on every
+  WROVER, so none of them is in `valid_pins`; the classic chip has no octal-PSRAM block like the S3's 35-37.
+  SPI/I2C defaults follow `options.h` (SPIA 18/19/23, SPIB 14/12/13, I2C 21/22) - GPIO15 is deliberately not
+  a SPIB default because it is the MTDO strap.
+- **`boards.json` is built from `esp*.json` only** (`update_jsons_and_platformio.py`, `BOARD_SRC`): a board
+  file whose name does not start with `esp` never reaches the generator's board list, and `boards.json` is
+  only ever regenerated by that script, never edited by hand.
+- **Buttons and cloud builds.** One environment keeps the row in `#buttons-area2` with
+  `#cloud-build-btn`; multi hides it and shows `#multi-buttons-area` under the JSON panel with
+  all-environment Get/Copy and Copy Link / Copy Local Link only, and no note about cloud builds
+  being single-environment (the cloud button is disabled and out of sight). `requestCloudBuild()`,
+  `generateOptionsHCompact()` and `generatePlatformioIniCompact()` stay single-environment.
 - **Unknown payload keys are ignored, not preserved.** A link from a fork or older generator can carry
   defines/items not in this folder's JSON. `applyStateNew()` finds no matching DOM control and does
   nothing; `serializeState()` rewrites the URL without them; `updateJsonDebug()` still shows them in the
@@ -133,8 +258,12 @@
   default-select entry is disabled.
 - **Async share URL.** `stateHash()`, `buildShareUrl()`, `buildLocalUrl()` and `updateAddressBar()`
   return promises; `shareUrls()` computes the hash once per action, and
-  `generateOptionsH(shareUrl)`, `generatePlatformioIni(shareUrl)` and
-  `assembleRequest(template, parts, shareUrl)` take the precomputed link.
+  `generateOptionsH(shareUrl)` and `assembleRequest(template, parts, shareUrl)` take the precomputed link.
+- **The link is a define, not a comment or an ini line.** Both full myoptions.h outputs (the old-style
+  section and `outputExtendedFirmwareBlock()`) write `#define GENERATOR_URL "<shareUrl>"` under
+  `FIRMWARE_NAME`; the compact cloud-build request block still carries `FIRMWARE_NAME` only. The generated
+  `platformio.ini` no longer substitutes `[url]`: `buildPioHeader()` strips the template's `; [url]` line,
+  because `builds/generator/platformio.ini` keeps it for `cloud_build.py`, which stamps the issue URL there.
 - **Measured sizes (2026-12-20, 9 embedded links):** legacy 16,208 chars; deflate-raw 8,115;
   deflate-raw + `cm`/name slimming 7,298; LZString 10,960 (rejected - no library bundled). The
   Another-Taipan sample link is 1,550 -> 689 chars in the page.
@@ -183,8 +312,18 @@
   template, and `+<libraries/NAME/*>` filters whose folder exists. `extra_scripts`, a remote `lib_deps`, a foreign
   section or a second env is refused with the offending key named. `myoptions.h` is capped at 64 KB, must carry the
   `#ifndef myoptions_h` guard, may not `#include`, `#include_next` or `#pragma`, and has `#define FIRMWARE` and
-  `#define ENABLE_UPDATER` **stripped** - a cloud build has no online updater, and `options.h` #errors if the pair is
-  split. The asset name is `<github-user>_<env>_<issue>.bin`.
+  `#define ENABLE_OTA_UPDATES` (the older `ENABLE_UPDATER` too) **stripped** - a cloud build has no OTA updater,
+  and `options.h` #errors if the pair is split. The asset name is `<github-user>_<env>_<issue>.bin`.
+- **`GENERATOR_URL` is injected from the issue, not carried in the request.** `cloud_build.py --extract` reads
+  the body's `Firmware:` line, accepts only an `http(s)://` URL of URL-safe characters, and writes
+  `#define GENERATOR_URL "<link>"` **in place of every define the file already has** (indentation kept) - the
+  generator emits one per environment, so collapsing them to a single line under the first `FIRMWARE_NAME`
+  would leave environments 2..N building without the link. A config with none gets one inserted under
+  `FIRMWARE_NAME` (else under the `#define myoptions_h` guard). No line, or an unusable link, means no
+  injection and `options.h`'s `""` fallback. `STRIPPED_DEFINES` keeps the define, so the built device can
+  offer its own Generator Link; putting a 2 KB link in the request instead would spend the
+  `CLOUD_BUILD_MAX_URL` budget. The pr-check codec job strips the define from **both** sides before the diff
+  (the fixture carries one per environment) and greps that the decoded file has the body's link.
 - **A cloud build waits for the release pipeline.** Before resolving a tag, the build job polls
   `actions/workflows/<wf>/runs` and waits while `build-release-firmware.yml`, `update-builds-in-release.yml` or
   `build-deploy-page.yml` has a run that is not completed. Resolving a tag mid-publish, or stacking a deploy on a
@@ -217,7 +356,7 @@
   issue in a window it opened during the click (so no popup blocker drops it). Compact means: no banner, no summary,
   no pin diagram, no section titles, no end-of-line comments at all, `#define name value` with one space, and a
   `platformio.ini` limited to the board and env sections with whole-line `;` comments removed. `FIRMWARE` and
-  `ENABLE_UPDATER` are never emitted, and the configuration link lives on the post's first line instead of in a
+  `ENABLE_OTA_UPDATES` are never emitted, and the configuration link lives on the post's first line instead of in a
   `FIRMWARE_NAME` comment - it costs 2-3 KB and a comment would carry it twice. Each block is then compressed with
   `CompressionStream('deflate-raw')` and written as base64url without padding; where the browser has no
   `CompressionStream` the blocks stay plain text. `replaceBlock()` puts a blank line before each closing
@@ -257,7 +396,11 @@
   the 302, measured 2026.12.02). It flashes the three images from the offsets carried in the link, with no manifest
   and no picker, and lists them with the esptool command; the download links are named
   `ehradio_<version>_<asset>_{bootloader,partitions,firmware}.bin` over the short `custom/<issue>/<kind>.bin`
-  URLs (the esptool command keeps the short local names). The official path is unchanged: manifests, the version
+  URLs (the esptool command keeps the short local names). Under them the page says the firmware can instead be
+  uploaded from Settings, and links the release's `WebUI_Files.zip` as `ehradio_<version>_WebUI_Files.zip` - that
+  one is the cross-origin release asset (no copy in `custom/<issue>/`), so the `download` alias is best-effort and
+  the browser may save it as `WebUI_Files.zip`; `#custom-webui` stays hidden when the link carries no release
+  version. The official path is unchanged: manifests, the version
   selector, and the optional pre-packed filesystem image. Offsets come from the tag's partition table (`app0`), the
   chip family (bootloader 0x0 on S3, 0x1000 otherwise) and the fixed 0x8000 partition table, computed by
   `flash_offsets()`.
@@ -285,10 +428,12 @@
   network timings in `network.cpp`, buffer sizes in `netserver.cpp` / `mqtt.cpp` / `config.h`, task delays in
   `display.cpp` / `player.cpp`, and the two cross-cutting sizes (`STATION_FIELD_LENGTH` in `config.h`,
   `MQTT_URL_SIZE` in `mqtt.h`).
-- Defines: hardware defaults (pins, feature gates); source URLs (`FILESURL` for every build, `UPDATEURL` /
-  `CHECKUPDATEURL` / `VERSIONSTRING` only with `ENABLE_UPDATER`); weather defaults and thresholds; battery
-  defaults/curve/thresholds; WebUI and localization defaults; curated list defaults. **Exception**: locale and
-  language options are handled by `locale.h`.
+- Defines: hardware defaults (pins, feature gates); source URLs (`FILESURL` for WebUI files, `CHECKUPDATEURL` /
+  `VERSIONSTRING` / `CHECKUPDATEURL_TIME` for the version check on every build, `UPDATEURL` only with
+  `ENABLE_OTA_UPDATES`); `CHECK_FOR_UPDATES` is the default of the runtime "Check for Updates" setting, on for
+  the `ENABLE_OTA_UPDATES` builds; weather defaults and thresholds; battery defaults/curve/thresholds; WebUI and
+  localization defaults; curated list defaults. **Exception**: locale and language options are handled by
+  `locale.h`.
 - **SPI architecture - Named Bus System** (internals auto-derived; do NOT define `SPI_BUS_SECONDARY`, `SPIA` or
   `VS1053_SPIBUS` in `myoptions.h`):
   - **Bus A** = `SPIA` (alias for `&SPI`, the default ESP32 SPI instance). Pins configured by

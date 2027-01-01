@@ -56,7 +56,7 @@ EXAMPLES:
     py display_tool.py fr_FR --diff
 
     # Merge a contributor's partial file (only their keys), then tidy the file
-    py display_tool.py ro_RO --merge changes.json --clean --sort
+    py display_tool.py ru_RU --clean --sort --merge changes.json 
 
     # Collect every key the locales still lack into a template for the translators
     py display_tool.py * --newkeys --sort

@@ -386,12 +386,12 @@ void ticks() {
   refreshClock();
   if (player.isRunning() && config.getMode()==PM_SDCARD) {
     if (network.status == SDOFFLINE) player.getAudioCurrentTime();  // bypass netserver (not running in offline mode)
-    else netserver.requestOnChange(SDPOS, 0);
+    else netserver.requestOnChangeDrop(SDPOS, 0);
   }
   if (divrssi) {
     if (network.status == CONNECTED) {
       netserver.setRSSI(WiFi.RSSI());
-      netserver.requestOnChange(NRSSI, 0);
+      netserver.requestOnChangeDrop(NRSSI, 0);
       display.putRequest(DSPRSSI, netserver.getRSSI());
     } else if (network.status == SDOFFLINE) {
       display.putRequest(DSPRSSI, 0);  // no RSSI offline, but keeps the buffer bar refreshed

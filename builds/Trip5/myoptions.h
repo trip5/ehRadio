@@ -6,11 +6,10 @@
 /*        ************************************************************************      */
 /*        . . .  CHECK options.h for full options, examples, and overrides   . . .      */
 
-/* --- Trip5 Note --- */
+#define ENABLE_OTA_UPDATES // enables online updates
 
-// If you're looking at this file, you can see how I use it to contain various builds inside one myoptions.h file.
-// It's a messy file, organized as best as I could keep it as my number of builds expands.
-// The pins used are not neccessarily "best practice" as some pre-date my generator and correct knowledge of ESP32-S3.
+// This is a multi-environment myoptions.h created by the generator at https://trip5.github.io/ehRadio/myoptions/generator.html
+// Here is the full URL for these builds: https://trip5.github.io/ehRadio/myoptions/generator.html#~7Zltb5s6FMe_Cjr3Ta9EmxDyVN7xYBpUnoadZLu7k0UTukZKk6jQbtPU7z4dYwhJo269253WrXkTH_vYmGOfH3_MZ8jvwNBVuPgEBrCbxaYHKmS3YBQ3t5kK2eouB-PtZ7hYgQGExnrnmOrHTnZ3vijsY00JtX4yVI60fmAp7jLNr5RhYCkxTczgb1BhPgcDHBrzIHKIr2CJjjSt3cc2HLK0lCOvYyuRTxzslGKD16HKUWwHChacbLaeZzfYOFuA8RZIaHPbP2_hv8PEH52CChYLeeybb6piQiayGJLXTBbHsSw40TSEdyrMNjimTxweeyGoQB1uU9GANw8mFi9xUvkVzpZvZtf8JrteFxmosAHjM9DYMzm1z8GAjoYjoB14NAIDNL2uiKiHFV1QwevYnDomGNDtVKbto4n9vQ7lTjRm6F02U27ZPo6vVe1-YqPZBrUKB_auTAf76qfSolO0hs0IGaANm2EyQBs0Y2WA1t8GzACt14yaAehchcyAYR02A7oDuFdhdo2BERdnJBb1socXTkiCF8A9BiowLyD_RCEBA-x0lc7Tllks01WxmIEKth_Z55xNiT8h2y5RSLjte_Y5p1OP2aNtC96b71HGHeKaY5_xcYJRvSqKTW60Wu8XxdXtxclsfd0qcLe3PmQXeZEWi_Uqb91kyyzNs7y1TIssL1rz9YfVcp3OS9fjm3S-WB9vlumn5SIvTmb5Hd40FeH0wrPtHKjD6Wjsun5jxnQUTbk1dl2SWGayVz8Z84Aw0qwOzIRxysxmoGjIYq6BAbP0ZLNeL09WxeZkffO-auqAAXv1k8gfB4TH5hnO5TJd5jjQlJhsRBLumzh6t3vS7w7E7qgbIlzU475-0hu2cQNOPdfj1DZDbhHKeELFThbzulfhTuSAw2mMtSbc36vPChliw9cg-Jb01y5ui2K9-uXyf9BMf5GydfrX6Vyl9-A_5Gz5WHjeGWsnhITc9b24kVrPKY3lOL9nFk-o1u7pyhGNPcW8nS_WT0vls4hFWqPcaZT1R3JcBWs_z-9ynAnXy1TPD-S6yM3Hc13SwNqjg1X1kCNYdYevsqEMUJm2p1vbERWCLVVNQl5VhJBVCcWtcqw9XTOUcW1QpAxuQzWUEZay4hBXmnMoOTKhPDaZPeIkNC2_-YR6Yc4fxBy5MSrulOQVhvXDIcQGA733vyuGHZoUeMmvqIYHJOn0ek9FSQWfLUsQBsxl3KmVAlo1OdBoEMFKvLMRCwk-C4WoL-fQ1CK9XS0y2JEi_adTRUoRgblDyKhnWPJif4ZlLa6r4wWBF55JkDgvJPnD1csPB4fne6fd4fCnkmOxXOA1fwI6DqmQ7wBH9_liQ-5OseTinYe_GnvJ-bblRZm88OTX5YmXyDPMhIl3iJb4t_1Dp5pfQQ2_vF0uX3jTPDFBgSUjLNWVDHP1HlRF-5G3oBc2vZzU_BCtg3stiJyxEHgO1fS2PNCrFZAKH7PqafcREfTXPLtcrDLFS7g1ZiwKBZAU_LU_um7bddv_rh46jWPhUjrZrn7QCT8L1E4d1znohF8aaqehOzjohNlWO3Vd6_BIvvmmdjLdXhse6D2FUN3uDGPlqFaAgtOPEFkXJywpNo4p4YQOdaGdSgwzKt2rAndZX9f7B0mcnFm8-UkpCEqGy1LgyJLTPnTUnOX6rDPcfAd-a_nW7TflWy3mHtVvlWALpCjb1W-9Hf022BV7w8oUI-G1gzEjFTNRzomg8u0hlzhSataWAMWrMNr0QWunzQvrg2xG5R1pe9DG-22uRS0b5YJUurJel0qE1ssjZai08dVH7BJp4_tOdzuAo_9E3m8jWw6zH9qHtRi-svahjt3e4I7d2bP13-MrwO9_4H_6bc8RsYkmJkZ75J2N5FqQhLtRYhMeRCFSRk5B7qXAfM29juDJsA339-_uvwA
 
 // In VSCode, the first environment in platformio.ini is used to evaluate the #ifdef chains
 // The first "build_flags = -DSH1106_PCM_REMOTE" is a #define... so to debug, we need to undefine it first:
@@ -19,302 +18,693 @@
 //
 // Uncomment the next line for safety (pio does weird things otherwise)...
 //
-//#error YOU FORGOT TO COMMENT THE TOP OF MYOPTIONS.H AGAIN!
+//#error YOU MUST COMMENT THE "#undef SH1106_PCM_REMOTE" AT THE TOP OF MYOPTIONS.H!
 //
 // Then uncomment the build to debug:
 //
-//#define SH1106_PCM_REMOTE            // Self-contained OLED with PCM, Remote
-//#define SH1106_PCM_1BUTTON           // Mini OLED with PCM, 1 Button, Speakers built-in
-//#define SH1106_VS1053_3BUTTONS       // Ali Speaker with OLED, VS1053, 3 Buttons
-//#define ST7735_PCM_1BUTTON           // Color TFT (red board) with PCM I2S, 1 Button
-//#define ILI9488_PCM_1BUTTON          // Big Screen with PCM, 1 button
-//#define ILI9488_PCM_1BUTTON_FULL     // Big Screen with PCM, 1 button, RTC, IR
-//#define ES3C28P                      // ESP32-S3 ES3C28P Dev Board (attached 240x320 screen and ES8311 + FM8002E Decoder)
+//#define SH1106_PCM_REMOTE
+//#define SH1106_PCM_1BUTTON
+//#define SH1106_VS1053_3BUTTONS
+//#define ST7735_PCM_1BUTTON
+//#define ILI9488_PCM_1BUTTON
+//#define ILI9488_PCM_1BUTTON_FULL
+//#define ES3C28P
 
-/* --- Firmware File & Board --- */
-
-//  This shows the format of this section which is processed by fix_web_assets_and_releases.py to create Releases
-//
-//  filename used for OTA update                 ESP Board family (all boards in the same family will share bootloader, partitions)      * If any of these 3 fields are missing
-//  prefix is contributor/builds folder name + _  |                ESP chip family (used by flasher)                                     * (or not formatted exactly like this),
-//                    |    the build name + .bin  |                 |          Contributer's Name / Github ID (shown on Releases page)   * this firmware will not be added to Releases
-//                    ↓     ↓                     ↓                 ↓           ↓
-//  #define FIRMWARE "trip5_my_eh_radio.bin" // "esp32_s3_n16r8", "ESP32-S3", "Trip5"
-//  #define FIRMWARE_NAME "Nice ehRadio" // "https://nice.com/ehRadio/"
-//                         ↑                          ↑
-//  Used by Web-flasher & ehDP as a friendly name    The URL shown on the Releases page (optional but highly recommended)
 #if defined(SH1106_PCM_REMOTE)
-  #define FIRMWARE "Trip5_sh1106_pcm_remote.bin" // "esp32_s3_n16r8", "ESP32-S3", "Trip5"
-  #define FIRMWARE_NAME "OLED with Remote" // "https://trip5.github.io/ehRadio/myoptions/generator.html#~XVNdb6pAEP0rZJ56E5SC1nr3DZa1blw-wi5yP3KzQaSVBMUItWka__vNUK2mTztnzsxh9uzwAe0RiGPCagcEmIxHzkCOBn55XFQdHdhGaE-SqXFnTwLPmNV5uzGmgWfEMnGDH2DCeg0EfBnrIPKZMDCSc9u-nyCHkp_IuOMONSLBfGzKkeCONO5iGhgY-GXRrMsDkkUF5C-wkGoqFhaevuoPmYEJngp1LNzflzBhy3MYsl_qHKbxOfCjLIR_JhR71BTM1zEPwYTkydNXJH1NZV_WYpmL4TOO2G5wdr0vtvpQbpuuBBNW70BAHar9A5iwB_IBMuaulnQBBBwb5RAHXEZAwB59JSLJMTEGE7hDtfRdIDB2LpAKhNjPHan9KFVY_UlL7VGB-vaFFwlFeA_mxSnsvkAfe0c_z0hmiKa35hGwp7cOErAfb20kYE-uXhKwH24NJYDFF_8ITL85SmA8_bKVwPgRTiYUW_Sqn0exuM-fRXi4ZAl-szu8osOKB-xPFDIgQPNdvs4tt6vzXVcVYAIVEV1olTGxZNeWKGSaCk4XWmZc0fmVwesKLpX22cxNhdJpgkZvum7fEst6qbrN62pYNFurwze13spV2-Vd1exa61DWZd6WrVXnXdl21rp529VNvv4sHRzyddUM9nX-XldtNyzaI15a9g7z8Ok6g_S1nKezmbiZWM6jTHvpbMYSz02-5ZepDphit-nATZSWyr01SoYq1jYQKPLhvmnq4a7bD5vDy4VygMC3_DISacB07D7hLM953aJQxlw1Z4kWLqqPx8PJ-LFfmC8iwlcdTEbDh-k97mTGZ1xL6obaY1LpRPbL3c91MuHY_xa-ljFmXTid_gM"
-#endif
+
+  // ESP32-S3-DevKitC-1 N16R8 (16MB Flash 8MB PSRAM)
+  // Display: SH1106 (I2C OLED)
+  // Audio Decoder: I2S (PCM I2S Decoder)
+  // SPI Bus A: SD Card Reader
+  //
+  //              |----------|
+  //          3V3 |          | G
+  //          3V3 |          | 43
+  //           -1 |          | 44
+  //            4 |          | 1
+  //            5 |          | 2
+  //            6 |          | 42 I2C_SDA
+  //   BTN_DOWN 7 |          | 41 I2C_SCL
+  //    BTN_UP 15 |          | 40 ENC_CLK
+  //  BTN_NEXT 16 |          | 39 ENC_DT
+  //  BTN_PREV 17 |          | 38 ENC_SW
+  //  BTN_PLAY 18 |          | 37
+  //    LED_PIN 8 |          | 36
+  //            3 |          | 35
+  //           46 |          | 0
+  //            9 |          | 45
+  //   I2S_LRC 10 |          | 48
+  //  I2S_BCLK 11 |          | 47 SD_CS
+  //  I2S_DOUT 12 |          | 21 SPIA_SCK
+  // SPIA_MISO 13 |          | 20
+  // SPIA_MOSI 14 |          | 19
+  //           5V |          | G
+  //            G |          | G
+  //              |----------|
+
+
+  /* --- Firmware File --- */
+  #define FIRMWARE "Trip5_sh1106_pcm_remote.bin" // "esp32_s3_n16r8", "esp32s3", "Trip5"
+  // filename used for OTA update: prefix is contributor/builds folder name + _ + the build name + .bin // ESP Board family, ESP chip family, Contributer's Name / Github ID
+  #define FIRMWARE_NAME "sh1106_pcm_remote"
+  #define GENERATOR_URL "https://trip5.github.io/ehRadio/myoptions/generator.html#~XVNdb6pAEP0rZJ56E5SC1nr3DZe1blw-wi5yP3KzQaSVBIUI2jRN__vNUK2mTzvnnJnZ2cPwDu0JyMiE9R4IMBmNnIEcDbzitCw7OrCNwJ7EU-POnvgzY15l7daY-jMjkrHr_wATNhsg4MlI-6HHhIGRXNj2_QQ1bPmJjDvuUCMUzMOiDAXuSOMuor6BgVfk9aY4oJiXQP4CC6imYmnh6an-kCmYMFOBjoT7-xLGbHUOA_ZLncMkOgdemAbwz4S8wZ6CeTriAZggPU1lL7QouBg-41DtFqfVTb7Th2JXdwWY0AB5BxlxV0u6BAKOjR0Q-1yGQMAefRGh5EiMwQTuUC09FwiMnQukAiHWc0dqL0wUZn_KUs-owP72RRcxRXgP5sUOrL5AD2tHP89Ipoimtw4RsKe3NhGwH2-9ImBProYRsB9uXSOAyRfLCEy_bCMwfoQPE_IdGtNfrljU8-cKHqxYjBd0hyM6qLjP_oQBAwI022ebzHK7Ktt3ZQ4mUBHSpVYpEyt2LQkDpqngdKllyhVdXBV8m-BSaY_N3UQoncTo6rbrmpZY1kvZbY_rYV7vrO5QNg_Wa7Fuu6wr631rHYqqyNqitaqsK9rO2tSv-6rONp-pg0O2KetBU2VvVdl2w7w94aNlbycPnq4zSE_LRTKfi5uJ5SJM9SyZz1k8c-Nv_CrRPlPslvbdWGmp3FujZKAibQOBPBs2dV0N910zrA8vF8kBAt_4VSgSn-nIfcJZnrOqxUYpc9WCxVq42H08Hk7Gj_12fAkhftTBZDR8mN7jAqZ8zrWkbqBnTCody36T-7k-TDj1_4CnZYSsi9T6DQgo9A1MKI5AMPfjPw"
+
+  /* --- SPI Bus Pins --- */
+  #define SPIA_SCK             21
+  #define SPIA_MISO            13
+  #define SPIA_MOSI            14
+
+  /* --- Display --- */
+  #define DSP_MODEL            DSP_SH1106
+  #define I2C_SDA              42
+  #define I2C_SCL              41
+
+  /* --- Audio Decoder --- */
+  #define I2S_DOUT             12
+  #define I2S_BCLK             11
+  #define I2S_LRC              10
+
+  /* --- Inputs --- */
+  #define ENC_CLK              40
+  #define ENC_DT               39
+  #define ENC_SW               38
+  #define ENC_STEPS            4         /* rotary encoder steps (default 2) */
+  #define BTN_PLAY             18
+  #define BTN_PREV             17
+  #define BTN_NEXT             16
+  #define BTN_UP               15
+  #define BTN_DOWN             7
+
+  /* --- Peripherals and Build Options --- */
+  #define LED_PIN              8
+  #define LED_INVERT           true      /* inverted LED behavior */
+  #define SD_CS                47
+  #define SD_SPI               'A'       /* assign SD to SPI bus */
+
+  /* --- User Defaults --- */
+  #define TIMEZONE_NAME        "Canada/Atlantic"
+  #define TIMEZONE_POSIX       "AST4ADT,M3.2.0,M11.1.0"
+  #define CLOCK_TWELVE         true
+  #define ONE_CLICK_SWITCH     true
+  #define PLAYLIST_DEFAULT_URL "https://github.com/trip5/webstations/releases/latest/download/trip5-radio-playlist.csv" /* downloaded on fresh install */
+  #define SS_PLAYING           true
+  #define SD_SHUFFLE           true
+  #define SHOW_BUFFERBAR       true
+  #define SHOW_VU_METER        true
+  #define SMART_START          true
+  #define SNTP_1               "ca.pool.ntp.org"
+  #define SNTP_2               "pool.ntp.org"
+  #define VOLUME_PAGE          false
+  #define WEATHER_LAT          "44.64738" /* latitude */
+  #define WEATHER_LON          "-63.5802" /* longitude */
+  #define WIFI_SCAN_BEST_RSSI  true
+
+#endif // SH1106_PCM_REMOTE
+
 #if defined(SH1106_PCM_1BUTTON)
-  #define FIRMWARE "Trip5_sh1106_pcm_1button.bin" // "esp32_s3_n16r8", "ESP32-S3", "Trip5"
-  #define FIRMWARE_NAME "OLED with 1-Button" // "https://trip5.github.io/ehRadio/myoptions/generator.html#~XVLbbuIwEP2VaJ66UiBNoID8FhynWDgXxQb2opUVQrZESklEXKqq4t9XE0qL-uQ558yM54zmHboTEM-G7QEIMJmOvIEcDYLytKwMHbhW7E6ymXXnTqK5FdZ5t7dm0dxKZeZHP8CG3Q4IBDLVURIwYWEkF657P0ENW16Qdcc9aiWCBViUo8A9ad2lNLIwCMqi2ZVHFIsKyB9gMdVULB18A9U_cgM2zFWsY_ZTwV8bihYzZaCp7GGH0MfwH37Q7fFn3RbP2t2-GNMcwIbtGxBQx6p9ABtaIO8gU-5rSZdAwHPBvuCIywQIuKNPIpEciTHYwD2qZeADgbF3hVQgxHruSR0kK4XZF1nqORXY373qIqMI78G-GgUC0w8U9KU434drAu7k1joBF3MvxgmMp3C2oXhGM32FYmnPgw2CBZrHa5YpIOb4UtqgeMR-JzEDAjQ_5Lvc8U2dH0xVgA1UJHSp1YaJNSZgBdiQxExTwelSyw1XdPGlpML_JbhUOmChvxJKrzLcw96YtiOO81SZ_ct2WDTPjsGVO6_ltjO5qZpD5xzLusy7snPq3JSdcXbN66Fu8t0ldXDMd1UzaOv8ra46Myy6E1qmGWOxDgVPv4aQUuMcPH684QItF6swFDc25CLZ6PkqDFk297Nv_HqlI6bYLR35mdJS-bi7TzJWqXaBQJEP26aphwfTDpvj01XygMA3fp2IVcR06j_ezLJhvlqwTAsfm4_Hw8l4OprdCkkMBAaT0fBhdo9ntOEh15L6sZ4zqXQm-3vs251tOPWXHGiZIuvD-fwf"
-#endif
+
+  // ESP32-S3-DevKitC-1 N16R8 (16MB Flash 8MB PSRAM)
+  // Display: SH1106 (I2C OLED)
+  // Audio Decoder: I2S (PCM I2S Decoder)
+  // SPI Bus A: SD Card Reader
+  //
+  //              |----------|
+  //          3V3 |          | G
+  //          3V3 |          | 43
+  //           -1 |          | 44
+  //            4 |          | 1
+  //            5 |          | 2
+  //            6 |          | 42 I2C_SDA
+  //    ENC_CLK 7 |          | 41 I2C_SCL
+  //    ENC_DT 15 |          | 40
+  //    ENC_SW 16 |          | 39
+  //  BTN_NEXT 17 |          | 38
+  //           18 |          | 37
+  //            8 |          | 36
+  //            3 |          | 35
+  //           46 |          | 0
+  //            9 |          | 45
+  //   I2S_LRC 10 |          | 48
+  //  I2S_BCLK 11 |          | 47 SD_CS
+  //  I2S_DOUT 12 |          | 21 SPIA_SCK
+  // SPIA_MISO 13 |          | 20
+  // SPIA_MOSI 14 |          | 19
+  //           5V |          | G
+  //            G |          | G
+  //              |----------|
+
+
+  /* --- Firmware File --- */
+  #define FIRMWARE "Trip5_sh1106_pcm_1button.bin" // "esp32_s3_n16r8", "esp32s3", "Trip5"
+  // filename used for OTA update: prefix is contributor/builds folder name + _ + the build name + .bin // ESP Board family, ESP chip family, Contributer's Name / Github ID
+  #define FIRMWARE_NAME "sh1106_pcm_1button"
+  #define GENERATOR_URL "https://trip5.github.io/ehRadio/myoptions/generator.html#~XVLbbuIwEP2VaJ66UiBNoID8FhynWDgXxQb2opUVQrZESklEDFVV9d9XE0qL-uQ558yM54z9Bt0ZyMiG7QEIMJmOvIEcDYLyvKwMHbhW7E6ymXXnTqK5FdZ5t7dm0dxKZeZHP8CG3Q4IBDLVURIwYWEkF657P0ENW16Qdcc9aiWCBViUo8A9ad2lNLIwCMqi2ZVHFIsKyB9gMdVULB08A9UfcgM2zFWsY_ZTwV8bihYzZaCp7GGH0MfwH17Q7fFm3RbP2t2ejGkOYEML5A1kyn0t6RIIeC7YFxxxmQABd_RJJJIjMQYbuEe1DHwgMPaukAqEWM89qYNkpTD7Iks9pwL7u1ddZBThPdhXb0Bg-oGCvvThA8kNosmtWwIu5l68EhhP4d2G4hnN9BWKpT0PNggWaB6vWaaAmOOptEHxiP1OYgYEaH7Id7njmzo_mKoAG6hI6FKrDRNrTMAKsCGJmaaC06WWG67o4ktJhf9LcKl0wEJ_JZReZbiHvTFtRxznqTL703ZYNM-OOVbtg_NSbjuTm6o5dM6xrMu8Kzunzk3ZGWfXvBzqJt9dUgfHfFc1g7bOX-uqM8OiO6NlmjEW61Dw9GsIKTXOwePHGy7QcrEKQ3FjQy6SjZ6vwpBlcz_7xq9XOmKK3dKRnyktlY-7-yRjlWoXCBT5sG2aengw7bA5Pl0lDwh849eJWEVMp_7jzSwb5qsFy7Twsfl4PJyMp6PZrZDEQGAwGQ0fZvf4jTY85FpSP9ZzJpXOZP8f-3bvNpz7nxxomSLrI7V9BQIKdwk2lKfL-7__Bw"
+
+  /* --- SPI Bus Pins --- */
+  #define SPIA_SCK             21
+  #define SPIA_MISO            13
+  #define SPIA_MOSI            14
+
+  /* --- Display --- */
+  #define DSP_MODEL            DSP_SH1106
+  #define I2C_SDA              42
+  #define I2C_SCL              41
+
+  /* --- Audio Decoder --- */
+  #define I2S_DOUT             12
+  #define I2S_BCLK             11
+  #define I2S_LRC              10
+
+  /* --- Inputs --- */
+  #define ENC_CLK              7
+  #define ENC_DT               15
+  #define ENC_SW               16
+  #define ENC_STEPS            4         /* rotary encoder steps (default 2) */
+  #define BTN_NEXT             17
+
+  /* --- Peripherals and Build Options --- */
+  #define SD_CS                47
+  #define SD_SPI               'A'       /* assign SD to SPI bus */
+
+  /* --- User Defaults --- */
+  #define TIMEZONE_NAME        "Canada/Atlantic"
+  #define TIMEZONE_POSIX       "AST4ADT,M3.2.0,M11.1.0"
+  #define CLOCK_TWELVE         true
+  #define ONE_CLICK_SWITCH     true
+  #define PLAYLIST_DEFAULT_URL "https://github.com/trip5/webstations/releases/latest/download/trip5-radio-playlist.csv" /* downloaded on fresh install */
+  #define SCREEN_FLIP          true
+  #define SS_PLAYING           true
+  #define SD_SHUFFLE           true
+  #define SHOW_BUFFERBAR       true
+  #define SHOW_VU_METER        true
+  #define SMART_START          true
+  #define SNTP_1               "ca.pool.ntp.org"
+  #define SNTP_2               "pool.ntp.org"
+  #define VOLUME_PAGE          true
+  #define WEATHER_LAT          "44.64738" /* latitude */
+  #define WEATHER_LON          "-63.5802" /* longitude */
+  #define WIFI_SCAN_BEST_RSSI  true
+
+#endif // SH1106_PCM_1BUTTON
+
 #if defined(SH1106_VS1053_3BUTTONS)
-  #define FIRMWARE "Trip5_sh1106_vs1053_3buttons.bin" // "esp32_s3_n16r8", "ESP32-S3", "Trip5"
-  #define FIRMWARE_NAME "OLED with 3-Buttons" // "https://trip5.github.io/ehRadio/myoptions/generator.html#~XVNdb6JAFP0r5D51ExQRa915G4ZRJ_K1zKjZ3WwmqLSSUDGCNk3jf99ctEr7xNxz7j0czlw-oDoB6Zuw2gEBLmOn35FOx8tOs7xmHdsI7WEyMh7sYeAa4yKttsYocI1YJjT4ASZsNkDAk7EOIo_7Bp7k1LZ7Q-RQ8lIZD6LPjMjnHg6lSCyk3Xt0jAcZC4MeN3lpeNm63GQH7FjnQP4CD5lm_szCp6eah1yCCa4K9SRSkd0691tnB_6ZsN6jRDJxtc89HYsQTJCeZrIhKyQpzmD5jIaqLTrVpwp9aWd1rOtyV4EJq3cgoA75_hFM2AP5ABkLqiWbAQEbX9zUgZARAs4NiKRAAG3KWLjXif6tvk5cFdzbAJgg-kxLjwKBQf-zZD6WyF6yw28h8PNeew1gD1pIwn8h1LtDiVRAoIMy13xRFRsuMQMBBzWvaRNwRl8iJ2APv-ROwH76Ej4BG0fa0RMYjG75Exg8wdmE9Stm2bZVH44ZGtUxVWyqeUhdnwOB57SoMjAB5US44MmtV4mA_4lCbGLpLt2kFq2LdFfnazCB-RGbabXk_gIbcAJMiEKumS_YTMulUGx6Z2Kf_vaFVNrjYzr3lZ4nGPm2rvcVsayXvN4eV911-WrVuA3WW7aq6rTOy11lHbIiS6ussoq0zqra2pRvu6JMN5fWziHd5GVnX6TvRV7V3XV1wjhYwnmox76I7yak1OhDhJMW5mk5nY_HTRif2DRaanc-HvPEpck3fDHXAVe8DQc0UVoqitndwFDFGq90nXb3ZVl0d_W-Wx5ePim83G_4IvLnAdcxnbS8LDlVU55on6L4YNAdDp6atbkREe5AZ-h0H0c9XOilGAstGQ21y6XSiWw2v5E7m3BqLYaMkcFfFVNoChfO5_8"
-#endif
+
+  // ESP32-S3-DevKitC-1 N16R8 (16MB Flash 8MB PSRAM)
+  // Display: SH1106 (I2C OLED)
+  // Audio Decoder: VS1053 (SPI Audio Decoder)
+  // SPI Bus A: VS1053 (SPI Audio Decoder)
+  // SPI Bus B: SD Card Reader
+  //
+  //                |----------|
+  //            3V3 |          | G
+  //            3V3 |          | 43
+  //  VS1053_RST -1 |          | 44
+  //              4 |          | 1 SPIB_MOSI
+  //              5 |          | 2 SPIB_MISO
+  //              6 |          | 42 I2C_SDA
+  //              7 |          | 41 I2C_SCL
+  //             15 |          | 40 ENC_CLK
+  //   BTN_GOTO1 16 |          | 39 ENC_DT
+  //   BTN_GOTO2 17 |          | 38 ENC_SW
+  //   BTN_GOTO3 18 |          | 37
+  //              8 |          | 36
+  //              3 |          | 35
+  //             46 |          | 0
+  //    VS1053_CS 9 |          | 45
+  // VS1053_DREQ 10 |          | 48
+  //   SPIA_MOSI 11 |          | 47 SD_CS
+  //    SPIA_SCK 12 |          | 21 SPIB_SCK
+  //   SPIA_MISO 13 |          | 20
+  //  VS1053_DCS 14 |          | 19
+  //             5V |          | G
+  //              G |          | G
+  //                |----------|
+
+
+  /* --- Firmware File --- */
+  #define FIRMWARE "Trip5_sh1106_vs1053_3buttons.bin" // "esp32_s3_n16r8", "esp32s3", "Trip5"
+  // filename used for OTA update: prefix is contributor/builds folder name + _ + the build name + .bin // ESP Board family, ESP chip family, Contributer's Name / Github ID
+  #define FIRMWARE_NAME "sh1106_vs1053_3buttons"
+  #define GENERATOR_URL "https://trip5.github.io/ehRadio/myoptions/generator.html#~XVNdb-IwEPwr0T71pEAIoZTzm-M4JSJfFxvQ3elkhSQtkVKCSKCqqv730wYKaZ_smd0djcbrd2hOQCwdNjsgwEVsjQfCGjjFaVG2bGBqoTlNZtqdOQ1sza3SZqvNAluLRUKDH6BDngMBR8QqiBzua3gTc9McTbGGkmek3XljpkU-d3AoxcJKmKN7S7sTsafRY17WmlNkdV4csCMrgfwFHjLF_IWBpyO7Q6xBB1uG6jGSkdm7j3t3C_7pkO1RQjiKiQ42CCl2IXxCC80WvalTg06UtTm2bb1rQIc9kHcQsUeVYAsgYKJ6hwNPREhYVyISHhLoRcSefZkYX_Fl4qJgXwdAB2_MlHAoEJiMPyHzEWL1HBDaJ_Dzhp2OMCc9JuG_kBrdqERIIDBAmUuIqIoN5yyBgIWal0gJWLMvuRIwp1_CJWA-fEmYgIkj53wJTB7gQ4fsBYPre2gPxwJdqZhKNlc8pLbPgcBTWjUF6OBzR3nhiifXXukF_E8UYhNLd2meGrSt0l1bZqAD8yO2UHLN_RU24AToEIVcMd9jCyXWnmTzWyX26W_fE1I53KVLX6plgvlu23bfEMN4LtvtcTPM6hejPZT7e-O12DRt2pb1rjEORVWkTdEYVdoWTWvk9euuqtP83Do4pHlZD_ZV-laVTTvMmhPGwRLOQ-X6XnwzIYRCH1742OMcJeZL1-3C-OTm0VrZS9fliU2Tb_xqqQIueZ8OaCKVkBSzu5KhjBW-X5YO93VdDXftflgfnj9L-JLf-FXkLwOuYvrY87LmVM55onyK4pPJcDp56HbkWohC3LCpNbyfjXB7157rKcFoqGwupEpEt-ad3IcOp95iiBgr-BUxhQ7Y2LN5AwISwwUdiuN5IT7-Aw"
+
+  /* --- SPI Bus Pins --- */
+  #define SPIA_SCK             12
+  #define SPIA_MISO            13
+  #define SPIA_MOSI            11
+  #define SPIB_SCK             21
+  #define SPIB_MISO            2
+  #define SPIB_MOSI            1
+
+  /* --- Display --- */
+  #define DSP_MODEL            DSP_SH1106
+  #define I2C_SDA              42
+  #define I2C_SCL              41
+
+  /* --- Audio Decoder --- */
+  #define VS1053_CS            9
+  #define VS1053_DCS           14
+  #define VS1053_DREQ          10
+  #define VS1053_SPI           'A'       /* assign VS1053 to SPI bus */
+  #define VS1053_RST           -1        /* pin RST is attached to (-1 for EN pin) */
+  #define VS_PATCH_ENABLE      false     /* Enables VU Meter with VS1053b boards - disabled by default */
+
+  /* --- Inputs --- */
+  #define ENC_CLK              40
+  #define ENC_DT               39
+  #define ENC_SW               38
+  #define BTN_GOTO1            16
+  #define BTN_GOTO2            17
+  #define BTN_GOTO3            18
+
+  /* --- Peripherals and Build Options --- */
+  #define SD_CS                47
+  #define SD_SPI               'B'       /* assign SD to SPI bus */
+
+  /* --- User Defaults --- */
+  #define TIMEZONE_NAME        "Canada/Atlantic"
+  #define TIMEZONE_POSIX       "AST4ADT,M3.2.0,M11.1.0"
+  #define CLOCK_TWELVE         true
+  #define ONE_CLICK_SWITCH     true
+  #define PLAYLIST_DEFAULT_URL "https://github.com/trip5/webstations/releases/latest/download/trip5-radio-playlist.csv" /* downloaded on fresh install */
+  #define SCREEN_FLIP          true
+  #define SS_PLAYING           true
+  #define SD_SHUFFLE           true
+  #define SHOW_BUFFERBAR       true
+  #define SHOW_VU_METER        true
+  #define SMART_START          true
+  #define SNTP_1               "ca.pool.ntp.org"
+  #define SNTP_2               "pool.ntp.org"
+  #define VOLUME_PAGE          true
+  #define WEATHER_LAT          "44.64738" /* latitude */
+  #define WEATHER_LON          "-63.5802" /* longitude */
+  #define WIFI_SCAN_BEST_RSSI  true
+
+#endif // SH1106_VS1053_3BUTTONS
+
 #if defined(ST7735_PCM_1BUTTON)
-  #define FIRMWARE "Trip5_st7735_pcm_1button.bin" // "esp32_s3_n16r8", "ESP32-S3", "Trip5"
-  #define FIRMWARE_NAME "Color Screen with 1-Button" // "https://trip5.github.io/ehRadio/myoptions/generator.html#~ZVPbbuIwFPyV6Dx1pUAaoMD6LXEcsHAuig1sd7WyQkhbpJQg4lJVFf--OuFS1H2yz5zbeDT-hOYApGfDagsEmEz7vY7sd4LyMNsY2nGt2B1mY-vOHUa-FVZ582KNI99KZeZFP8CG9RoIBDLVURIwYeFNqtGo_wA25DiS96R1l9LIwktQFvW63GNjsQHyB1hMNRUzB89AtYdcgg2-inXMfin4a0Oxw8ps4mvBAp3yGGyQgaayTTaY9LAFwydc2RgkoHfFq3ZXb8bUW7Bh9QEE1H6zQ2Y7IJ8gU-5pSWdAwO3hTIwjLhMg0Ht4uCKJ5FjingD_3NK7xucWt38Fzh0DsEGFSgcUo_tzRCUQ-HkOMqmAQAdn-RmfTFXMpGzfeOHAe1IHyRzL3EvsU4EURudQZLhgCPZFTiAwwHUnVYFAH_edxSXQH98qTGCAr7_Vl8BgfBWZwGAERxuKVxTtStrs38r_SZ9QdEHAo4jHE81izxcsAAJPedWUYANu4fGCZdcpikfsdxIzIEDzbb7OHc9U-dZsCrCBioTOtFoyscAC7AAbkphpKjidabnkik6_MqnwHgWXSgcs9OZC6XkmgMCLMbuGOM7zxry8rbpF_eoYdIPzXq4ak5tNvW2cfVmVeVM2TpWbsjHOun7fVnW-PpV29vl6U3d2Vf5RbRrTLZoDqkQzxmIdCp5-kUA9hPfI48kNFmg5nYehuHmGnCZL7c_DkGW-l33DF3MdMcVu4cjLlJbKQ-2uYKxS7QKBIu_u6rrqbs2uW--fL6keEPiGLxIxj5hOvckNlyXz1JRlWnitKQbd4WDUWuWaSNAanWG_-zC-R88seci1pF6sfSbRF63v23FHGw7tJwu0TBH14Xj8Bw"
-#endif
+
+  // ESP32-S3-DevKitC-1 N16R8 (16MB Flash 8MB PSRAM)
+  // Display: ST7735 (SPI TFT)
+  // Audio Decoder: I2S (PCM I2S Decoder)
+  // SPI Bus A: ST7735 (SPI TFT)
+  // SPI Bus B: SD Card Reader
+  //
+  //              |----------|
+  //          3V3 |          | G
+  //          3V3 |          | 43
+  //   TFT_RST -1 |          | 44
+  //            4 |          | 1
+  //            5 |          | 2
+  //    I2S_LRC 6 |          | 42 BTN_NEXT
+  //   I2S_BCLK 7 |          | 41
+  //  I2S_DOUT 15 |          | 40 ENC_CLK
+  //           16 |          | 39 ENC_DT
+  //           17 |          | 38 ENC_SW
+  //           18 |          | 37
+  //            8 |          | 36
+  //            3 |          | 35
+  //           46 |          | 0
+  //     TFT_CS 9 |          | 45
+  //    TFT_DC 10 |          | 48
+  // SPIA_MOSI 11 |          | 47 SD_CS
+  //  SPIA_SCK 12 |          | 21 SPIB_SCK
+  // SPIB_MISO 13 |          | 20
+  // SPIB_MOSI 14 |          | 19
+  //           5V |          | G
+  //            G |          | G
+  //              |----------|
+
+
+  /* --- Firmware File --- */
+  #define FIRMWARE "Trip5_st7735_pcm_1button.bin" // "esp32_s3_n16r8", "esp32s3", "Trip5"
+  // filename used for OTA update: prefix is contributor/builds folder name + _ + the build name + .bin // ESP Board family, ESP chip family, Contributer's Name / Github ID
+  #define FIRMWARE_NAME "st7735_pcm_1button"
+  #define GENERATOR_URL "https://trip5.github.io/ehRadio/myoptions/generator.html#~ZVPbbqMwFPwVdJ66Egkl5LZ-A2MSK-Yi7CTbXa0sQmiLRAMKTqqq6r-vTFIadZ_sGZ_LeHz8Du0ZkGPC7gAICE-c0YA7A784r0qFB7YR2dN0btzZ09Azgiprn4156BkJT93wB5iw3wMCnycyjH3CDL3jYjZzJmBCpkvSETfuEhwaeuMXeb0vjjoxLwH9ARJhidnK0qsvuoVvwQRPRDIivwT8NSFvdCT3JeYdbDV0dZCGj7pJq3RL2eQv0t6dlKoPYEID6B14Ql3J8QoQ2CMwLzikPAYEo8mkZ2JOdYh9IbxryqjH1xTb6YlrxhhMEIGQPtbo_oowBwQ_ryDlAhAMdC0vpYuliAjnMqFRr4GOuPTjtQ6zP7GHmZYwu0KW6gZTMD89AwRj3e5iHSBwdL-rgwic-a2NCMbd7TsTEYxn8GFC_qId6hWq46n4X-GF1e_q0zCk0UKSyPUY8QHBY1a1BZjAiC9ptCFpX0XQkPyOIwIIcHbI9pnlqio7qDIHEzCL8UqKLWEbHaAzwIQ4IhIzileSb6nAy6-ThLkPjHIhfRK4aybkOmWA4FmppkWW9VSq59NumNcvljqWzcR6LXatylRZH1rrWFRF1hatVWWqaJW1r18PVZ3tL6GDY7Yv60FTZW9V2aph3p61SzglJJIBo8mXCO0Hcx9otLjhfMmX6yBgN9fgy3grvXUQkNRz02_8Zi1DIsgtHbqpkFy42ruejEQibUCQZ8OmrqvhQTXD-vj0eTQCBN_4TczWIZGJu7jRsiWuWJJUMrebgPFwOp51c9EfxHoGB1NnOJnf6wHZ0oBKjt1IeoTrueiGvCv3YcK5-1G-5IlmPU3t3gCB0F6CCcXp8v4f_wA"
+
+  /* --- SPI Bus Pins --- */
+  #define SPIA_SCK             12
+  #define SPIA_MISO            255
+  #define SPIA_MOSI            11
+  #define SPIB_SCK             21
+  #define SPIB_MISO            13
+  #define SPIB_MOSI            14
+
+  /* --- Display --- */
+  #define DSP_MODEL            DSP_ST7735
+  #define TFT_DC               10
+  #define TFT_RST              -1        /* pin RST is attached to (-1 = EN pin) */
+  #define BRIGHTNESS_PIN       255       /* pin that controls brightness / backlight (255 = unused) */
+  #define DSP_DIMMING_ENABLED  false     /* enable screen dimming (depends on brightness pin) */
+  #define TFT_CS               9         /* pin CS is attached to (255 = tied to GND) */
+
+  /* --- Audio Decoder --- */
+  #define I2S_DOUT             15
+  #define I2S_BCLK             7
+  #define I2S_LRC              6
+
+  /* --- Inputs --- */
+  #define ENC_CLK              40
+  #define ENC_DT               39
+  #define ENC_SW               38
+  #define BTN_NEXT             42
+
+  /* --- Peripherals and Build Options --- */
+  #define SD_CS                47
+  #define SD_SPI               'B'       /* assign SD to SPI bus */
+
+  /* --- User Defaults --- */
+  #define TIMEZONE_NAME        "Canada/Atlantic"
+  #define TIMEZONE_POSIX       "AST4ADT,M3.2.0,M11.1.0"
+  #define CLOCK_TWELVE         true
+  #define ONE_CLICK_SWITCH     true
+  #define PLAYLIST_DEFAULT_URL "https://github.com/trip5/webstations/releases/latest/download/trip5-radio-playlist.csv" /* downloaded on fresh install */
+  #define SCREEN_FLIP          true
+  #define SS_PLAYING           true
+  #define SD_SHUFFLE           true
+  #define SHOW_BUFFERBAR       true
+  #define SHOW_VU_METER        true
+  #define SMART_START          true
+  #define SNTP_1               "ca.pool.ntp.org"
+  #define SNTP_2               "pool.ntp.org"
+  #define VOLUME_PAGE          true
+  #define WEATHER_LAT          "44.64738" /* latitude */
+  #define WEATHER_LON          "-63.5802" /* longitude */
+  #define WIFI_SCAN_BEST_RSSI  true
+
+#endif // ST7735_PCM_1BUTTON
+
 #if defined(ILI9488_PCM_1BUTTON)
-  #define FIRMWARE "Trip5_ili9488_pcm_1button.bin" // "esp32_s3_n16r8", "ESP32-S3", "Trip5"
-  #define FIRMWARE_NAME "Big Color Screen with 1-Button" // "https://trip5.github.io/ehRadio/myoptions/generator.html#~ZVPZbqMwFP0VdJ86EgklW1O_gTGNFbMMNsl0RiOLENoi0RAFJ1VV5d9HJmRR58k-59zNh8sXNAdAAxNWG0BAeDwc9Piw5xWHealwzzZCe5JMjTt7EriGX2XNmzENXCPmiRP8ABPWa0Dg8VgGkUeYoW-U0cfRdAomZLomHXDjLsaBoS9ekdfrYqcz8xLQHyAhlpjNLX16oj34EkxwRShD8kvAXxPyrY7knsS8hY2Gjg7S8EU3KatS95Tb_F3aq71S9Ua-7KsKTFh9AgKxK7djMGEL6At4TB3J8RwQ2AMwTzigPAIEg_H4wkSc6hD7RLhdyuCCzykX3CWACcIX0sMa3HcIc0Dw2IGEC0DQ05FuQp9mIiScy5iGgGAEpvZMelGqg-xxh13MdPuHDrJEl5-AebZQp-pmJycBwVB36wxFMJzeuopg1I7deopg9ABHE_J37c5lPrXbF__Pd2L1d_ZoENDwSZLQcRnxAIHW4CTScEESIX-mNJlfFUa8TjkXEjQgv6OQAAKcbbJ1ZjmqyjaqzMEEzCI8l2JJ2IJci0QhkZhRPJd8SQWeXZWYOc-MciE94jspEzJNGCB4U2rbIMt6LdXbftXP63dL6X2wPopVozJV1pvG2hVVkTVFY1WZKhplreuPTVVn61Nob5ety7q3rbLPqmxUP28O2j6cEBJKn9H4OoQ2ijnPNHy64TzJZ6nvs5tn8Fm0lG7q-yRxneQbv0hlQAS5pQMnEZILR3t3IUMRSxsQ5Fl_W9dVf6O2_Xr3epYGgOAbv4hYGhAZO083syyJI2YkkcxpV2PUn4we2oW5CJFezd5k2B9P7_XmLKlPJcdOKF3C9cK0q9-WO5pwaH8zT_JYsy4cj_8A"
-#endif
+
+  // ESP32-S3-DevKitC-1 N16R8 (16MB Flash 8MB PSRAM)
+  // Display: ILI9488 (SPI 480x320 TFT)
+  // Audio Decoder: I2S (PCM I2S Decoder)
+  // SPI Bus A: ILI9488 (SPI 480x320 TFT)
+  // SPI Bus B: SD Card Reader
+  //
+  //                  |----------|
+  //              3V3 |          | G
+  //              3V3 |          | 43
+  //       TFT_RST -1 |          | 44
+  // BRIGHTNESS_PIN 4 |          | 1 SPIB_MOSI
+  //                5 |          | 2 SPIB_MISO
+  //        I2S_LRC 6 |          | 42 BTN_NEXT
+  //       I2S_BCLK 7 |          | 41
+  //      I2S_DOUT 15 |          | 40 ENC_CLK
+  //               16 |          | 39 ENC_DT
+  //               17 |          | 38 ENC_SW
+  //               18 |          | 37
+  //                8 |          | 36
+  //                3 |          | 35
+  //               46 |          | 0
+  //         TFT_CS 9 |          | 45
+  //        TFT_DC 10 |          | 48
+  //     SPIA_MOSI 11 |          | 47 SD_CS
+  //      SPIA_SCK 12 |          | 21 SPIB_SCK
+  //               13 |          | 20
+  //               14 |          | 19
+  //               5V |          | G
+  //                G |          | G
+  //                  |----------|
+
+
+  /* --- Firmware File --- */
+  #define FIRMWARE "Trip5_ili9488_pcm_1button.bin" // "esp32_s3_n16r8", "esp32s3", "Trip5"
+  // filename used for OTA update: prefix is contributor/builds folder name + _ + the build name + .bin // ESP Board family, ESP chip family, Contributer's Name / Github ID
+  #define FIRMWARE_NAME "ili9488_pcm_1button"
+  #define GENERATOR_URL "https://trip5.github.io/ehRadio/myoptions/generator.html#~ZVNrb5swFP0r6H7aJBKaZ1N_A2MaK-Yx7CTrpskihLVINKBAUlVV__t0CXmo-2Sfc-6L48sH1EcgIxM2OyDAZDQa9uSo52bHRd7Q3sAIBtN4ZnwbTH3H8IqkfjFmvmNEMrb972DCdgsEXBlpP3SZMPDGBX8Yz2ZgQoI1-VAa3yLqG3hxs7TcZnvMTHMgv4EFVFOxsPB0VXvINZjgqEAH7KeCPyakFUZKV1PZwhqhjUEI_2KTvMixp67SVz3YHJqm3IEJFZAPkBG3taQLIDAYgnnCPpchEBhOJhcmlBxDBifC6VKGF3xOueAuAUxQntIuRXDXISqBwEMHYqmAQA8jnZg_zlXApNQRD4DAGEx0SLvhEoMGkw47VGD7-w6KGMtPwTwbhqnY7OQbEBhht84-AqPZrYcExu3YrYMExvfwaUL6iu5c5mv2h-z_-U4svqrLfZ8Hj5oFtiOYCwRQg5PIgxWLlf6x5PHiqgjmdsq5kOI--xUGDAjQZJdsE8tuimTX5CmYQEVIF1qtmVixa5EwYJoKThdarrmi86sSCftJcKm0yzx7KZRexgIIvDRNVRPLes6bl8Omn5avVrPPq4n1lm3qJmnycldb-6zIkjqrrSJpsrqxtuXbriiT7Sm0t0-2edmriuS9yOumn9ZHtI_GjAXaEzy6DoFGCfuJB483nKvlfOl54uYz5Dxca2fpeSx27PgLv1pqnyl2S_t2rLRUNnp3IQMV6QEQSJN-VZZFf9dU_XL_fJaGQOALvwrF0mc6sh9vZlkzW81ZrIXdrsa4Px3ftwtzEUJczd501J_M7nBz1tzjWlI70A6TuDDt6rflPk04tr-Zq2WErIPU5h0IKPQSTMgOp_f__Ac"
+
+  /* --- SPI Bus Pins --- */
+  #define SPIA_SCK             12
+  #define SPIA_MISO            255
+  #define SPIA_MOSI            11
+  #define SPIB_SCK             21
+  #define SPIB_MISO            2
+  #define SPIB_MOSI            1
+
+  /* --- Display --- */
+  #define DSP_MODEL            DSP_ILI9488
+  #define TFT_DC               10
+  #define TFT_RST              -1        /* pin RST is attached to (-1 = EN pin) */
+  #define BRIGHTNESS_PIN       4         /* pin that controls brightness / backlight (255 = unused) */
+  #define DSP_DIMMING_ENABLED  true      /* enable screen dimming (depends on brightness pin) */
+  #define DSP_INVERT_QUIRK     true      /* fixes display inversion quirk (very common in IPS models) */
+  #define TFT_CS               9         /* pin CS is attached to (255 = tied to GND) */
+
+  /* --- Audio Decoder --- */
+  #define I2S_DOUT             15
+  #define I2S_BCLK             7
+  #define I2S_LRC              6
+
+  /* --- Inputs --- */
+  #define ENC_CLK              40
+  #define ENC_DT               39
+  #define ENC_SW               38
+  #define BTN_NEXT             42
+
+  /* --- Peripherals and Build Options --- */
+  #define SD_CS                47
+  #define SD_SPI               'B'       /* assign SD to SPI bus */
+
+  /* --- User Defaults --- */
+  #define TIMEZONE_NAME        "Canada/Atlantic"
+  #define TIMEZONE_POSIX       "AST4ADT,M3.2.0,M11.1.0"
+  #define CLOCK_TWELVE         true
+  #define ONE_CLICK_SWITCH     true
+  #define PLAYLIST_DEFAULT_URL "https://github.com/trip5/webstations/releases/latest/download/trip5-radio-playlist.csv" /* downloaded on fresh install */
+  #define SCREEN_FLIP          true
+  #define SS_PLAYING           true
+  #define SD_SHUFFLE           true
+  #define SHOW_BUFFERBAR       true
+  #define SHOW_VU_METER        true
+  #define SMART_START          true
+  #define SNTP_1               "ca.pool.ntp.org"
+  #define SNTP_2               "pool.ntp.org"
+  #define VOLUME_PAGE          true
+  #define WEATHER_LAT          "44.64738" /* latitude */
+  #define WEATHER_LON          "-63.5802" /* longitude */
+  #define WIFI_SCAN_BEST_RSSI  true
+
+#endif // ILI9488_PCM_1BUTTON
+
 #if defined(ILI9488_PCM_1BUTTON_FULL)
-  #define FIRMWARE "Trip5_ili9488_pcm_1button_full.bin" // "esp32_s3_n16r8", "ESP32-S3", "Trip5"
-  #define FIRMWARE_NAME "Big Color Screen with 1-Button (Full)" // "https://trip5.github.io/ehRadio/myoptions/generator.html#~ZVPbbuIwEP0VNE9dKZCGW6nfEscpFs5lYwe2u1pZIaRtpJQgEqiqin9fDYSLuk_2mTkz4zk6_oJ6D6RvwHINBJiMBv2uHHTdfD8rGtq1OoE1jiedO2vsOx2vTOu3zsR3OpGMbf8HGLBaAQFXRtoPXSY6eOOCPw4nEzAgxZ68Lzt3EfU7eHHzrFrlW6zMCiB_gAVUUzEz8XTV8ZALMMBRgQ7YLwV_Dcg2yOSxjngABsSKauna5vGkAgyQrqbyyKyRaWM9whecX5QFPkdvsndtLXdNU631y64swYDlJxBQ22IzAgM2QL5ARtzWks6AgNXHzoh9LkMg0B-NLpFQcqRYp4DTlvQv-FxywW0BGKA8pV2K4L5FVAKBxxbEUgGBLjKdmD9NVcCkPG5OYAgGyqndMEGSNWqxQwWOf2ihiLH9GIyzuliKw04iA4EBTmu1JjCY3ApOwBpgo5PcBKzhVXOEOOUsPQFrctGfwPABDgZk76jkZZdmu8v_3-UURbu43Pd58KRZYDuCuUAAc3BK8mDOYqV_JjyeXTOCuW3m3Ehxn_0OAwYEaLpOV6lpN2W6booMDKAipDOtFkzM2bVJGDBNBaczLRdc0ek1Ewn7WXCptMs8OxFKJzGu-tY0m5qY5mvRvO2Wvax6Nxv0jvmRL-smbYpqXZvbvMzTOq_NMm3yujFX1ce6rNLVidrdpqui6m7K9LMs6qaX1XuUj8aMBdoTPLo-AoUS9jMPnm5irpbTxPPEzRpyGi60k3geix07_hafJ9pnit2GfTtWWiobtbsEAxVpCwhkaW9TVWVv3Wx61fb1nOoDgW_xeSgSn-nIfrp5y4LZaspiLWxsPhz2xsOHo7kuiRAd1R0PeqPJPX6OBfe4ltQOtMMkGub4TY7tDgbs0UjoNT90k-PSrrQG9-hAlCJCrgOHwz8"
-#endif
-#if defined(ES3C28P)
-  #define FIRMWARE "Trip5_es3c28p.bin" // "esp32_s3_n16r8", "ESP32-S3", "Trip5"
-  #define FIRMWARE_NAME "ES3C28P" // "https://trip5.github.io/ehRadio/myoptions/generator.html#~ZVTvb6JAEP1Xmvl0l6AIqKX7DZZFNy7gsYv27nLZ4I9rTTw1Qts0jf_7ZQDF2m_73pt9Mzsz8AHFKxDbgMUOCDA5deyOdO6YdKjtTu--nZlObA1T9zsYsFoBgUBOdZQETNzhiQv-4PQtMCBHMZNMM-k6FjLLDZDfoGQTfj7oUA0dZwgG-CrWMXtU8MeA5QGD05GvBQv0lMdggAyiiGoqJmZzioLmFPSqOwXe8fD4F9-wLpyl7R7AgMU7EFDHzWEABhyAfICcck9LOgEClo3eiCMuEyBgDwYXJpEcQ7B-FSodUCDQHzaIStR6DUqlAgIdDPVTPhqrmElZlU6gj47cljqiAnP2G-jX8KyKFP3vGxQkGTq6Z1g5Ye4oU6wxxmx1hzW3qZaBh-TwhqUCWcyi5HUMok8ajzGjhRUo2bzIcq9nQwDfez0YAn37ejpAwMErlyFhBF66zIqA89BiC3WrxTbi1iBwEN_DyYDlPxzdpdfl8WX9tdc1i8sY8Cji8Uiz2PMFwzJQg1rk8YylSv_IeDpplbaztc1ta7-y2L6axX7UrmemfeAnbN9g54wVj9ivJGZAgOa7fJWbXrnNd-VmCQZQkdCJVnMmZqwtOImZpoLTiZZzrui4VabC-ym4VDpgoZcJpbMUJ_1cloeCmObTpnx-WXSX-39miR-G-bZeFGVebva7wjyut-u8WBfmNi_XRWmu9m-77T5f1aGdY77a7DuHbf6-3RRld1m84rSkxpQ8HrU1yEDLcRaG4qpiOU7m2s_CkKW-l97ws0xHTLFrOvJSpaXysK0XMlZTjXuzzLuH_X7b3ZWH7v74dJZwhW74WSKyiOmpN7qqZc48NWapFh6a9_vdYf--2t2LkOB-d4ZOd-D2bFzaOQ-5ltSLtc8kLmL1g6j8Tga84oJWSzTzsNtjPho3s2CpDpOUMh0lMf5lmhKaXYq8R83t6n_i9uB0-g8"
-#endif
 
-#define ENABLE_UPDATER // enables OTA updates
-
-/* --- SPI Bus Pins --- */
-
-/* SPI Displays always use A, so if SPI Display + VS1053 then VS1053 should probably use B */
-#if defined(ST7735_PCM_1BUTTON)
-  #define SPIA_DEFAULT_XMISO           /* SCK/CLK 12 and MOSI/SDA 11 (no MISO) */
-  #define SPIB_SCK           21        /* Bus B pins (SD) */
-  #define SPIB_MISO          13
-  #define SPIB_MOSI          14
-#elif defined(SH1106_VS1053_3BUTTONS)
-  #define SPIA_DEFAULT                 /* SCK 12, MISO 13, MOSI 11 */
-  #define SPIB_SCK           21        /* Bus B pins (SD) */
-  #define SPIB_MISO          2
-  #define SPIB_MOSI          1
-#elif defined(ILI9488_PCM_1BUTTON) || defined(ILI9488_PCM_1BUTTON_FULL)
-  #define SPIA_DEFAULT_XMISO           /* SCK/CLK 12 and MOSI/SDA 11 (no MISO) */
-  #define SPIB_SCK           21        /* Bus B pins (SD) */
-  #define SPIB_MISO          2
-  #define SPIB_MOSI          1
-#elif defined(SH1106_PCM_REMOTE) || defined(SH1106_PCM_1BUTTON)
-  #define SPIA_SCK           21        /* Bus A pins (SD) - no Bus B device, no need for default pins */
-  #define SPIA_MISO          13
-  #define SPIA_MOSI          14
-#elif defined(ES3C28P)
-  #define SPIA_DEFAULT_XMISO           /* SCK/CLK 12 and MOSI/SDA 11 (no MISO) */
-#endif
+  // ESP32-S3-DevKitC-1 N16R8 (16MB Flash 8MB PSRAM)
+  // Display: ILI9488 (SPI 480x320 TFT)
+  // Audio Decoder: I2S (PCM I2S Decoder)
+  // SPI Bus A: ILI9488 (SPI 480x320 TFT)
+  // SPI Bus B: SD Card Reader
+  //
+  //                  |----------|
+  //              3V3 |          | G
+  //              3V3 |          | 43
+  //       TFT_RST -1 |          | 44
+  // BRIGHTNESS_PIN 4 |          | 1 SPIB_MOSI
+  //                5 |          | 2 SPIB_MISO
+  //        I2S_LRC 6 |          | 42
+  //       I2S_BCLK 7 |          | 41
+  //      I2S_DOUT 15 |          | 40 ENC_CLK
+  //               16 |          | 39 ENC_DT
+  //       RTC_SDA 17 |          | 38 ENC_SW
+  //       RTC_SCL 18 |          | 37
+  //                8 |          | 36
+  //                3 |          | 35
+  //               46 |          | 0
+  //         TFT_CS 9 |          | 45
+  //        TFT_DC 10 |          | 48
+  //     SPIA_MOSI 11 |          | 47 SD_CS
+  //      SPIA_SCK 12 |          | 21 SPIB_SCK
+  //      BTN_NEXT 13 |          | 20
+  //        IR_PIN 14 |          | 19
+  //               5V |          | G
+  //                G |          | G
+  //                  |----------|
 
 
-/* --- Display --- */
+  /* --- Firmware File --- */
+  #define FIRMWARE "Trip5_ili9488_pcm_1button_full.bin" // "esp32_s3_n16r8", "esp32s3", "Trip5"
+  // filename used for OTA update: prefix is contributor/builds folder name + _ + the build name + .bin // ESP Board family, ESP chip family, Contributer's Name / Github ID
+  #define FIRMWARE_NAME "ili9488_pcm_1button_full"
+  #define GENERATOR_URL "https://trip5.github.io/ehRadio/myoptions/generator.html#~bVRdj5s6EP0raO5Lr0RCyHf9BsZsrJiPYpPcbe-VRRK2i8SGKJDtVtX-96shCYna5cWcmTMznqMZ_4L6FcjIhM0eCDAZj4Y9Oep5-euyaGjPNkJ7msyNT_Y0cA2_zOpnYx64RiwTJ_gbTNjtgIAnYx1EHhMG_nHBP4_nczAhw5x8KI1PMQ0M_PHybbXLjxi5LYB8AxZSTcXSwtNT7SHXYIKrQh2yfxT8Z8L2gEye6JiHYEKiqJaeY7UnFWCC9DSVLbNGpoPxCJ-wflEWeB192L5oe3Nqmmqvn05lCSYcgPwCGXNHS7oEAvYQkyEOuIyAwHAy6SyR5Eixzwb3EjLs8DWkw5cAMEH5SnsUweCCqAQCny8gkQoI9JDpJvxhoUImZdssgTGYqKD2ohRJ9uSCXSqw_OwCRYLpp2BeBcVQLHbWFQiMsNpFXgKj-b3GBOwRJjorTMAe32RGiFWuahOw553kBMYzeDdh-4JKdr00x1P-Zy9nK06Ix4OAhw-ahY4rmAcE0AdnJw9XLFH6S8qT5c0jmHfxXBMpHrCvUciAAM322S6znKbM9k2xBROoiOhSqzUTK3ZLEoVMU8HpUss1V3Rx88TCeRRcKu0x30mF0mmCrT43zaEmlvW9aJ5Pm_62erGaY3GYWD_yTd1kTVHta-uYl3lW57VVZk1eN9au-rEvq2x3pvaO2a6oeocy-1kWddPf1q8oH00YC7UveHy7BAolnEcePtzZPC0Xqe-LuzbkIlprN_V9lrhO8pt9leqAKXZvDpxEaakc1K4zhirWNhDYZv1DVZX9fXPoV8fvV9cQCPxmX0UiDZiOnYe7u6yZoxYs0cLB5ONxfzqetcPVOSKcqN501J_MB7gca-5zLakTapdJHJh2Tdp07ya84iDhrAWRl7ZNe9IeDWYXKWLkukh8y6-D8IZP0F-7_KnY5wZPtJsqFYXtg2TgN3jz_YHvD_7d_0lK45ZyJlF_9CHJi9ZhRxr63oekOGGrjjT3Zx-ScNs60th3P84knMeO5PgTXOPNTyCgcJ7AhPx0bv39fw"
 
-/* Display config for I2C displays */
-#if defined(SH1106_PCM_REMOTE) || defined(SH1106_PCM_1BUTTON) ||\
-    defined(SH1106_VS1053_3BUTTONS)
-  #define DSP_MODEL          DSP_SH1106 /* Regular OLED */
-  #define I2C_SDA            42
-  #define I2C_SCL            41
-#endif
+  /* --- SPI Bus Pins --- */
+  #define SPIA_SCK             12
+  #define SPIA_MISO            255
+  #define SPIA_MOSI            11
+  #define SPIB_SCK             21
+  #define SPIB_MISO            2
+  #define SPIB_MOSI            1
 
-/* Display config for SPI displays */
-#if defined(ILI9488_PCM_1BUTTON) || defined(ILI9488_PCM_1BUTTON_FULL)
-  #define DSP_MODEL          DSP_ILI9488 /* Big Display */
-  #define TFT_DC             10
-  #define TFT_CS             9
-  #define BRIGHTNESS_PIN     4
-  #define TFT_RST            -1        /* set to -1 if connected to ESP EN pin */
-  #define DSP_DIMMING_ENABLED true
-  #define DSP_INVERT_QUIRK   true
-#elif defined(ST7735_PCM_1BUTTON)
-  #define DSP_MODEL          DSP_ST7735         /* Red board / 1.8" Black Tab, if problems try one of DTYPE */
-  /* DSP_ST7735 DTYPES BELOW (add if needed but so far, not needed)*/
-  //#define DTYPE            INITR_GREENTAB      /* add for Green Tab */
-  //#define DTYPE            INITR_REDTAB        /* add for Red Tab */
-  //#define DTYPE            INITR_144GREENTAB   /* add for 1.44" Green Tab */
-  //#define DTYPE            INITR_MINI160x80    /* add for 0.96" Mini 160x80 */
-  #define TFT_DC             10
-  #define TFT_CS             9
-  #define BRIGHTNESS_PIN     255       /* Red Smaller TFT doesn't have brightness control so 255 */
-  #define TFT_RST            -1        /* set to -1 if connected to ESP EN pin */
-  #define DSP_DIMMING_ENABLED false
-#elif defined(ES3C28P)
-  #define DSP_MODEL          DSP_ILI9341
-  #define TFT_CS             10
-  #define TFT_DC             46
-  #define TFT_RST            -1
-  #define BRIGHTNESS_PIN     45
-  #define DSP_INVERT_QUIRK   true
-  #define DSP_DIMMING_ENABLED true
-#endif
+  /* --- Display --- */
+  #define DSP_MODEL            DSP_ILI9488
+  #define TFT_DC               10
+  #define TFT_RST              -1        /* pin RST is attached to (-1 = EN pin) */
+  #define BRIGHTNESS_PIN       4         /* pin that controls brightness / backlight (255 = unused) */
+  #define DSP_DIMMING_ENABLED  true      /* enable screen dimming (depends on brightness pin) */
+  #define DSP_INVERT_QUIRK     true      /* fixes display inversion quirk (very common in IPS models) */
+  #define TFT_CS               9         /* pin CS is attached to (255 = tied to GND) */
 
+  /* --- Audio Decoder --- */
+  #define I2S_DOUT             15
+  #define I2S_BCLK             7
+  #define I2S_LRC              6
 
-/* --- Audio Decoder --- */
+  /* --- Inputs --- */
+  #define ENC_CLK              40
+  #define ENC_DT               39
+  #define ENC_SW               38
+  #define BTN_NEXT             13
 
-#if defined(SH1106_VS1053_3BUTTONS)
-  #define VS1053_SPI         'A'       /* assign VS1053 to Bus A */
-  #define VS1053_CS          9
-  #define VS1053_DCS         14
-  #define VS1053_DREQ        10
-  #define VS1053_RST         -1        /* set to -1 if connected to ESP EN pin */
-  #define VS_PATCH_ENABLE    true
-#elif defined(ST7735_PCM_1BUTTON) || defined(ILI9488_PCM_1BUTTON) || defined(ILI9488_PCM_1BUTTON_FULL)
-  #define I2S_DOUT           15
-  #define I2S_BCLK           7
-  #define I2S_LRC            6
-#elif defined(SH1106_PCM_REMOTE) || defined(SH1106_PCM_1BUTTON)
-  #define I2S_DOUT           12
-  #define I2S_BCLK           11
-  #define I2S_LRC            10
-#elif defined(ES3C28P)
-  #define USE_ES8311
-  #define I2S_MCLK           4
-  #define I2S_BCLK           5
-  #define I2S_DIN            6
-  #define I2S_LRC            7
-  #define I2S_DOUT           8
-  #define ES8311_I2C_SDA     16        /* May be not needed? */
-  #define ES8311_I2C_SCL     15
-  /* Audio amplifier control (IO1 low -> enable). 
-     Default: write MUTE_VAL (HIGH) while stopped, write !MUTE_VAL while playing.
-     Set MUTE_PIN to enable control (for FM8002/ES8311, etc). */
-  #define MUTE_PIN           1
-  #define MUTE_VAL           HIGH
-  /* Maximum I2S value to allow when mapping to ES8311 codec (0..254). */
-  #define ES8311_MAX_I2S 180
-  #define PLAYER_FORCE_MONO true
-#endif
+  /* --- Peripherals and Build Options --- */
+  #define IR_PIN               14
+  #define RTC_SDA              17
+  #define RTC_SCL              18
+  #define RTC_MODULE           DS1307
+  #define SD_CS                47
+  #define SD_SPI               'B'       /* assign SD to SPI bus */
 
+  /* --- User Defaults --- */
+  #define TIMEZONE_NAME        "Canada/Atlantic"
+  #define TIMEZONE_POSIX       "AST4ADT,M3.2.0,M11.1.0"
+  #define CLOCK_TWELVE         true
+  #define ONE_CLICK_SWITCH     true
+  #define PLAYLIST_DEFAULT_URL "https://github.com/trip5/webstations/releases/latest/download/trip5-radio-playlist.csv" /* downloaded on fresh install */
+  #define SCREEN_FLIP          true
+  #define SS_PLAYING           true
+  #define SD_SHUFFLE           true
+  #define SHOW_BUFFERBAR       true
+  #define SHOW_VU_METER        true
+  #define SMART_START          true
+  #define SNTP_1               "ca.pool.ntp.org"
+  #define SNTP_2               "pool.ntp.org"
+  #define VOLUME_PAGE          true
+  #define WEATHER_LAT          "44.64738" /* latitude */
+  #define WEATHER_LON          "-63.5802" /* longitude */
+  #define WIFI_SCAN_BEST_RSSI  true
 
-/* --- Input --- */
-
-#if defined(SH1106_VS1053_3BUTTONS) || defined(ST7735_PCM_1BUTTON) ||\
-    defined(ILI9488_PCM_1BUTTON) || defined(ILI9488_PCM_1BUTTON_FULL) ||\
-    defined(SH1106_PCM_REMOTE)
-  #define ENC_CLK            40
-  #define ENC_DT             39
-  #define ENC_SW             38
-  #if defined(SH1106_PCM_REMOTE)
-    #define ENC_STEPS          4
-  #endif
-#elif defined(SH1106_PCM_1BUTTON)
-  #define ENC_CLK            7
-  #define ENC_DT             15
-  #define ENC_SW             16
-  #define ENC_STEPS          4
-#endif
-
-#if defined(SH1106_VS1053_3BUTTONS)
-  #define BTN_GOTO1          16
-  #define BTN_GOTO2          17
-  #define BTN_GOTO3          18
-#elif defined(SH1106_PCM_1BUTTON)
-  #define BTN_NEXT           17
-#elif defined(SH1106_PCM_REMOTE)
-  #define BTN_PREV           17
-  #define BTN_NEXT           16
-  #define BTN_PLAY           18
-  #define BTN_DOWN           7
-  #define BTN_UP             15
-#elif defined(ST7735_PCM_1BUTTON) || defined(ILI9488_PCM_1BUTTON)
-  #define BTN_NEXT           42
-#elif defined(ILI9488_PCM_1BUTTON_FULL)
-  #define BTN_NEXT           13
+  /* --- Extra defines --- */
   #define IR_BUTTON_MODE     0xFF0FF0
   #define IR_BUTTON_UP       0xFFCF30
   #define IR_BUTTON_DOWN     0xFF2FD0
   #define IR_BUTTON_PREV     0xFF8F70
   #define IR_BUTTON_NEXT     0xFF4FB0
   #define IR_BUTTON_PLAY     0xFFAF50
-#elif defined(ES3C28P)
-  #define TS_MODEL           TS_MODEL_FT6336
-  #define TS_SDA             16
-  #define TS_SCL             15
-  #define TS_INT             17
-  #define TS_RST             18
-  #define BTN_NEXT           0
-#endif
 
-
-/* --- Peripherals and Build Options --- */
-
-#if defined(SH1106_PCM_REMOTE)
-  #define LED_PIN            8
-  #define LED_INVERT         true
-#elif defined(ES3C28P)
-  #define RGB_LED_PIN        42
-#else
-  /* LED config for all others - keep LEDs off */
-#endif
-
-#if defined(ST7735_PCM_1BUTTON) || defined(SH1106_VS1053_3BUTTONS) ||\
-   defined(ILI9488_PCM_1BUTTON) || defined(ILI9488_PCM_1BUTTON_FULL)
-  #define SD_SPI          'B'     /* assign SD to Bus B */
-  #define SD_CS           47
-#elif defined(SH1106_PCM_REMOTE) || defined(SH1106_PCM_1BUTTON)
-  #define SD_SPI          'A'     /* assign SD to Bus B */
-  #define SD_CS           47
-#endif
-
-#if defined(ILI9488_PCM_1BUTTON_FULL)
-  #define IR_PIN          14
-  #define RTC_MODULE      DS1307
-  #define RTC_SDA         17
-  #define RTC_SCL         18
-  //#define RTC_CS         8 //oops
-#endif
+#endif // ILI9488_PCM_1BUTTON_FULL
 
 #if defined(ES3C28P)
-  //old SPI config:
-  //#define SD_SPI          'B'     /* assign SD to Bus B */
-  //#define SD_CS           47
-  #define SDMMC_CLK 38
-  #define SDMMC_CMD 40
-  #define SDMMC_D0 39
-  #define SDMMC_D1 41
-  #define SDMMC_D2 48
-  #define SDMMC_D3 47
-  //#define SDMMC_FREQ 20000 // in kHz: 0 = driver default (BOARD_MAX_SDMMC_FREQ = SDMMC_FREQ_HIGHSPEED, 40MHz); set
-#endif
 
-/* MQTT is enabled and configured from the WebUI (Settings > MQTT) - no build-time define needed. */
-
-/* --- Battery --- */
-
-#if defined(ES3C28P)
-  /* Battery monitoring on ES3C28P board */
-  #define BATTERY_PIN     9       /* GPIO9: ADC pin for battery voltage */
-  #define BATTERY_DIVIDER_RATIO 2.0   /* 100k + 100k voltage divider = 1:2 ratio */
-  #define BATTERY_ADC_REF_MV 3438     /* ESP32-S3 ADC reference voltage (calibrated EL103565 3000mAh 11.1Wh) */
-  #define BATTERY_UPDATE_INTERVAL 60  /* Update interval in seconds */
-#endif
-
-
-/* --- User Defaults --- */
-
-#define CLOCK_TWELVE         true
-#define ONE_CLICK_SWITCH     true
-#define PLAYLIST_DEFAULT_URL "https://github.com/trip5/webstations/releases/latest/download/trip5-radio-playlist.csv" /* downloaded on fresh install */
-#define SS_PLAYING           true
-#define SD_SHUFFLE           true
-#define SHOW_BUFFERBAR       true
-#define SHOW_VU_METER        true
-#define SMART_START          true
-#define SNTP_1               "ca.pool.ntp.org"
-#define SNTP_2               "pool.ntp.org"
-#define VOLUME_PAGE          true
-#define WEATHER_LAT          "44.64738" /* latitude */
-#define WEATHER_LON          "-63.5802" /* longitude */
-#define WIFI_SCAN_BEST_RSSI  true
-
-#if defined(SH1106_PCM_REMOTE)
-  #undef VOLUME_PAGE
-  #define VOLUME_PAGE false
-#endif
+  // ESP32-S3 ES3C28P (ESP32-S3-N16R8)
+  // Display: ILI9341 (SPI 320x240 TFT)
+  // Audio Decoder: ES8311 (PCM I2S Mono Decoder)
+  // SPI Bus A: ILI9341 (SPI 320x240 TFT)
+  //
+  //  Pin  Function
+  //  ---  --------
+  //  -1   TFT_RST
+  //  0    BTN_NEXT
+  //  1    MUTE_PIN
+  //  4    I2S_MCLK
+  //  5    I2S_BCLK
+  //  6    I2S_DIN
+  //  7    I2S_LRC
+  //  8    I2S_DOUT
+  //  10   TFT_CS
+  //  11   SPIA_MOSI
+  //  12   SPIA_SCK
+  //  15   ES8311_I2C_SCL + TS_SCL
+  //  16   ES8311_I2C_SDA + TS_SDA
+  //  17   TS_INT
+  //  18   TS_RST
+  //  38   SDMMC_CLK
+  //  39   SDMMC_D0
+  //  40   SDMMC_CMD
+  //  41   SDMMC_D1
+  //  42   RGB_LED_PIN
+  //  45   BRIGHTNESS_PIN
+  //  46   TFT_DC
+  //  47   SDMMC_D3
+  //  48   SDMMC_D2
 
 
-/* --- Time Zone --- */
+  /* --- Firmware File --- */
+  #define FIRMWARE "Trip5_es3c28p.bin" // "es3c28p", "esp32s3", "Trip5"
+  // filename used for OTA update: prefix is contributor/builds folder name + _ + the build name + .bin // ESP Board family, ESP chip family, Contributer's Name / Github ID
+  #define FIRMWARE_NAME "es3c28p"
+  #define GENERATOR_URL "https://trip5.github.io/ehRadio/myoptions/generator.html#~ZVRdb-IwEPwr1T7dSYFAktLUb8FxwML5uNiB3p1OVoBci8QBImmrqup_P20SCKVvnpn17Hp35XcoX4DYBix3QIDJxLZ60r5h0qaWm9x8OzG9aDhK3e9gwHoNBHyZ6DD2mbjBExf83naGYECOYiaZZtK1h8isNkB-g5Jt-OmgAzWy7REYMFaRjtiDgj8GrA4YnE7GWjBfJzwCA6QfhlRTMTPbU-i3J39Q3ynxjofHv_iGorRXlnsAAw5A3kEm3NOSzoDA0EI7xCGXMRCwbm_PTCw5hmDJKlDap0DAGbWIStQGLUqlAgI9DB2nfDJVEZOyrpaAg47ckjqkAnM6LRw38KSKFP3vWuTHGTq6J1g7Ye4wU6w1xmxNUzW3qJa-h-ToiqUCWcyi5GUMok8ajzDjECtQsn3R0L0cBwF87-UsCDjW5UCAgI1XznPBCLx0Hg8B-77DQ9SHHbYQdwa-jfgOPgxY_cPRnXtdHZ-Lr71uWNw_n4chjyaaRd5YMCwDNWhEHs1ZqvSPjKezTuk629hct_Yri-1rWOxH43piugd-wtYVtk9Y8ZD9iiMGBGi-y9e56VXbfFdtVmAAFTGdabVgYs66guOIaSo4nWm54IpOOyUR3k_BpdI-C7xMKJ2lOOmnqjqUxDQfN9XT87K_2v8zq-PmcGu-FsuyyqvNfleax2Jb5GVRmtu8KsrKXO9fd9t9vm5Ce8d8vdn3Dtv8bbspq_6qfMFpSY0peTTpapC-ltMsCMRFxXIaL_Q4CwKWjr30ip9nOmSKXdKhlyotlYdtPZORSjTuzSrvH_b7bX9XHfr74-NJwhW64uexyEKmE29yUcuCeWrKUi08NHec_si5q3f3LMS4372R3b91BxYu7YIHXEvqRXrMJC5i_UHUfh8GvOCC1ks097DbUz6ZtrNgqQ7ilDIdxhH-Mm0J7S6F3oPmVv2fuAN0Wr4BAYXtBgOK52ZFPv4D"
 
-#define TIMEZONE_NAME   "Canada/Atlantic"
-#define TIMEZONE_POSIX  "AST4ADT,M3.2.0,M11.1.0"
+  /* --- SPI Bus Pins --- */
+  #define SPIA_SCK             12
+  #define SPIA_MISO            255
+  #define SPIA_MOSI            11
 
-/* Congratulations on searching around!  This myoptions.h really shows why I build the way that I do. */
-/* It interacts with platformio.ini with a -D[define] to build a bunch of firmwares.  Cool, right? */
+  /* --- Display --- */
+  #define DSP_MODEL            DSP_ILI9341
+  #define TFT_DC               46
+  #define TFT_RST              -1        /* pin RST is attached to (-1 = EN pin) */
+  #define BRIGHTNESS_PIN       45        /* pin that controls brightness / backlight (255 = unused) */
+  #define DSP_DIMMING_ENABLED  true      /* enable screen dimming (depends on brightness pin) */
+  #define DSP_INVERT_QUIRK     true      /* fixes display inversion quirk (very common in IPS models) */
+  #define TFT_CS               10        /* pin CS is attached to (255 = tied to GND) */
 
+  /* --- Audio Decoder --- */
+  #define I2S_MCLK             4
+  #define I2S_BCLK             5
+  #define I2S_LRC              7
+  #define I2S_DOUT             8
+  #define I2S_DIN              6
+  #define MUTE_PIN             1         /* pin MUTE is attached to (255 for unused) */
+  #define ES8311_I2C_SDA       16        /* may fix volume control on boot */
+  #define ES8311_I2C_SCL       15        /* may fix volume control on boot */
+  #define USE_ES8311
+  #define MUTE_VAL             HIGH      /* enables turning off audio amplifier */
+  #define ES8311_MAX_I2S       180       /* maximum I2S value to allow when mapping to ES8311 codec (0..254) */
+  #define PLAYER_FORCE_MONO    true      /* forces VU meter to mono mode */
+
+  /* --- Inputs --- */
+  #define TS_MODEL             TS_MODEL_FT6336
+  #define TS_SDA               16
+  #define TS_SCL               15
+  #define TS_INT               17
+  #define TS_RST               18
+  #define BTN_NEXT             0
+
+  /* --- Peripherals and Build Options --- */
+  #define RGB_LED_PIN          42
+  #define SDMMC_CLK            38
+  #define SDMMC_CMD            40
+  #define SDMMC_D0             39
+  #define SDMMC_D1             41
+  #define SDMMC_D2             48
+  #define SDMMC_D3             47
+
+  /* --- User Defaults --- */
+  #define TIMEZONE_NAME        "Canada/Atlantic"
+  #define TIMEZONE_POSIX       "AST4ADT,M3.2.0,M11.1.0"
+  #define CLOCK_TWELVE         true
+  #define ONE_CLICK_SWITCH     true
+  #define PLAYLIST_DEFAULT_URL "https://github.com/trip5/webstations/releases/latest/download/trip5-radio-playlist.csv" /* downloaded on fresh install */
+  #define SS_PLAYING           true
+  #define SD_SHUFFLE           true
+  #define SHOW_BUFFERBAR       true
+  #define SHOW_VU_METER        true
+  #define SMART_START          true
+  #define SNTP_1               "ca.pool.ntp.org"
+  #define SNTP_2               "pool.ntp.org"
+  #define VOLUME_PAGE          true
+  #define WEATHER_LAT          "44.64738" /* latitude */
+  #define WEATHER_LON          "-63.58029" /* longitude */
+  #define WIFI_SCAN_BEST_RSSI  true
+
+#endif // ES3C28P
+
+
+/* Congratulations on searching around!  This myoptions.h shows off a multi-environment way to build. */
+
+// It interacts with platformio.ini with a -D[define] to build a bunch of firmwares.  Cool, right?
+// Activate multi-environment mode in the generator by inserting an ampersand (&) into the url after the hash.
+// For example: .../generator.html#~7Z... becomes .../generator.html#&~7Z...
+
+// Below here contains some of my personal notes.
 
 /* --- Other Useful Options --- */
 /* options.h will list even more but it's a big file... */
@@ -337,9 +727,6 @@
 /* Read the notes in the ./builds folder for more detailed information */
 //#define GITHUBURL "https://github.com/myid/ehradio" // used by the radio to update firmware and files...
 
-/* Disable automatic runtime downloads from GitHub (ESPFileUpdater) for this board only. */
-//#undef ENABLE_UPDATER // disables OTA updates
-
 /* --- Locales Notes --- */
 //#define DSP_LOCALE "de_DE" // sets the display language - see the available options by checking files in locale/display folder 
 //#define WEBUI_LOCALE "de_DE" // can set a default WebUI locale different than the display - check locale/webui folder .json files (user-configurable)
@@ -352,6 +739,7 @@
 //#define CONFIG_KEY_DEBUG       // every Prefs key and the value written to it
 //#define ESPFILEUPDATER_VERBOSE true
 //#define WIDGET_DEBUG
+//#define MQTT_DEBUG
 
 /* --- Display --- */
 // Display Font:
@@ -369,6 +757,6 @@
 // Other:
 //#define EVERYDAY_IS_CANADA_DAY
 //#define DEEP_SLEEP_DISABLE
+//#undef ENABLE_OTA_UPDATES // disables OTA updates
 
 #endif // myoptions_h
-

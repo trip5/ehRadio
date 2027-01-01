@@ -130,13 +130,20 @@ void Mqtt::applySettings() {
   // Built before the enable check: the disable path needs it to publish "offline" before it disconnects.
   snprintf(availabilityTopic, sizeof(availabilityTopic), "%s%s", config.store.mqtttopic, "availability");
 
-  if (!config.store.mqttenable || strlen(config.store.mqtthost) == 0 || config.store.mqttport == 0 || strlen(config.store.mqttuser) == 0 || strlen(config.store.mqtttopic) == 0) {
+  // An empty user is not "not configured": an anonymous broker needs no credentials and setCredentials()
+  // below is already skipped.  The reason is named so a silent skip cannot hide behind "host not configured".
+  const char* missing = !config.store.mqttenable           ? "disabled"
+                      : strlen(config.store.mqtthost) == 0 ? "host not configured"
+                      : config.store.mqttport == 0         ? "port not configured"
+                      : strlen(config.store.mqtttopic) == 0 ? "topic not configured"
+                      : nullptr;
+  if (missing) {
     if (clientStarted) {
-      // The library's disconnect() waits for its own client task, and stops a client that is still
-      // starting, so it can only run from here.
+      // forceStop(), not disconnect(): the library's disconnect() waits for its own client task with no
+      // timeout, and this runs on the netserver loop task, so one unanswered event takes the WebUI with it.
       publishOfflineBeforeDisconnect();
-      FUNCTIONLOG("MQTT", "Disconnecting (%s)", config.store.mqttenable ? "host not configured" : "disabled");
-      mqttClient.disconnect();
+      FUNCTIONLOG("MQTT", "Disconnecting (%s)", missing);
+      mqttClient.forceStop();
       clientStarted = false;
     }
     statusRequested = false;
@@ -175,9 +182,9 @@ void Mqtt::applySettings() {
 
   if (clientStarted) {
     // Stop whatever the previous configuration left running: the library's start is not idempotent,
-    // and connected() is still false while a client is coming up.
+    // and connected() is still false while a client is coming up.  forceStop() for the reason above.
     publishOfflineBeforeDisconnect();
-    mqttClient.disconnect();
+    mqttClient.forceStop();
     clientStarted = false;
   }
 
@@ -194,6 +201,8 @@ void Mqtt::applySettings() {
   // Library default stack (6144) at a network-tier priority: commands run on the netserver loop, not
   // here, and a higher priority would preempt the stream and display tasks during their TLS work.
   mqttClient.setTaskStackAndPriority(6144, NET_TASK_PRIORITY);
+  // Empty user = anonymous broker: the WebUI sends `mqttuser=` when the field is blank, and that empty value
+  // reaches here from WebSocket, HTTP, MQTT and telnet alike (the parsers keep it, saveValue stores "").
   if (strlen(config.store.mqttuser) > 0) mqttClient.setCredentials(config.store.mqttuser, config.store.mqttpass);
   // The will is the whole point of the availability topic: it fires only when this session dies without a
   // DISCONNECT, which is what a power cut, a crash or deep sleep look like from the broker's side.

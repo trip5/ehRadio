@@ -1,6 +1,6 @@
 {
-  "name": "ehRadio - OLED with 3-Buttons",
-  "version": "2026.12.26",
+  "name": "ehRadio - sh1106_vs1053_3buttons",
+  "version": "2027.01.01",
   "funding_url": "https://github.com/sponsors/trip5",
   "builds": [
     {

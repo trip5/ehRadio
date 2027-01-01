@@ -695,7 +695,7 @@ jobs:
                   f"(env `{build['env']}`) from release `{build['version']}`.",
                   "",
                   f"[Flash it now]({link}) - the page also lists the bootloader, partitions and firmware "
-                  "files with the esptool command, if you would rather write them yourself.",
+                  "files with the esptool command, if you would rather flash them yourself.",
                   "",
               ]
               if not live:

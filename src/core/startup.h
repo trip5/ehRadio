@@ -21,6 +21,7 @@ public:
   bool safeMode() const { return _safeMode; }
   const char* icon() const;
   void bringUpWebServer();                     // the WebUI start, on its own task - never on the main loop
+  void writeVersionMarker();                   // records RADIOVERSION as the version the www files belong to
 
 private:
   void markBootStable(const char* reason);

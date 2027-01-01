@@ -421,7 +421,7 @@
 
         <div class="firmware-section">
             <div class="note" id="info-box">
-                <span id="info-text">These firmwares are meant for pre-built radios. They <strong>must</strong>
+                <span id="info-text">These firmwares are meant for pre-built radios in the "official" releases. They <strong>must</strong>
                     match the device's hardware configuration. Check the
                     <a href="https://github.com/trip5/ehRadio/releases" target="_blank" style="color: #0273a5;">Releases</a>.</span>
             </div>
@@ -464,13 +464,20 @@
 
             <!-- Shown only for a custom build link: the three files, plus the equivalent esptool line. -->
             <div id="custom-files" class="hidden">
-                <p>The page flashes all three images. If you would rather write them yourself, they are here
+                <p>The page flashes all three images. If you would rather flash them yourself, they are here
                     too:</p>
                 <ul id="custom-file-list" style="line-height: 1.8;"></ul>
                 <details class="log">
                     <summary>esptool command</summary>
                     <pre class="log" id="custom-esptool" style="max-height: none;"></pre>
                 </details>
+                <p>If you are updating a device, you may also download the firmware.bin file and upload it directly
+                    to your device in "Settings".</p>
+                <div id="custom-webui" class="hidden">
+                    <p>Whether updating or first-flashing, your firmware should download all necessary files for the
+                        WebUI. If it does not, you can upload this file:</p>
+                    <ul id="custom-webui-list" style="line-height: 1.8;"></ul>
+                </div>
             </div>
 
             <div class="field checkbox">
@@ -580,10 +587,10 @@
 
         <!-- ================================ NOTES ================================ -->
         <div class="firmware-section">
-            <h3>No luck here?</h3>
+            <h3>Notes</h3>
             <ul style="line-height: 1.7;">
                 <li>If flashing failed in one browser (like Firefox), try another (like Chrome or Edge).</li>
-                <li>Try the older <a href="./firmware.html" style="color: #0273a5;">ESP Web Tools flasher</a>.</li>
+                <li>eh Device Scanner app can be used to connect to the WebUI easily - get the app <a href="https://trip5.github.io/eh-Device-Scanner/" target="_blank" style="color: #667eea;">here</a>.</li>
             </ul>
         </div>
     </div>
@@ -1060,6 +1067,23 @@
             customEsptool.textContent =
                 `esptool --chip ${meta.mcu || 'esp32s3'} --port <PORT> --baud 460800 write_flash -z ` +
                 `${build.boot} bootloader.bin ${build.part} partitions.bin ${build.app} firmware.bin`;
+            // The WebUI zip is the release asset itself: the custom folder carries no copy of it
+            const webui = $('custom-webui');
+            const webuiList = $('custom-webui-list');
+            const known = !!version && version !== 'custom';
+            webuiList.innerHTML = '';
+            webui.classList.toggle('hidden', !known);
+            if (known) {
+                const name = `ehradio_${version}_WebUI_Files.zip`;
+                const item = document.createElement('li');
+                const link = document.createElement('a');
+                link.href = `https://github.com/${GITHUB_OWNER}/${REPO_NAME}/releases/download/${version}/WebUI_Files.zip`;
+                link.download = name;
+                link.textContent = name;
+                link.style.color = '#0273a5';
+                item.appendChild(link);
+                webuiList.appendChild(item);
+            }
         }
 
         // custom/index.json carries the deploy's age limit

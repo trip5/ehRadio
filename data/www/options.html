@@ -1,7 +1,7 @@
     <div id="logo" class="ls">
     </div>
     <h2 class="pagetitle" data-i18n="ttl_settings">Settings</h2>
-    <!--// use /settings?debug=1 to unhide hidden groups //-->
+    <!--// use /settings.html?debug=1 to unhide hidden groups //-->
     <div class="navigation group_system hidden" id="navigation">
       <div class="navitem group_controls hidden" data-target="group_controls" data-i18n="ttl_controls">Controls</div>
       <div class="navitem group_display hidden" data-target="group_display" data-i18n="ttl_screen">Screen</div>
@@ -557,16 +557,46 @@
             </div>
             <div class="fb hold local" data-command="restartmdns" style=" margin-top: 24px; height: 37px;" data-i18n="btn_save">Save</div>
           </div>
-          <div class="row-title"><span data-i18n="ttl_update">Update</span></div>
+
+          <div class="row-title" id="updateanchor"><span data-i18n="ttl_update">Update</span></div>
+          <div class="flex-row">
+            <div class="inputwrap center">
+              <span class="inputtitle" data-i18n="lbl_check_updates">Check for Updates</span>
+              <div class="checkbox" id="checkforupdates" data-command="checkforupdates"><div class="knob"></div></div>
+            </div>
+          </div>
+          <div class="flex-row center hidden" id="newversionrow">
+            <div id="newversionmsg">
+              <div><span data-i18n="msg_update_available">Update Available</span>: <span id="newversion"></span></div>
+              <div class="verhint" data-i18n="msg_update_flash">To update this device, upload or flash a firmware built for its configuration</div>
+            </div>
+            <input type="button" class="fb onlineupdatebutton hidden" id="check_online_update" value="Update" onclick="checkOnlineUpdate(this)">
+          </div>
           <div class="flex-row">
             <div class="inputwrap center group_update hidden">
               <span class="inputtitle" data-i18n="lbl_auto_update">Auto Update on Boot</span>
               <div class="checkbox" id="autoupdate" data-command="autoupdate"><div class="knob"></div></div>
             </div>
           </div>
-          <div class="flex-row last">
-            <div class="fb local" data-command="fwupdate" data-i18n="btn_firmware">Firmware</div>
-            <div class="fb local" data-command="webboard" id="webboard" data-i18n="btn_board">Board</div>
+          <div class="flex-row center">
+            <a class="fb generator-link hidden" target="_blank" rel="noopener"><span data-i18n="btn_generator_link">Generator Link</span>
+              <br /><span data-i18n="btn_generator_link_2">(shows configuration)</span></a>
+          </div>
+          <div class="flex-row center group_ota hidden" id="updater">
+            <div class="updaterwrap">
+              <div id="uploadstatus" data-i18n="lbl_choose_firmware_file">Please choose firmware .bin file</div>
+              <form id="updateform" method="POST" action="/update" enctype="multipart/form-data">
+                <div class="row filerow">
+                  <label for="binfile" class="fb" data-i18n="btn_browse">Browse...</label>
+                  <input id="binfile" type="file" accept=".bin" name="update" onchange="showBinName(this)" />
+                  <div id="binname"></div>
+                </div>
+                <div class="row rowinput inputwrap center">
+                  <input type="button" class="fb hidden" id="updatebtn" value="Update" onclick="doUpdate(this)" data-i18n="btn_update">
+                </div>
+              </form>
+              <progress id="updateprogress" max="100" value="70" hidden></progress>
+            </div>
           </div>
         </section>
         
@@ -657,11 +687,11 @@
             <div class="flex-row">
               <div class="inputwrap">
                 <span class="inputtitle" data-i18n="lbl_user">User</span>
-                <input type="text" id="mqttuser" class="textinput" placeholder="mqttuser" maxlength="29" autocomplete="off" />
+                <input type="text" id="mqttuser" class="textinput" maxlength="29" autocomplete="off" />
               </div>
               <div class="inputwrap">
                 <span class="inputtitle" data-i18n="lbl_password">Password</span>
-                <input type="text" id="mqttpass" class="textinput" name="pass" value="" placeholder="**********" maxlength="39" autocomplete="off" readonly="readonly" data-pass="" onfocus="this.removeAttribute('readonly');" />
+                <input type="text" id="mqttpass" class="textinput" name="pass" value="" maxlength="39" autocomplete="off" readonly="readonly" data-pass="" onfocus="this.removeAttribute('readonly');" />
               </div>
             </div>
             <div class="flex-row">
@@ -766,5 +796,5 @@
     <div class="fb done group_system hidden" data-name="settingsdone" id="settingsdone" data-i18n="btn_done">Done</div>
     <div id="copy">powered by <a target="_blank" href="https://trip5.github.io/ehRadio/">ehRadio</a> |
       <span id="version"></span>
-      <span id="update_available" class="hidden">| <a href="/update.html" data-i18n="msg_update_available">Update Available</a></span>
+      <span id="update_available" class="hidden">| <a href="#update" onclick="scrollToUpdate();" data-i18n="msg_update_available">Update Available</a></span>
     </div>

@@ -759,8 +759,8 @@ private:
     // without this the next stream's first window carried the previous one's span and totals.
     bool                  m_f_winReset     = true;
     // Worst gap between passes of the audio task itself.  It separates the two possible faults behind an audible stop:
-    // longer than the DMA depth (dma_desc_num * dma_frame_num frames, 682 ms at 24000 Hz) means the task was
-    // descheduled and the DAC ran dry; much smaller means the task was running and the silence came from the data.
+    // longer than the DMA depth (dma_desc_num * dma_frame_num frames, I2S_DMA_DESC_NUM in options.h) means the task
+    // was descheduled and the DAC ran dry; much smaller means the task was running and the silence came from the data.
     uint32_t              m_audioGapMaxUs  = 0;
     // Silence-run detector, filled in playChunk() per sample pair.  A run of 480 all-zero frames is 20 ms of digital
     // silence at 24000 Hz and cannot be music, so counting runs separates "the DAC ran dry" from "zeros were written".

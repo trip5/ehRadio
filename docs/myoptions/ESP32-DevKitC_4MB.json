@@ -1,0 +1,30 @@
+[
+  {
+    "name": "ESP32-DevKitC (4MB Flash)",
+    "env": "esp32_devkitc_4mb",
+    "board": "esp-wrover-kit",
+    "board_build.mcu": "esp32",
+    "upload_speed": "921600",
+    "build_flags": "-DBOARD_HAS_PSRAM -mfix-esp32-psram-cache-issue",
+    "board_build.partitions": "builds/partitions/ehradio_4MB.csv",
+    "board_upload.flash_size": "4MB",
+    "board_upload.maximum_size": "4194304",
+    "default_pins": [{
+      "SPIA_SCK": 18, "SPIA_MISO": 19, "SPIA_MOSI": 23,
+      "SPIB_SCK": 14, "SPIB_MISO": 12, "SPIB_MOSI": 13,
+      "I2C_SDA": 21, "I2C_SCL": 22, "LED_PIN": 2
+    }],
+    "spi": [ "A", "B" ],
+    "safe_pins": [ 4, 13, 14, 18, 19, 21, 22, 23, 25, 26, 27, 32, 33 ],
+    "valid_pins": [ 0, 1, 2, 3, 4, 5, 12, 13, 14, 15, 18, 19, 21, 22, 23, 25, 26, 27, 32, 33, 34, 35, 36, 39 ],
+    "left_pins": [ "3V3", "-1", "36", "39", "34", "35", "32", "33", "25", "26", "27", "14", "12", "G", "13", "9", "10", "11", "5V" ],
+    "right_pins": [ "G", "23", "22", "1", "3", "21", "G", "19", "18", "5", "17", "16", "4", "0", "2", "15", "8", "7", "6" ],
+    "image": "ESP32-DevKitC.jpg",
+    "info": "The standard Espressif ESP32 Dev Board\nWROVER required, GPIO16/17 are used by the PSRAM",
+    "urls": [{
+      "Espressif docs": "https://docs.espressif.com/projects/esp-dev-kits/en/latest/esp32/esp32-devkitc/index.html",
+      "ESPboards info": "https://www.espboards.dev/esp32/esp32-devkitc/",
+      "Mischianti datasheet": "https://mischianti.org/esp32-nodemcu-32s-esp-32s-kit-high-resolution-pinout-datasheet-and-specs/"
+    }]
+  }
+]

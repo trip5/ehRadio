@@ -42,7 +42,8 @@ extern uint32_t vuPsramBytes;
 
 // --- LittleFS partition / mount configuration --------------------------------
 // FS_PARTITION_LABEL must match the Name column of the filesystem partition in
-// builds/partitions/*.csv (the SubType there is still "spiffs" for compatibility).
+// builds/partitions/*.csv, where its SubType is "littlefs" (0x83); LittleFS mounts by
+// label, so the subtype only matters to Update.begin(U_SPIFFS), which cannot find it.
 #define FS_PARTITION_LABEL   "littlefs"
 #define FS_MOUNT_POINT       "/littlefs"
 #define FS_MAX_OPEN_FILES    10
@@ -250,6 +251,7 @@ struct config_t // specify defaults here (and macros in options.h) (defaults are
   bool      dbcutautoalways = DBCUT_AUTO_OVERWRITE;
   bool      dbcutenable = DBCUT_ENABLE;
   bool      wifiscanbest = WIFI_SCAN_BEST_RSSI;
+  bool      checkForUpdates = CHECK_FOR_UPDATES;
   bool      autoupdate = false;
   uint8_t   newVerAttempts = 0;                // automatic update attempts spent at newVerUpdate
   char      newVerUpdate[16] = "";             // the target version those attempts belong to
@@ -374,6 +376,7 @@ class Config {
       uint8_t irAction(uint8_t button);
     #endif
     void defaultSettings(const char *val, uint8_t clientId);
+    void clearUpdateCheck();   // checkForUpdates off: cached result, retry budget and WebUI notice go
     void resetScreensaverTimers(uint16_t value);
     void processDeferredSaves();
     uint8_t setVolume(uint8_t val);

@@ -314,13 +314,10 @@ Audio::Audio(bool internalDAC /* = false */, uint8_t channelEnabled /* = I2S_SLO
 #if ESP_IDF_VERSION_MAJOR == 5
     m_i2s_chan_cfg.id            = (i2s_port_t)m_i2s_num;  // I2S_NUM_AUTO, I2S_NUM_0, I2S_NUM_1
     m_i2s_chan_cfg.role          = I2S_ROLE_MASTER;        // I2S controller master role, bclk and lrc signal will be set to output
-    // 64 x 256 frames = 16384 frames, which is 682 ms at 24000 Hz and 341 ms at 48000 Hz.  The audio task runs on
-    // core 0 at priority 6, BELOW lwIP (18) and the WiFi driver (23), so a burst of network work - a playlist poll, a
-    // WebUI request - deschedules it outright rather than merely sharing.  At 32 descriptors such a burst only had to
-    // last 341 ms to empty the DMA and put silence on the wire, which is exactly the audible stop heard on every
-    // playlist poll once the decode deficit was removed and the DMA started running full (2026.11.03).  Doubling the
-    // depth means the same burst has to last 682 ms instead.  Cost is 64 KB of internal RAM for the descriptors.
-    m_i2s_chan_cfg.dma_desc_num  = 64;                     // number of DMA buffers
+    // Depth comes from I2S_DMA_DESC_NUM (options.h): 64 x 256 frames is 682 ms at 24000 Hz, and one descriptor is
+    // 1 KB of internal RAM, which is why classic ESP32 gets fewer.  The audio task runs at priority 6, below lwIP
+    // (18) and the WiFi driver (23), so a network burst deschedules it outright and the ring is all the slack there is.
+    m_i2s_chan_cfg.dma_desc_num  = I2S_DMA_DESC_NUM;       // number of DMA buffers
     m_i2s_chan_cfg.dma_frame_num = 256;                // I2S frame number in one DMA buffer.
     m_i2s_chan_cfg.auto_clear    = true;                   // i2s will always send zero automatically if no data to send
     i2s_new_channel(&m_i2s_chan_cfg, &m_i2s_tx_handle, NULL);
@@ -7625,9 +7622,9 @@ void Audio::audioTask() {
 //****************************************************************************************
 void Audio::performAudioTask() {
     // Worst gap between passes of the audio task.  This is the number that decides which of two very different faults
-    // is being heard: a gap longer than the DMA depth (dma_desc_num * dma_frame_num frames, 682 ms at 24000 Hz) means
-    // the task was descheduled and the DAC ran dry; a small gap means the task was running normally and the silence
-    // came from the DATA rather than from scheduling.  Measured on the audio task itself, so no race.
+    // is being heard: a gap longer than the DMA depth (dma_desc_num * dma_frame_num frames, see I2S_DMA_DESC_NUM)
+    // means the task was descheduled and the DAC ran dry; a small gap means the task was running normally and the
+    // silence came from the DATA rather than from scheduling.  Measured on the audio task itself, so no race.
     {
         static uint32_t sLastPassUs = 0;
         const uint32_t nowUs = micros();

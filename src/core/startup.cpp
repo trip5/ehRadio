@@ -26,7 +26,7 @@ static bool cardInUse(); // the card parks the services - defined with them, bel
 static constexpr uint8_t NEWVER_ATTEMPTS_MAX = 2;  // automatic update attempts spent per target version
 
 // The marker says which firmware version the www files belong to, so it is written only when they are present.
-static void writeVersionMarker() {
+void Startup::writeVersionMarker() {
   File verFile = LittleFS.open(VERSION_PATH, "w");
   if (!verFile) return;
   verFile.println(RADIOVERSION);
@@ -77,6 +77,8 @@ void Startup::deferBootStable(const char* reason) {
 // state machine: begin() sets `listening` before it returns, and isListening() stays the one source of truth.
 static volatile bool webBringUpActive = false;
 static constexpr uint32_t WEB_BRINGUP_STACK_BYTES = WEB_BRINGUP_TASK_STACK_SIZE * 1024;
+static constexpr uint32_t NS_LOOP_RETRY_MS = 5000;   // ms; the netserver loop task retry rung, rate-limited
+static uint32_t nsLoopRetryMs = 0;
 
 void Startup::loop() {
   if (!netserver.isListening() && !webBringUpActive && network.status == CONNECTED &&
@@ -94,6 +96,13 @@ void Startup::loop() {
                  (unsigned)WEB_BRINGUP_STACK_BYTES, (unsigned)ESP.getFreeHeap());
       bringUpWebServer();
     }
+  }
+  // The netserver loop task has no other spawner.  If the create failed at bring-up the queue has no consumer
+  // and the WebUI shows nothing, so this is the rung that tries again - rate-limited, so a heap that cannot
+  // give 8 KB is not churned on every pass.
+  if (netserver.loopTaskMissing() && !webBringUpActive && (millis() - nsLoopRetryMs) >= NS_LOOP_RETRY_MS) {
+    nsLoopRetryMs = millis();
+    if (netserver.startLoopTask()) BOOTLOG("netserverLoop task created on the main-loop retry");
   }
   if (!_bootStablePending) return;
   if (_bootStartMs == 0) {
@@ -445,7 +454,7 @@ void Startup::getRequiredFiles() {
         delay(3000);
         if (config.getMode() == PM_SDCARD) config.store.play_mode = PM_WEB; // Force away from SD mode so playback can't escape LOST
         player.sendCommand({PR_STOP, 0});
-        display.putRequest(NEWMODE, LOST);
+        display.putRequest(NEWMODE, WEBUP);   // the WebUI is about to come up with the uploader
         delete updater;
         return;
       }
@@ -461,9 +470,14 @@ void Startup::getRequiredFiles() {
 }
 
 void Startup::checkNewVersionFile() {
-  #ifdef UPDATEURL
+  #ifdef CHECKUPDATEURL
+    const bool checking = config.store.checkForUpdates || config.store.autoupdate;
     netserver.newVersion = String(RADIOVERSION);
-    if (LittleFS.exists(NEWVER_PATH)) {
+    if (!checking) {
+      // Off means off: a file fetched while the setting was on must not resurface after a reboot.
+      if (LittleFS.exists(NEWVER_PATH)) LittleFS.remove(NEWVER_PATH);
+      if (LittleFS.exists(NEWVER_META_PATH)) LittleFS.remove(NEWVER_META_PATH);
+    } else if (LittleFS.exists(NEWVER_PATH)) {
       File newVerFile = LittleFS.open(NEWVER_PATH, "r");
       if (newVerFile) {
         String line = newVerFile.readStringUntil('\n');
@@ -518,9 +532,13 @@ void Startup::startupServicesAsync(void* param) {
   // From here to the end of the task the display chokes its redraw rate, because these three downloads
   // hold a TLS session each on the network core and the audio stream is usually up by the second one.
   startup._servicesBusy = true;
-  #ifdef UPDATEURL
-    utility.updateFile(param, NEWVER_PATH, CHECKUPDATEURL, CHECKUPDATEURL_TIME, "New version check");
+  #ifdef CHECKUPDATEURL
+    if (config.store.checkForUpdates || config.store.autoupdate) {
+      utility.updateFile(param, NEWVER_PATH, CHECKUPDATEURL, CHECKUPDATEURL_TIME, "New version check");
+    }
     startup.checkNewVersionFile();
+  #endif
+  #ifdef UPDATEURL
     if (!startup.safeMode() && config.store.autoupdate && netserver.newVersionAvailable) {
       if (config.store.newVerAttempts >= NEWVER_ATTEMPTS_MAX) {
         FUNCTIONLOG("Update", "Autoupdate of %s stopped after %u attempts - update manually",
@@ -539,7 +557,7 @@ void Startup::startupServicesAsync(void* param) {
   #ifdef CORE_MONITOR
     FUNCTIONLOG("Core.HWM", "[%s] stack HWM: %u bytes", pcTaskGetName(NULL), uxTaskGetStackHighWaterMark(NULL));
   #endif
-  utility.updateFile(param, "/www/rb_srvrs.json", RADIO_BROWSER_SERVERS_URL, RB_SERVERS_CHECKTIME, "Radio Browser servers list");
+  utility.updateFile(param, "/data/rb_srvrs.json", RADIO_BROWSER_SERVERS_URL, RB_SERVERS_CHECKTIME, "Radio Browser servers list");
   #ifdef CORE_MONITOR
     FUNCTIONLOG("Core.HWM", "[%s] stack HWM: %u bytes", pcTaskGetName(NULL), uxTaskGetStackHighWaterMark(NULL));
   #endif
@@ -555,7 +573,7 @@ void Startup::startupServices() {
   // Every exit from here means something definite about whether the services will run, and Startup::loop()
   // relies on that: SVC_NONE is the default, so "not connected" or "no URL to fetch from" needs no assignment,
   // but the running case must be recorded before the task can finish, or a fast download could be missed entirely.
-  #if !defined(FILESURL) && !defined(UPDATEURL)
+  #if !defined(FILESURL) && !defined(CHECKUPDATEURL)
     return;
   #else
     if (WiFi.status() != WL_CONNECTED) return;

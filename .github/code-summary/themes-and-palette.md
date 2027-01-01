@@ -240,8 +240,7 @@
     `--link-quiet` / `--section-title-text` / `--switch-off-text`
 - `--info-text` is one role on purpose: bitrate, RSSI, volume and battery share the player's info row.
 - **`--control-bg` is the lit part of a checkbox or radio**: the tick of a native `input[type=checkbox]` and the
-  dot of a native `input[type=radio]` (`accent-color`), and the disc of the update page's custom radio
-  (`.checkmark`, whose ring and dot are `--switch-thumb`). The toggle switches are a different widget and never use
+  dot of a native `input[type=radio]` (`accent-color`). The toggle switches are a different widget and never use
   it: their groove is `--switch-track` / `--switch-track-on` and the knob is `--switch-thumb`. The SD manager's
   round icon buttons are an `--editor-grid` ring with an `--editor-cell-text` glyph.
 - Outside the families: `--input-border` (text-field outline), `--list-names` (editor name column), `--list-bars`
@@ -293,7 +292,7 @@
 - `.fb` is the flat button: `--button-fill` / `--button-text` at rest, `--button-active-fill` /
   `--button-active-text` on hover (mouse only) and while it carries `.pressed`, which `script.js` adds for two
   seconds after a press so a touch screen gets the same feedback. There is no permanently highlighted variant -
-  the old `.fb.hl` is gone (Apply Changes, Save, Calibrate, the update page's Cancel are ordinary `.fb` buttons).
+  the old `.fb.hl` is gone (Apply Changes, Save, Calibrate are ordinary `.fb` buttons).
 - `#info` is a one-line flex row by construction: `nowrap`, no per-item minimum widths, and `#bitinfo` the only
   item that flexes (centred, ellipsising). `#batteryinfo` no longer has `width: 100%` or an `order`, so the
   battery shares the row.

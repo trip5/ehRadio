@@ -62,7 +62,14 @@ jobs:
           node builds/cloud_build_compress_test.mjs "$RUNNER_TEMP/body.md" \
             builds/test/myoptions.h builds/test/platformio.ini
           python builds/cloud_build.py --extract "$RUNNER_TEMP/body.md" --out "$RUNNER_TEMP/out"
-          diff builds/test/myoptions.h "$RUNNER_TEMP/out/myoptions.h"
+          # The test body's Firmware: line becomes GENERATOR_URL, so it is not part of the codec
+          # diff: the fixture carries one define per environment already, so both sides drop it
+          STRIP='^[[:space:]]*#[[:space:]]*define[[:space:]]+GENERATOR_URL\b'
+          grep -vE "$STRIP" builds/test/myoptions.h > "$RUNNER_TEMP/out/source.h"
+          grep -vE "$STRIP" "$RUNNER_TEMP/out/myoptions.h" > "$RUNNER_TEMP/out/stripped.h"
+          diff "$RUNNER_TEMP/out/source.h" "$RUNNER_TEMP/out/stripped.h"
+          grep -qE '^[[:space:]]*#[[:space:]]*define[[:space:]]+GENERATOR_URL[[:space:]]+"https://trip5\.github\.io/ehRadio/myoptions/generator\.html#~test"' \
+            "$RUNNER_TEMP/out/myoptions.h"
           diff builds/test/platformio.ini "$RUNNER_TEMP/out/platformio.ini"
           python - "$RUNNER_TEMP/body.md" <<'PY'
           import pathlib, sys, urllib.parse

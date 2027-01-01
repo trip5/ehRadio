@@ -3,7 +3,7 @@
 patch_pio_ini_files.py - keep builds/*/platformio.ini in step with the master build.
 
 Usage:
-  python patch_pio_ini_files.py           # master is builds/trip5/platformio.ini
+  python patch_pio_ini_files.py           # master is builds/Trip5/platformio.ini
   python patch_pio_ini_files.py <folder>  # use builds/<folder> as the master instead
 
 One run does two things, in order:
@@ -34,7 +34,7 @@ from typing import Optional
 SCRIPT_DIR = Path(__file__).parent  # builds/
 PATCH_SENTINEL = "; patch_pio_ini_files can automatically patch this file"
 SYNC_SECTIONS = ("platformio", "ehradio", "library")
-DEFAULT_MASTER = "trip5"
+DEFAULT_MASTER = "Trip5"
 
 # Board-section keys copied individually rather than by replacing the whole section: a
 # board block also carries build_flags, and those legitimately differ between contributors.

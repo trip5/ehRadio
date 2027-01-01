@@ -167,6 +167,7 @@ public:
   bool saveWifi(const char* post);
   bool addSsid(const char* ssid, const char* password);
   bool importWifi();
+  bool importPlaylist();
   void indexPlaylist();
   void initPlaylist();
   bool cleanPlaylist();

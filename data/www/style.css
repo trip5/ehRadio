@@ -149,7 +149,6 @@ input[type=range] { overflow: hidden; border: solid 2px var(--meter-outline); bo
 #content { height: 100%; margin: 0 auto; position: relative; max-width: 960px; display: flex; flex-direction: column; align-items: center; padding: 10px 20px 14px 20px; background: var(--panel-background); }
 #content > *:not(#pleditorwrap):not(#playerwrap):not(.fb) { width: 100%; max-width: 580px; }
 #editorwrap { background: var(--panel-background); }
-#content.upd { padding: 30px; min-width: 580px; }
 #playerwrap #modeplaying { display: none; flex-direction: column; }
 #playerwrap { max-width: 440px; width: 100%; height: 100%; padding: 20px 20px 0 20px; margin: 0 auto; display: flex; flex-direction: column; }
 #logow { display: flex; align-items: center; }
@@ -331,6 +330,36 @@ section .reset svg.fill{ fill: var(--panel-border); stroke: none; width: 22px; }
 .inputwrap.numcell .inputtitle { padding-bottom: 0; }
 .ssoption { padding: 0.5em 0em 0.5em 0em; }
 
+/* UPDATE (in settings) */
+.updaterwrap { width: 100%; display: flex; flex-direction: column; align-items: center; }
+#newversionmsg { text-align: center; }
+#newversionmsg .verhint { font-size: 14px; margin-top: 6px; }
+#uploadstatus { color: var(--main-text); font-size: 16px; margin-bottom: 16px; text-align: center; }
+#updateform { width: 100%; display: flex; flex-direction: column; align-items: center; margin: 0; padding: 0; }
+#updateform .rowinput { display: flex; width: 100%; align-items: center; justify-content: center; margin: 10px 0 0 0; }
+#updateform .filerow { display: flex; flex-direction: column; align-items: center; margin: 0; }
+#updateform .filerow input[type=file] { position: absolute; width: 1px; height: 1px; opacity: 0; overflow: hidden; }
+#updateform .filerow label.fb { min-width: 0; padding: 6px 22px; }
+#binname { color: var(--main-text); font-size: 14px; margin-top: 8px; text-align: center; word-break: break-all; }
+#binname:empty { display: none; }
+#updateform .fb { display: inline-block; margin: 0; font-family: Times, "Times New Roman", serif; }
+#updateprogress { background-color: var(--meter-track); border: var(--meter-outline) 2px solid; height: 30px; border-radius: 15px; width: 100%; margin: 0; overflow: hidden; }
+#updateprogress::-webkit-progress-bar { overflow: hidden; background-color: var(--meter-track); border-radius: 15px; }
+#updateprogress::-webkit-progress-value { background-color: var(--meter-fill); border-radius: 15px 0 0 15px; }
+#updateprogress::-moz-progress-bar { background-color: var(--meter-fill); border-radius: 15px; }
+body.updating #navigation, body.updating .pagetitle, body.updating #settingsdone { display: none; }
+body.updating #settingscontent > section { display: none; }
+body.updating #settingscontent > section#group_system { display: block; }
+body.updating #group_system > * { display: none; }
+body.updating #group_system > #updater { display: flex; }
+body.updating #updater #updateform { display: none; }
+.onlineupdatebutton { max-width: 100%; width: 100%; margin: 12px 0 0 0; font-family: Times, "Times New Roman", serif; }
+.generator-link { margin: 24px 0 12px 0; }
+.fb.tool { padding: 4px 12px; font-size: 14px; font-weight: normal; min-width: 100px; margin-top: 30px; }
+body.switching .gb, body.switching #playlist { opacity: 0.5; pointer-events: none; }
+@keyframes spinner { 0% { transform: rotate(0deg);  } 100% { transform: rotate(360deg); } }
+@-webkit-keyframes spinner { 0% { transform: rotate(0deg);  } 100% { transform: rotate(360deg); } }
+
 /* SEARCH */
 #searchheader, #curatedheader { width: 100%; position: relative; margin-bottom: 8px; min-height: 32px; }
 .searchtitle1 { margin: 0; padding: 0 8px; font-size: 26px; font-weight: bold; text-align: center; position: absolute; left: 50%; top: 0; transform: translateX(-50%); width: max-content; right: 0; z-index: 2; background: transparent; }
@@ -401,37 +430,6 @@ table.stations .importantmessage { color: var(--heading-text) !important; font-s
 #importSection .fb { flex: 1; max-width: 250px; }
 #importSection .fb:disabled { opacity: 0.5; cursor: not-allowed; background: var(--panel-background); }
 table.stations td.list { padding: 10px; }
-
-/* UPDATE */
-#uploaderwrap { max-width: 100%; width: 100%; padding-top: 25px; display: flex; flex-direction: column; align-items: center; flex: 1; margin: 0 auto; }
-#update_cancel_button { padding: 8px 32px; margin: 60px 0 0; }
-#uploadstatus { color: var(--main-text); font-size: 16px; margin-bottom: 40px; text-align: center; }
-#updateform { width: 100%; display: flex; flex-direction: column; align-items: center; justify-content: space-between; margin: 0; padding: 0; padding-bottom: 2em; }
-#updateform .row { margin: 10px 0 20px 0; }
-#updateform label { position: relative; display: inline-block; padding-left: 40px; margin: 0 14px 12px 14px; font-size: 18px; line-height: 29px;
-  -webkit-user-select: none; -moz-user-select: none; -ms-user-select: none; user-select: none; }
-#updateform label input { position: absolute; cursor: pointer; opacity: 0; z-index: 5; width: 100%; margin: 0 0 0 -40px; height: 29px; }
-.checkmark { position: absolute; top: 0; left: 0; height: 28px; width: 28px; background-color: var(--control-bg); border-radius: 50%; border: var(--switch-thumb) 2px solid; }
-@media (hover: hover) and (pointer: fine) { /* mouse only */ #updateform label:hover input ~ .checkmark { background-color: var(--control-bg); } }
-#updateform label input:checked ~ .checkmark { background-color: var(--control-bg); }
-.checkmark:after { content: ""; position: absolute; display: none; }
-#updateform label input:checked ~ .checkmark:after { display: block; }
-#updateform label .checkmark:after { top: 6px; left: 6px; width: 12px; height: 12px; border-radius: 50%; background: var(--switch-thumb); }
-#updateform .rowinput { display: flex; width: 100%; }
-#updateform input[type=file] {color: var(--main-text); font-size: 16px; font-family: Times, "Times New Roman", serif; flex: 1; }
-#updateform input[type=file]::file-selector-button { padding: 8px 8px; font-size: 18px; border: var(--button-outline) 2px solid; font-weight: normal; box-sizing: border-box;
-  border-radius: 20px; cursor: pointer; text-align: center; min-width: 120px; margin-right: 20px; color: var(--button-text); background: var(--button-fill); font-family: Times, "Times New Roman", serif; }
-@media (hover: hover) and (pointer: fine) { /* mouse only */ #updateform input[type=file]::file-selector-button:hover { color: var(--button-fill); background: var(--button-outline); } }
-#updateform .fb { margin: 0; font-family: Times, "Times New Roman", serif; }
-#updateprogress { background-color: var(--meter-track); border: var(--meter-outline) 2px solid; height: 30px; border-radius: 15px; width: 100%; margin: 0; overflow: hidden; }
-#updateprogress::-webkit-progress-bar { overflow: hidden; background-color: var(--meter-track); border-radius: 15px; }
-#updateprogress::-webkit-progress-value { background-color: var(--meter-fill); border-radius: 15px 0 0 15px; }
-#updateprogress::-moz-progress-bar { background-color: var(--meter-fill); border-radius: 15px; }
-.onlineupdatebutton { max-width: 100%; width: 100%; margin: 0; font-family: Times, "Times New Roman", serif; }
-.fb.tool { padding: 4px 12px; font-size: 14px; font-weight: normal; min-width: 100px; margin-top: 30px; }
-body.switching .gb, body.switching #playlist { opacity: 0.5; pointer-events: none; }
-@keyframes spinner { 0% { transform: rotate(0deg);  } 100% { transform: rotate(360deg); } }
-@-webkit-keyframes spinner { 0% { transform: rotate(0deg);  } 100% { transform: rotate(360deg); } }
 
 /* IR RECORDER */
 #irwrap { display: flex; align-items: center; flex: 1; max-width: 480px; margin: 0 auto; }
@@ -515,7 +513,6 @@ body.sdman #progresstext.upload #progresspct { font-size: 200%; }
   /* PAGE */
   #content { max-width: auto; padding: 0px; }
   #content.idx { max-width: 98%; }
-  #content.upd { padding: 0px; min-width: auto; }
   #playerwrap { max-width: auto; padding: 0 12px; }
   /* PLAYER CONTROLS */
   .gb { width: 44px; height: 44px; }
@@ -561,9 +558,6 @@ body.sdman #progresstext.upload #progresspct { font-size: 200%; }
   #loadListsBtn, #replaceBtn, #mergeBtn { font-size: 14px; }
   /* IRRECORD */
   .irbutton { width: 40px; height: 40px; font-size: 18px; line-height: 36px; }
-  /* Keep the remote and the form side by side, as before. The inherited `flex: 1` is kept so that
-     #copy still lands at the bottom of the view window; the children are top-aligned instead of
-     vertically centred, since that centring was the source of the gap under the title. */
   #irwrap { align-items: flex-start; margin: 2px; }
   .irtitle { line-height: 34px; font-size: 22px; margin: 0 0 10px 0; padding-top: 2px; }
   /* Compact the three code rows so the form sits comfortably beside the remote */

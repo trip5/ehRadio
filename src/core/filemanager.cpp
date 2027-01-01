@@ -1629,7 +1629,7 @@ void FileManager::registerRoutes(AsyncWebServer &server) {
   server.on("/sdman/move", HTTP_POST, hMove);
   server.on("/sdman/delete", HTTP_POST, hDelete, nullptr, onDeleteBody);
   server.on("/sdman/download", HTTP_GET, hDownload);
-  // Its own upload handler takes precedence over the global one, keeping /sdman multipart data out of /webboard.
+  // Its own upload handler takes precedence over the global one, keeping /sdman multipart data out of /uploader.
   server.on("/sdman/upload", HTTP_POST, hUploadDone, onUploadChunk);
 }
 

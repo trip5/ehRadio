@@ -1,6 +1,6 @@
 {
-  "name": "ehRadio - Color Screen with 1-Button",
-  "version": "2026.12.26",
+  "name": "ehRadio - st7735_pcm_1button",
+  "version": "2027.01.01",
   "funding_url": "https://github.com/sponsors/trip5",
   "builds": [
     {

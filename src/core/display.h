@@ -41,6 +41,7 @@ class Display {
     // Size the screensaver's VU canvas at boot, whether screensaverVU is on or not.
     void _primeScreensaverCanvas();
     void _apScreen();
+    void _webUploadScreen();
     void _start();
     void resetQueue();
     void _drawPlaylist();

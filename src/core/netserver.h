@@ -314,7 +314,7 @@ class NetServer {
   public:
     NetServer() {};
     bool begin(bool quiet=false);
-    void startLoopTask();
+    bool startLoopTask();
     void restartMdns();
     void chunkedHtmlPage(const String& contentType, AsyncWebServerRequest *request, const char * path);
     void loop();
@@ -322,6 +322,7 @@ class NetServer {
     void irValsToWs();
     void onWsMessage(void *arg, uint8_t *data, size_t len, uint8_t clientId);
     void requestOnChange(requestType_e request, uint8_t clientId, uint8_t slot = 0);
+    void requestOnChangeDrop(requestType_e request, uint8_t clientId, uint8_t slot = 0);
     void resetQueue();
     void setBootReady(bool val) { bootReady = val; }
     bool isBootReady() const { return bootReady; }
@@ -329,6 +330,7 @@ class NetServer {
     // queue every call, so this is what makes the deferred start idempotent: the WebUI is now brought up from
     // Startup::loop() when the startup services are out of the way, and that check must not run twice.
     bool isListening() const { return listening; }
+    bool loopTaskMissing() const { return nsLoopTaskPending; }
 
     void setRSSI(int val) { rssi = val; };
     int  getRSSI()        { return rssi; };
@@ -349,9 +351,11 @@ class NetServer {
     bool bootReady = false;
     bool listening = false;
     bool _muteSeen = false;   // last mute state broadcast, so loop() announces each transition once
+    bool nsLoopTaskPending = false;   // startLoopTask() failed; Startup::loop() retries
     StaticFileCache fileCache;   /* PSRAM-backed WebUI file cache */
 
     void processQueue();
+    void processRequest(nsRequestParams_t request);
     void getPlaylist(uint8_t clientId);
     int _readPlaylistLine(File &file, char * line, size_t size);
 };

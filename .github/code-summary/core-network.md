@@ -319,16 +319,33 @@
 - Websocket command parsing and outbound updates, the state request queue (`GETSYSTEM`, `GETSCREEN`, `GETLOCALE`,
   etc.), IR websocket helpers `irToWs()` (protocol + code) and `irValsToWs()` (the active button's 3 codes through
   `config.irCodes()`), online update check/start tasks, and radio-browser search/curated task management.
+- **The outbound queue (`nsQueue`, 64 entries) drains up to 16 requests per pass**, and a request that reads a file
+  (`PLAYLIST`, `PLAYLISTSAVED`, `GETINDEX`, `ARTWORK`) ends the pass, so one pass never becomes 16 card reads. One per
+  pass could not keep up with the loop task's 1 ms cadence: a page load plus the periodic telemetry filled the queue
+  and every sender then waited `NSQ_SEND_DELAY` (300 ms) per send - the reported `nsQueue overflow, dropped req=7`
+  and dead WebUI. `requestOnChange()` keeps that 300 ms wait for user-initiated requests; **`requestOnChangeDrop()`**
+  is the non-blocking variant for periodic telemetry (`NRSSI` and `SDPOS` in `network.ticks()`), which drops when the
+  queue is full instead of blocking its caller and logs at most once per `NSQ_DROP_LOG_INTERVAL` (5 s).
+- **`startLoopTask()` is checked and self-healing.** It returns bool, is idempotent on `nsTaskHandle`, and on a
+  failed create logs `ERRORLOG` with the free heap and the largest internal block and sets `loopTaskMissing()`;
+  `Startup::loop()` then retries it from the main loop every 5 s. Without this task nothing drains `nsQueue`, so the
+  failure used to be silent until the first overflow line.
 - **Chunked file responses (`chunkedHtmlPage`) carry their own path and mount per response** (captured in the
   filler; there is no shared buffer). The file is probed before the headers are sent: an unopenable file answers
   **404** with one `Netserver` log line naming the path and mount, instead of the old 200 with an empty body. The
   filler returns the real `read()` count, and `index >= filesize` ends the response rather than underflowing.
+  **A card-backed response feeds the watchdog once per chunk** (`sdFeedWatchdog()` when the path is
+  `PLAYLIST_SD_PATH`): the filler runs in AsyncTCP's task, which is subscribed to the TWDT, and a card read there
+  must feed it or a slow or remounting card aborts the device instead of merely delaying the download.
 - **A mode switch never runs on the queue task.** `CHANGEMODE` spawns a one-shot `modeChange` task (8 KB,
   `LOW_TASK_PRIORITY`, `NETWORK_CORE`) because `Config::changeMode()` mounts/unmounts and may walk the card to
   index it - on the netserver task that silences every outbound frame for the whole walk. The `mode` command
   queues `CHANGEMODE` the way `newmode` does, instead of calling `changeMode()` in the AsyncTCP task.
   `changeMode()` queues `GETINDEX` alone (no separate `PLAYLISTREADY`), because `GETINDEX` ends with
   `PLAYLISTREADY` after `GETPLAYERMODE`, so the page sees the mode before the unlock.
+  **One switch at a time**: `launchModeChangeTask()` claims a flag in a critical section and ignores (with a log
+  line) a `CHANGEMODE` arriving while one is in flight - two would both mount the card, both index it and both
+  write `play_mode`. The page is not left guessing: the running `changeMode()` ends by broadcasting the mode.
 - `/search` handles exact-match-first preview/add; an unmatched preview uses the same direct-URL playback path as
   `playurl` instead of a mutating playlist scan. Logging for search/curated/playback/radio-browser-click/update/
   not-found paths goes through `FUNCTIONLOG`.

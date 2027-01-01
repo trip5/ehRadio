@@ -694,7 +694,6 @@
   #define WEATHER_LAT          "44.64738" /* latitude */
   #define WEATHER_LON          "-63.58029" /* longitude */
   #define WIFI_SCAN_BEST_RSSI  true
-  #undef ENABLE_OTA_UPDATES
 
 #endif // ES3C28P
 
@@ -728,9 +727,6 @@
 /* Read the notes in the ./builds folder for more detailed information */
 //#define GITHUBURL "https://github.com/myid/ehradio" // used by the radio to update firmware and files...
 
-/* Disable automatic runtime downloads from GitHub (ESPFileUpdater) for this board only. */
-//#undef ENABLE_OTA_UPDATES // disables OTA updates
-
 /* --- Locales Notes --- */
 //#define DSP_LOCALE "de_DE" // sets the display language - see the available options by checking files in locale/display folder 
 //#define WEBUI_LOCALE "de_DE" // can set a default WebUI locale different than the display - check locale/webui folder .json files (user-configurable)
@@ -743,6 +739,7 @@
 //#define CONFIG_KEY_DEBUG       // every Prefs key and the value written to it
 //#define ESPFILEUPDATER_VERBOSE true
 //#define WIDGET_DEBUG
+//#define MQTT_DEBUG
 
 /* --- Display --- */
 // Display Font:
@@ -760,5 +757,6 @@
 // Other:
 //#define EVERYDAY_IS_CANADA_DAY
 //#define DEEP_SLEEP_DISABLE
+//#undef ENABLE_OTA_UPDATES // disables OTA updates
 
 #endif // myoptions_h

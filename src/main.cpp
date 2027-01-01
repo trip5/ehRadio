@@ -5,6 +5,9 @@
 #include <DNSServer.h>
 #include <esp_system.h>
 #include <esp_heap_caps.h>   // heap_caps_get_largest_free_block, for the [PSRAM] contiguous figure
+#if defined(CONFIG_IDF_TARGET_ESP32) && defined(CONFIG_BT_ENABLED)
+  #include <esp_bt.h>        // esp_bt_controller_mem_release()
+#endif
 #include "core/battery.h"
 #include "core/backlightcontrols.h"
 #include "core/config.h"
@@ -71,6 +74,13 @@ void setup() {
   #endif
   Serial.begin(115200);
   bootHeapSnapshot("setup-start");
+  #if defined(CONFIG_IDF_TARGET_ESP32) && defined(CONFIG_BT_ENABLED)
+    // Nothing here uses Bluetooth, and the prebuilt libs leave the BT/BLE regions reserved on classic ESP32.
+    bootHeapSnapshot("pre-bt-release");
+    const esp_err_t btFree = esp_bt_controller_mem_release(ESP_BT_MODE_BTDM);
+    BOOTLOG("BT memory release: %s", btFree == ESP_OK ? "freed" : "not freed (already released or in use)");
+    bootHeapSnapshot("post-bt-release");
+  #endif
   {
     const bool dumpedCrash = crashDumpAvailable();
     #if (CORE_DEBUG_LEVEL > 0) || defined(BOOTLOG_TIME) || defined(CONFIG_KEY_DEBUG)

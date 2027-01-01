@@ -56,6 +56,8 @@ static constexpr size_t   WEBSOCKET_BUFFER             = 512;  // websocket / JS
 static constexpr uint32_t NETSERVER_TASK_DELAY         = 1;    // ms; yield between netserver.loop() iterations
 static constexpr uint32_t NSQ_SEND_DELAY               = 300;  // ms; xQueueSend timeout for nsQueue (requestOnChange)
 static constexpr uint32_t NS_QUEUE_DELAY               = 0;    // xQueueReceive timeout for nsQueue (processQueue)
+static constexpr uint8_t  NS_QUEUE_DRAIN_MAX           = 16;   // requests served per processQueue() pass
+static constexpr uint32_t NSQ_DROP_LOG_INTERVAL        = 5000; // ms; at most one dropped-telemetry line this often
 
 /* JSON-escape a string into dst.  The title is the only payload built from arbitrary stream text, and it used to go
    in with a raw %s: one quote, backslash or control byte coming off a stream made the whole frame invalid JSON and the
@@ -402,8 +404,22 @@ static void netserverLoopTask(void* pvParameters) {
   }
 }
 
-void NetServer::startLoopTask() {
-  xTaskCreatePinnedToCore(netserverLoopTask, "netserverLoop", (NETSERVER_TASK_STACK_SIZE * 1024), NULL, NETSERVER_TASK_PRIORITY, &nsTaskHandle, NETWORK_CORE);
+// Nothing drains nsQueue without this task, so a failed create is logged with the heap figures that explain it
+// and remembered: Startup::loop() asks again from the main loop rather than leaving the WebUI dead.
+bool NetServer::startLoopTask() {
+  if (nsTaskHandle != NULL) { nsLoopTaskPending = false; return true; }
+  const size_t stackBytes = NETSERVER_TASK_STACK_SIZE * 1024;
+  if (xTaskCreatePinnedToCore(netserverLoopTask, "netserverLoop", stackBytes, NULL, NETSERVER_TASK_PRIORITY,
+                              &nsTaskHandle, NETWORK_CORE) == pdPASS) {
+    nsLoopTaskPending = false;
+    return true;
+  }
+  nsTaskHandle = NULL;
+  nsLoopTaskPending = true;
+  ERRORLOG("NETSERVER: netserverLoop task create failed (%u bytes, free heap %u, largest internal block %u) - Startup::loop() will retry",
+           (unsigned)stackBytes, (unsigned)ESP.getFreeHeap(),
+           (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT));
+  return false;
 }
 
 void NetServer::restartMdns() {
@@ -536,7 +552,10 @@ void NetServer::chunkedHtmlPage(const String& contentType, AsyncWebServerRequest
   }
   probe.close();
   AsyncWebServerResponse *response = request->beginChunkedResponse(contentType,
-    [filePath, fs](uint8_t* buffer, size_t maxLen, size_t index) -> size_t {
+    [filePath, fs, sdpl](uint8_t* buffer, size_t maxLen, size_t index) -> size_t {
+      #ifdef USE_SD
+        if (sdpl) sdFeedWatchdog();   // a card read runs in AsyncTCP's task, which is subscribed: feed and yield per chunk
+      #endif
       File requiredfile = fs->open(filePath.c_str(), "r");
       if (!requiredfile) return 0;
       const size_t filesize = requiredfile.size();
@@ -572,19 +591,47 @@ const char *getFormat(BitrateFormat _format) {
 #ifdef USE_SD
 // changeMode() mounts/unmounts and may walk the card to build an index; on the queue task that silences
 // the WebSocket for the whole walk, so it runs in a one-shot task the way playback does.
+// One at a time: two switches inside one card walk would both mount, both index and both write play_mode.
 static void launchModeChangeTask(int newmode) {
+  static portMUX_TYPE modeSpawnMux = portMUX_INITIALIZER_UNLOCKED;
+  static volatile bool modeChangeActive = false;
+  portENTER_CRITICAL(&modeSpawnMux);
+  const bool busy = modeChangeActive;
+  if (!busy) modeChangeActive = true;
+  portEXIT_CRITICAL(&modeSpawnMux);
+  if (busy) {
+    FUNCTIONLOG("Netserver", "mode switch already in flight - ignored (changeMode() ends by broadcasting the real mode)");
+    return;
+  }
   if (xTaskCreatePinnedToCore(
-        [](void* pv) { config.changeMode((int)(intptr_t)pv); vTaskDelete(NULL); },
+        [](void* pv) { config.changeMode((int)(intptr_t)pv); modeChangeActive = false; vTaskDelete(NULL); },
         "modeChange", 8192, (void*)(intptr_t)newmode, LOW_TASK_PRIORITY, NULL, NETWORK_CORE) != pdPASS) {
+    modeChangeActive = false;
     FUNCTIONLOG("Netserver", "[Error] xTaskCreate failed for modeChange.");
   }
 }
 #endif
 
+// A request that reads a file ends the pass, so a drain never becomes 16 card reads in one netserver.loop().
+static bool isFileRequest(requestType_e type) {
+  return type == PLAYLIST || type == PLAYLISTSAVED || type == GETINDEX || type == ARTWORK;
+}
+
+// One request per pass could not keep up: the loop task yields 1 ms, so a page load plus the periodic
+// telemetry filled the 64-entry queue faster than it drained and every producer then waited 300 ms per send.
 void NetServer::processQueue() {
   if (nsQueue==NULL) return;
   nsRequestParams_t request;
-  if (xQueueReceive(nsQueue, &request, pdMS_TO_TICKS(NS_QUEUE_DELAY))) {
+  for (uint8_t n = 0; n < NS_QUEUE_DRAIN_MAX; n++) {
+    if (!xQueueReceive(nsQueue, &request, pdMS_TO_TICKS(NS_QUEUE_DELAY))) return;
+    const bool fileRequest = isFileRequest(request.type);
+    processRequest(request);
+    if (fileRequest) return;
+  }
+}
+
+void NetServer::processRequest(nsRequestParams_t request) {
+  {
     char wsbuf[WEBSOCKET_BUFFER] = {0};
     uint8_t clientId = request.clientId;
     switch (request.type) {
@@ -999,6 +1046,22 @@ void NetServer::requestOnChange(requestType_e request, uint8_t clientId, uint8_t
   nsrequest.slot = slot;
   if (xQueueSend(nsQueue, &nsrequest, pdMS_TO_TICKS(NSQ_SEND_DELAY)) != pdTRUE) {
     FUNCTIONLOG("Queue", "nsQueue overflow, dropped req=%d", request);
+  }
+}
+
+// Periodic telemetry never waits: a stale RSSI or SD position is worthless, and the 300 ms wait above
+// would stall its caller every second while the queue is full.
+void NetServer::requestOnChangeDrop(requestType_e request, uint8_t clientId, uint8_t slot) {
+  if (nsQueue==NULL) return;
+  nsRequestParams_t nsrequest;
+  nsrequest.type = request;
+  nsrequest.clientId = clientId;
+  nsrequest.slot = slot;
+  if (xQueueSend(nsQueue, &nsrequest, 0) == pdTRUE) return;
+  static uint32_t lastLogged = 0;
+  if (millis() - lastLogged >= NSQ_DROP_LOG_INTERVAL) {
+    lastLogged = millis();
+    FUNCTIONLOG("Queue", "nsQueue full, dropped telemetry req=%d", request);
   }
 }
 

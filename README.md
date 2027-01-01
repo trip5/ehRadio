@@ -11,7 +11,7 @@
 ehRadio runs on an ESP32-S3 to play Internet radio streams.
 
 A radio may be built using an ESP32-S3, an audio decoder, a display, and some inputs.
-ESP32-WROVER boards are possible but are untested.
+ESP32-WROVER boards (classic ESP32 with PSRAM) work too.
 PSRAM is required so WROOM boards without PSRAM are not supported.
 In some cases, like for the ES3C28P, everything needed is already on-board.
 
@@ -63,7 +63,7 @@ with more codec support and ability to play high-bitrate streams.
   - Development is primarily focused on ESP32-S3
     - 8MB+ flash recommended (4MB supported but will disable on-device firmware updating)
     - PSRAM is required (2MB supported, 4MB+ recommended)
-    - ESP32-WROVER with PSRAM supported but untested (feedback is welcome)
+    - ESP32-WROVER with PSRAM supported and tested
 
   - Multiple decoders supported
     - I2S DAC Modules are recommended and well-supported: PCM5102,UDA1334, MAX98357A, ES8311 (mono)

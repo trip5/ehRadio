@@ -14,10 +14,33 @@ This section calls out hardware implementations that diverge from the common cod
   `AUDIO_STACK_SIZE` (`audioVS1053Ex.h`); it was raised to the same 3500 for parity, which is alignment rather than
   a fix, since that backend hands the bitstream to a hardware decoder and never reaches the software decoder's
   depth (`vs1053-frankenstein-surgery-notes.md`, "Stack Size").
+- **The I2S DMA ring depth is `I2S_DMA_DESC_NUM` (`options.h`) and it is per target**: one descriptor is 1 KB of
+  internal RAM (256 frames x 2 channels x 2 bytes), so the old fixed 64 cost 64 KB. On S3 that is the headroom for a
+  network burst that deschedules the audio task; on a classic ESP32 (WROVER) the same allocation failed with
+  `i2s_alloc_dma_desc: allocate DMA buffer failed` and the assert behind it became a boot loop, because its whole
+  internal heap is ~159 KB before WiFi and the BT controller's regions (reclaimed at boot, next section). Classic
+  ESP32 gets 24 (24 KB, 256 ms at 24 kHz; 16 stuttered on AAC 96k), every other target keeps 64, and `myoptions.h`
+  can override either. Range 8..64.
 - Two major audio stacks, selected by macros/hardware: the I2S audio library path and the VS1053 external decoder
   path. `options.h` enforces that both are not enabled together.
 - Risk notes: behaviour differences between backends (metadata timing, codec handling, volume behaviour) can create
   env-specific bugs; some callback/metadata handling is shared while low-level decoder behaviour is not.
+
+### Classic ESP32: Bluetooth is not available (its memory is released at boot)
+- `main.cpp` `setup()` calls `esp_bt_controller_mem_release(ESP_BT_MODE_BTDM)` under
+  `CONFIG_IDF_TARGET_ESP32 && CONFIG_BT_ENABLED`, before anything else allocates. The prebuilt libs ship with the
+  controller enabled and holding internal RAM (the target's `sdkconfig.h` has `CONFIG_BT_ENABLED 1` with Bluedroid)
+  and nothing in `src/` uses Bluetooth - Improv is the WiFi variant (`jnthas/Improv WiFi Library`). The classic-ESP32
+  internal heap is ~159 KB, so that memory is what makes the 24-descriptor DMA ring and the 8 KB netserver task fit.
+- **Once that has run, Bluetooth cannot be initialised for the rest of the session**: the controller's memory has
+  been handed back to the general heap, so `esp_bt_controller_init()` has nothing to allocate from. On a classic ESP32
+  build, "ehRadio supports Bluetooth" and "this call is present" are therefore mutually exclusive - a Bluetooth
+  feature would have to remove or guard the call and recover that RAM another way, not work around it. Read this as
+  a decision, not an optimisation.
+- It is compiled only for `CONFIG_IDF_TARGET_ESP32`, so the S3 never runs it and a future BLE feature there is
+  unaffected; `ESP_BT_MODE_BTDM` (classic BT + BLE dual mode) is a classic-ESP32 mode in any case.
+- The return code and the heap either side are BOOTLOGged, so a release that did not happen is visible as
+  `BT memory release: not freed (already released or in use)`.
 
 ### Display driver families (`src/displays/display*.cpp/.h`)
 - Most drivers implement similar APIs but capability differences exist: sleep/wake/invert support varies; colour

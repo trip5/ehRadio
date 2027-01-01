@@ -77,6 +77,8 @@ void Startup::deferBootStable(const char* reason) {
 // state machine: begin() sets `listening` before it returns, and isListening() stays the one source of truth.
 static volatile bool webBringUpActive = false;
 static constexpr uint32_t WEB_BRINGUP_STACK_BYTES = WEB_BRINGUP_TASK_STACK_SIZE * 1024;
+static constexpr uint32_t NS_LOOP_RETRY_MS = 5000;   // ms; the netserver loop task retry rung, rate-limited
+static uint32_t nsLoopRetryMs = 0;
 
 void Startup::loop() {
   if (!netserver.isListening() && !webBringUpActive && network.status == CONNECTED &&
@@ -94,6 +96,13 @@ void Startup::loop() {
                  (unsigned)WEB_BRINGUP_STACK_BYTES, (unsigned)ESP.getFreeHeap());
       bringUpWebServer();
     }
+  }
+  // The netserver loop task has no other spawner.  If the create failed at bring-up the queue has no consumer
+  // and the WebUI shows nothing, so this is the rung that tries again - rate-limited, so a heap that cannot
+  // give 8 KB is not churned on every pass.
+  if (netserver.loopTaskMissing() && !webBringUpActive && (millis() - nsLoopRetryMs) >= NS_LOOP_RETRY_MS) {
+    nsLoopRetryMs = millis();
+    if (netserver.startLoopTask()) BOOTLOG("netserverLoop task created on the main-loop retry");
   }
   if (!_bootStablePending) return;
   if (_bootStartMs == 0) {

@@ -391,6 +391,17 @@ or examine the examples in builds/trip5 and make your own!
 #ifndef I2S_MCLK
   #define I2S_MCLK 255 // optional MCLK (not wired by default)
 #endif
+// DMA ring depth: 1 KB of internal RAM per descriptor, so 24 is 256 ms of audio at 24 kHz. Classic ESP32
+// cannot spare the 64 KB that 64 takes; on S3 that depth is the headroom for a network burst.
+#ifndef I2S_DMA_DESC_NUM
+  #if defined(CONFIG_IDF_TARGET_ESP32)
+    #define I2S_DMA_DESC_NUM 24 // 16 descriptors stuttered on AAC 96k
+  #else
+    #define I2S_DMA_DESC_NUM 64
+  #endif
+#elif I2S_DMA_DESC_NUM < 8 || I2S_DMA_DESC_NUM > 64
+  #error define error: I2S_DMA_DESC_NUM must be between 8 and 64 (value in DMA descriptors)
+#endif
 
 /* --- I2S ES8311 DECODER --- */
 // a special define for a special decoder

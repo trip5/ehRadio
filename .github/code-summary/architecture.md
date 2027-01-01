@@ -208,7 +208,11 @@ is defined. They share their defect classes, and the same bug has repeatedly app
 
 ### `src/main.cpp`
 - `setup()` major sequence:
-  1. serial + LED + RGB + battery init
+  1. serial + `bootHeapSnapshot("setup-start")`, then the classic-ESP32 BT memory release
+     (`esp_bt_controller_mem_release(ESP_BT_MODE_BTDM)`, `CONFIG_IDF_TARGET_ESP32 && CONFIG_BT_ENABLED`, heap
+     snapshotted either side: nothing in `src/` uses Bluetooth and the prebuilt libs hold that RAM - Bluetooth cannot
+     be initialised afterwards, see [`libraries-and-hardware.md`](libraries-and-hardware.md)), then LED + RGB +
+     battery init
   2. `config.init()`
   3. `backlightControls.init()`
   4. `display.init()` - the boot page comes up with its message line deliberately EMPTY
@@ -294,7 +298,7 @@ mechanism. The unpinned `async_tcp` task floating onto core 1 during a mode swit
 |---|---|---|---|---|
 | `loopTask` | main.cpp | `LOOP_TASK_STACK_SIZE` = 16 KB | 1 (framework) | `SET_LOOP_TASK_STACK_SIZE(LOOP_TASK_STACK_SIZE * 1024)` |
 | `DspTask` | display.cpp | `DSP_TASK_STACK_SIZE` = 8 KB | `DSP_TASK_PRIORITY` (2; must be above every other task on its core) | `loopDspTask`, `DSP_TASK_CORE_ID`; sole caller of `display.loop()` |
-| `netserverLoopTask` | netserver.cpp | `NETSERVER_TASK_STACK_SIZE` = 8 KB | `NETSERVER_TASK_PRIORITY` (2) | Started by `NetServer::startLoopTask()`; sole caller of `netserver.loop()` |
+| `netserverLoopTask` | netserver.cpp | `NETSERVER_TASK_STACK_SIZE` = 8 KB | `NETSERVER_TASK_PRIORITY` (2) | Started by `NetServer::startLoopTask()` (idempotent, result checked, free heap and largest internal block logged on failure); `Startup::loop()` retries a failed create every 5 s; sole caller of `netserver.loop()` |
 | `webBringUpTask` | startup.cpp | `WEB_BRINGUP_TASK_STACK_SIZE` = 8 KB | `LOW_TASK_PRIORITY` (1) | `netserver.begin()` + `startLoopTask()` + `NEWIP` |
 | `doSync` | network.cpp | `NETWORK_TASK_STACK_SIZE` = 8 KB | `LOW_TASK_PRIORITY` (1) | Time/weather sync - runs a TLS handshake |
 | `searchWiFi` x2, `retryStreamConnection`, `wifiReconnectionTask` | network.cpp | `NETWORK_TASK_STACK_SIZE` = 8 KB | `NET_TASK_PRIORITY` (3) | `wifiReconnectionTask` is spawned by the disconnect event and the `ticks()` self-heal |

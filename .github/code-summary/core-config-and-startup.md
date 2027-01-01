@@ -295,6 +295,13 @@
       version so the WebUI offers a manual update, and `FUNCTIONLOG("Update", ...)` says why it stopped.
     - a successful OTA deletes `/data/new_ver.txt` and its `!` sidecar and sets `bootStableMarker` before
       restarting, so the next boot re-fetches the version (resetting the budget) and does not land in safe mode.
+    - **The reset of the two switches runs the same cleanup.** `Config::clearUpdateCheck()` holds the off
+      side effects (delete `new_ver.txt` + `!` sidecar, `netserver.newVersion = RADIOVERSION`,
+      `newVersionAvailable = false`, zero `newVerAttempts`/`newVerUpdate`, broadcast
+      `onlineupdateavailable:false`); the `checkforupdates` command calls it when switched off, and
+      `defaultSettings("system")` calls it when the reset leaves the check off (otherwise it zeroes the retry
+      budget). That reset also pushes `GETACTIVE` beside `GETSYSTEM`, so the `group_update` row's visibility
+      follows the reset switch in the WebUI (the `checkforupdates` command pushes it for the same reason).
     - **A failed download is a rescue, not a dead end.** `getRequiredFiles()` returns on the first failed file
       after `NEWMODE = WEBUP` and leaves `_services` at `SVC_NONE`, so `Startup::loop()` still starts the WebUI;
       WEBUP is the AP screen's sibling ("WebUI Uploader" + the local IP) with the controls inert like LOST, and

@@ -469,6 +469,19 @@ static const char* const gotoDefault[GOTO_COUNT] = {
   BTN_GOTO5_URL, BTN_GOTO6_URL, BTN_GOTO7_URL, BTN_GOTO8_URL,
 };
 
+// The check is off: its cached result, the OTA retry budget and the WebUI notice go too
+void Config::clearUpdateCheck() {
+  if (LittleFS.exists(NEWVER_PATH)) LittleFS.remove(NEWVER_PATH);
+  if (LittleFS.exists(NEWVER_META_PATH)) LittleFS.remove(NEWVER_META_PATH);
+  netserver.newVersion = String(RADIOVERSION);
+  netserver.newVersionAvailable = false;
+  saveValue(&store.newVerAttempts, static_cast<uint8_t>(0));
+  saveValue(store.newVerUpdate, "");
+  char msg[96];
+  snprintf(msg, sizeof(msg), "{\"onlineupdateavailable\":false,\"remoteVersion\":\"%s\"}", RADIOVERSION);
+  websocket.textAll(msg);
+}
+
 void Config::defaultSettings(const char *val, uint8_t clientId) {
   if (strcmp(val, "controls") == 0) {
     saveValue(&store.smartstart, (bool)SMART_START);
@@ -592,9 +605,17 @@ void Config::defaultSettings(const char *val, uint8_t clientId) {
     saveValue(&store.wifiscanbest, (bool)WIFI_SCAN_BEST_RSSI);
     saveValue(&store.checkForUpdates, (bool)CHECK_FOR_UPDATES);
     saveValue(&store.autoupdate, false);
+    // The OTA retry budget belongs to these two switches; a reset that leaves the check off drops the cache too
+    if (store.checkForUpdates) {
+      saveValue(&store.newVerAttempts, static_cast<uint8_t>(0));
+      saveValue(store.newVerUpdate, "");
+    } else {
+      clearUpdateCheck();
+    }
     saveValue(&store.ehdp, (bool)EHDP);
     saveValue(store.ehdpname, "");
     char tmp[MDNS_LENGTH]; snprintf(tmp, MDNS_LENGTH, "ehradio-%x", (unsigned)getChipId()); saveValue(store.mdnsname, tmp);
+    netserver.requestOnChange(GETACTIVE, clientId);   // the Auto Update row follows the reset switch
     netserver.requestOnChange(GETSYSTEM, clientId);
     return;
   }
@@ -1269,14 +1290,14 @@ const configKeyMap Config::keyMap[] = {
   CONFIG_KEY_ENTRY(dbcutauto, "dbcutauto"),
   CONFIG_KEY_ENTRY(dbcutautoalways, "dbcutautoalways"),
   CONFIG_KEY_ENTRY(dbcutenable, "dbcutenable"),
+  CONFIG_KEY_ENTRY(ehdp, "ehdp"),
+  CONFIG_KEY_ENTRY(ehdpname, "ehdpname"),
+  CONFIG_KEY_ENTRY(mdnsname, "mdnsname"),
   CONFIG_KEY_ENTRY(wifiscanbest, "wifiscan"),
   CONFIG_KEY_ENTRY(checkForUpdates, "chkupdates"),
   CONFIG_KEY_ENTRY(autoupdate, "autoupdate"),
   CONFIG_KEY_ENTRY(newVerAttempts, "newverattempt"),
   CONFIG_KEY_ENTRY(newVerUpdate, "newverupdate"),
-  CONFIG_KEY_ENTRY(ehdp, "ehdp"),
-  CONFIG_KEY_ENTRY(ehdpname, "ehdpname"),
-  CONFIG_KEY_ENTRY(mdnsname, "mdnsname"),
   // MQTT
   CONFIG_KEY_ENTRY(mqttenable, "mqttenable"),
   CONFIG_KEY_ENTRY(mqtthost, "mqtthost"),

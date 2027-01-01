@@ -694,7 +694,7 @@
   #define WEATHER_LAT          "44.64738" /* latitude */
   #define WEATHER_LON          "-63.58029" /* longitude */
   #define WIFI_SCAN_BEST_RSSI  true
-  //#undef ENABLE_OTA_UPDATES
+  #undef ENABLE_OTA_UPDATES
 
 #endif // ES3C28P
 

@@ -376,6 +376,7 @@ class Config {
       uint8_t irAction(uint8_t button);
     #endif
     void defaultSettings(const char *val, uint8_t clientId);
+    void clearUpdateCheck();   // checkForUpdates off: cached result, retry budget and WebUI notice go
     void resetScreensaverTimers(uint16_t value);
     void processDeferredSaves();
     uint8_t setVolume(uint8_t val);

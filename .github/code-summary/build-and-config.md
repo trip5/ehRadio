@@ -393,7 +393,11 @@
   the 302, measured 2026.12.02). It flashes the three images from the offsets carried in the link, with no manifest
   and no picker, and lists them with the esptool command; the download links are named
   `ehradio_<version>_<asset>_{bootloader,partitions,firmware}.bin` over the short `custom/<issue>/<kind>.bin`
-  URLs (the esptool command keeps the short local names). The official path is unchanged: manifests, the version
+  URLs (the esptool command keeps the short local names). Under them the page says the firmware can instead be
+  uploaded from Settings, and links the release's `WebUI_Files.zip` as `ehradio_<version>_WebUI_Files.zip` - that
+  one is the cross-origin release asset (no copy in `custom/<issue>/`), so the `download` alias is best-effort and
+  the browser may save it as `WebUI_Files.zip`; `#custom-webui` stays hidden when the link carries no release
+  version. The official path is unchanged: manifests, the version
   selector, and the optional pre-packed filesystem image. Offsets come from the tag's partition table (`app0`), the
   chip family (bootloader 0x0 on S3, 0x1000 otherwise) and the fixed 0x8000 partition table, computed by
   `flash_offsets()`.

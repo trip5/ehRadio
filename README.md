@@ -38,23 +38,17 @@ with more codec support and ability to play high-bitrate streams.
 ### Features For Users
 
   - Uses ёRadio input control architecture
-    - up to 2 rotaries and 6 control buttons
+    - up to 2 rotary encoders and 6 control buttons
     - touchscreen control (basic swipes and taps)
     - IR remote control
     - up to 8 Go-To buttons (favorites)
 
   - Display Options Changeable While Running
-    - 37 locales available
-      - Matrix fonts contain most Latin / Cyrillic characters
-      - other fonts will fallback to available characters
-    - system font
-    - clock font
-    - themes
-    - screen layout
-    - VU type
+    - 37 locales available (Matrix fonts contain most Latin / Cyrillic characters)
+    - all changeable: system font, clock font, theme, VU type, screen layout
 
   - Mobile-first WebUI design
-    - 50 locales available
+    - 50 locales available (may be different than display)
     - WebUI easily accessed using [ehDP](https://github.com/trip5/eh-Device-Scanner)
     - radio station streams can be explored using [Radio-browser](https://www.radio-browser.info/) API search
     - playlists can be edited, imported, exported to files
@@ -62,19 +56,14 @@ with more codec support and ability to play high-bitrate streams.
     - upload files directly using the SD Card Manager
     - WebUI themes match display themes
 
-  - [Web flasher](https://trip5.github.io/ehRadio/flasher.html)
-    - updates will preserve your NVS preferences and filesystem
-
-  - Internet OTA updates
-    - make getting a new version easy-peasy
-    - *caveat:* your build must be in the `builds` folder of this repository
+  - Firmware updates made easy through the Generator's "Build in the Cloud" option
 
 ### Features For Builders
 
   - Development is primarily focused on ESP32-S3
-    - 8MB+ flash recommended (4MB possible but will break features)
+    - 8MB+ flash recommended (4MB supported but will disable on-device firmware updating)
     - PSRAM is required (2MB supported, 4MB+ recommended)
-    - ESP-WROVER with PSRAM supported but untested (feedback is welcome)
+    - ESP32-WROVER with PSRAM supported but untested (feedback is welcome)
 
   - Multiple decoders supported
     - I2S DAC Modules are recommended and well-supported: PCM5102,UDA1334, MAX98357A, ES8311 (mono)
@@ -84,9 +73,7 @@ with more codec support and ability to play high-bitrate streams.
     - multiple themes and layouts compiled-in
     - tools in codebase to edit/import themes and layouts
 
-  - SPI architecture supports non-standard pins
-    - uses custom-named buses `SPIA` and `SPIB` defined in `myoptions.h`
-    - recommended to use default pins wherever possible
+  - SPI architecture supports non-standard pins (custom-named buses `SPIA` & `SPIB`)
 
   - Read the [Hardware Choices](Hardware.md) guide for more information
 
@@ -302,7 +289,7 @@ Examples of these files may be found in the `/builds/data` folder:
   - `wifi.csv` is list of Wireless APs and passwords (up to 5 APs)
   - `theme1.json`...`theme10.json` custom themes (must be single exported themes)
   - `layout1.json`...`layout10.json` custom layouts (must be single exported layouts)
-  - `rb_srvrs.json` a list of radio browser servers (the device rebuilds this file)
+  - `rb_srvrs.json` a list of Radio Browser servers (device rebuilds this file)
 
 ---
 
@@ -452,7 +439,7 @@ There are notes in the `libraries` folder regarding some of the "Frankenstein" o
 
 | Date       | Release Notes    |
 | ---------- | ---------------- |
-| 2027.01.01 | Generator updated, improved updating flow from WebUI to Generator, many fixes to WebUI files, updating on-device, and 4MB flash size |
+| 2027.01.01 | ✨ Generator updated, improved updating flow from WebUI to Generator (fixes to WebUI files, updating on-device, 4MB flash size), [Issue #329](https://github.com/trip5/ehRadio/issues/329): classic ESP32 fixes, MQTT anonymous (thanks yutserkovnyi!) |
 | 2026.12.26 | Generator updated, `network.cpp` fixes ([PR #321](https://github.com/trip5/ehRadio/pull/321)) |
 | 2026.12.20 | Generator updated (shorter URLs), ILI9488/9486 gamma fix added |
 | 2026.12.16 | Documentation updates (esp. RTC & Isolation), `platformio.ini` stages `data` files, fixes to: WebUI, buffer bar flicker, stream re-connect |
@@ -504,6 +491,7 @@ Thanks to:
 
   - [kle7rx](https://github.com/kle7rx) - the best debugger and stress-tester a dev would never ask for... 😉
     `ru_RU` translation, mute functionality, VS1053/I2S fixing, Isolation schematics, SSD1327 fixes, SD1322 fixes, NV3007 support, OLED128x64 Minimal & Compact layouts, Default layouts for OLED256x64 & TFT428x142, nice layouts for TFT480x320
+  - [yutserkovnyi](https://github.com/yutserkovnyi) - for confirming classic ESP32 and suggesting fixes
   - [PetarBadzhakov](https://github.com/PetarBadzhakov), `network.cpp` fixes
   - [death-kiss78](https://github.com/death-kiss78) - some `ro_RO` & `it_IT` translations, SDMMC testing, initiated SD File Manager, inspired screensaver info text & screensaver sleep, sleep command fixes
   - [Kasperaitis](https://github.com/kasperaitis) - `lt_LT` translation, initiating locales, battery support and widget, and a bunch of work for ES3C28P (including ES8311 decoder, FT6336 touchscreen)

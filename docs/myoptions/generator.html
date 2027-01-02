@@ -57,6 +57,14 @@
     .name-warning.muted {
       color: #aaa;
     }
+    /* The column's pin count keeps the size the centered gate note had */
+    .pin-warning {
+      font-size: 1.1rem;
+    }
+    /* An empty column message keeps its grid row: display:none would drop the item */
+    .pin-warning.invisible {
+      visibility: hidden;
+    }
     .name-hint {
       text-align: center;
       color: #888;
@@ -699,6 +707,8 @@
     .defaults-nav { justify-content: center; gap: 40px; align-items: center; }
     .defaults-group { display: inline-flex; align-items: center; gap: 10px; }
     .defaults-nav:not(.armed) .defaults-paste-group { visibility: hidden; }
+    /* The column the stash came from keeps the hover look until another Copy All */
+    .defaults-copy.copied { background: #300; border-color: #C80C02; color: #fff; }
   </style>
 </head>
 <body>
@@ -769,6 +779,6 @@
   </div>
 </div>
 
-<script src="generator.js?v=2027.2"></script>
+<script src="generator.js?v=2027.3"></script>
 </body>
 </html>

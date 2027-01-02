@@ -141,8 +141,11 @@
   paste group is `visibility: hidden` so it keeps its space. `pasteDefaults()` unchecks every
   `input[data-def-item]` in `#defaults-section`, hides its `.default-item-ctrl`, then runs
   `applyStateNew({ cd, cm })` so the existing state code checks and fills the items; `updatePreview()`
-  follows. Hover brightens through `.env-btn:hover`, and
-  `.defaults-nav:has(.defaults-paste:hover) .defaults-copy` brightens copy while paste is hovered.
+  follows. Hover brightens through `.env-btn:hover`. `gDefaultsSource` remembers the column
+  `copyDefaults()` came from, and `refreshDefaultsNav()` puts `.copied` on that column's Copy All
+  button (the column is found as `nav.closest('.env-column').__col`, the back-reference
+  `addColumnDom()` sets), which repeats the `.env-btn:hover` colours (`#300` / `#C80C02` / `#fff`)
+  so the stash's source stays lit until another Copy All.
 - **Move environments (multi only).** A `.env-move` row under FIRMWARE_NAME holds
   `button.env-btn.move-left` (U+2190), a "Move" label and `.move-right` (U+2192);
   `moveEnvColumn(col, dir)` moves the column's root and its `gCols` entry together, so the visual
@@ -231,6 +234,16 @@
   all-environment Get/Copy and Copy Link / Copy Local Link only, and no note about cloud builds
   being single-environment (the cloud button is disabled and out of sight). `requestCloudBuild()`,
   `generateOptionsHCompact()` and `generatePlatformioIniCompact()` stay single-environment.
+- **Pin errors belong to their column.** `#pin-warning` is a child of every column, built by
+  `buildPinWarning()` between the Extra Defines section and that column's own preview, and
+  `--env-rows` counts the column's children, so it counts this one. It is emptied with `.invisible`
+  and **never** `.hidden`: `display: none` drops the item out of the grid while `--env-rows` still
+  counts the child, and the column auto-flow then pours the next environment's sections into the
+  empty row - every section lands in the wrong column. `validateAllPins()` - the only caller of
+  `validatePinsInCol()` - writes that column's own count there (`N pin needs/pins need to be fixed!`),
+  while `gPinErrors` stays the sum that gates the cloud build. The page-level `#cloud-gate-note`
+  carries the name side of the gate only (`gGateMsg`); `pinBad` stays on the cloud button's
+  `disabled` state and `title`.
 - **JSON debug panel colours.** `#json-text` renders the payload through `jsonTextHtml()` - the layout of
   `JSON.stringify(payload, null, 2)` with a path per line (`.key`, `[i]`) - so every line whose path equals
   or descends from a `stateDiffKeys()` entry is wrapped in a span: `span.json-err` (`#ffff88`) for

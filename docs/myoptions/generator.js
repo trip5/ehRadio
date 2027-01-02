@@ -96,7 +96,7 @@ var gData = {
 };
 
 var gPioIni = '';  // platformio.ini template text
-var gVersion = '2027.2';    // bump with any behaviour change; generator.html carries it as ?v=
+var gVersion = '2027.3';    // bump with any behaviour change; generator.html carries it as ?v=
 var gCompact = false;       // the cloud-build request drops comments and the pin diagram
 var gPinErrors = 0;         // pins that would fail to build; gates the cloud build
 var gNameError = false;     // FIRMWARE_NAME under 7 chars; gates the cloud build
@@ -389,11 +389,20 @@ function addColumnDom(position) {
     root.appendChild(buildCheckboxGroupSection(gData.peripherals, 'peripherals-section'));
     root.appendChild(buildDefaultsSection(col));
     root.appendChild(buildExtraDefinesSection());
+    root.appendChild(buildPinWarning());
     root.appendChild(buildColumnPreview());
     onDisplayChange();
     onAudioChange();
   });
   return col;
+}
+
+// This column's pin count; invisible, not hidden, so it stays a grid item
+function buildPinWarning() {
+  var warn = document.createElement('div');
+  warn.className = 'name-warning pin-warning invisible';
+  warn.id = 'pin-warning';
+  return warn;
 }
 
 // Every column ends with its own preview; multi mode shows it, single mode the global one
@@ -2079,7 +2088,15 @@ function makeSection(title, info) {
 // ============================================================
 function validateAllPins() {
   var total = 0;
-  eachCol(function() { total += validatePinsInCol(); });
+  eachCol(function() {
+    var n = validatePinsInCol();
+    total += n;
+    var warn = genEl('pin-warning');
+    if (warn) {
+      warn.textContent = n ? n + (n === 1 ? ' pin needs' : ' pins need') + ' to be fixed!' : '';
+      warn.classList.toggle('invisible', !n);
+    }
+  });
   gPinErrors = total;
   updateCloudBuildGate();
   return gPinErrors;
@@ -2176,16 +2193,10 @@ function updateCloudBuildGate() {
     btn.disabled = bad || multi;
     btn.title = bad ? 'Fix the highlighted pins and names first' : '';
   }
+  // The pin count sits in its own column; this note is the name side of the gate only
   var note = genEl('cloud-gate-note');
   if (note) {
-    var msg = '';
-    if (pinBad && nameBad) {
-      msg = gPinErrors + (gPinErrors === 1 ? ' pin' : ' pins') + ' and a name need fixing!';
-    } else if (pinBad) {
-      msg = gPinErrors + (gPinErrors === 1 ? ' pin needs' : ' pins need') + ' to be fixed!';
-    } else if (nameBad) {
-      msg = gGateMsg || 'Fix the highlighted fields first!';
-    }
+    var msg = nameBad ? (gGateMsg || 'Fix the highlighted fields first!') : '';
     note.textContent = msg;
     note.classList.toggle('hidden', !msg);
   }
@@ -4248,12 +4259,14 @@ function removeEnvColumn(col) {
 }
 
 var gDefaultsStash = null;   // the User Defaults a Copy All took, page-local
+var gDefaultsSource = null;  // the column that Copy All came from, kept lit
 
 // Copy All: the same slice of the state the + button clones
 function copyDefaults(col) {
   if (!col) return;
   var slice = defaultsStateOf(withCol(col, serializeEnvState));
   gDefaultsStash = { cd: slice.cd || [], cm: slice.cm || {} };
+  gDefaultsSource = col;
   refreshDefaultsNav();
 }
 
@@ -4276,8 +4289,12 @@ function pasteDefaults(col) {
 }
 
 function refreshDefaultsNav() {
+  var armed = !!gDefaultsStash;
   document.querySelectorAll('.defaults-nav').forEach(function(nav) {
-    nav.classList.toggle('armed', !!gDefaultsStash);
+    nav.classList.toggle('armed', armed);
+    var btn = nav.querySelector('.defaults-copy');
+    var host = nav.closest('.env-column');
+    if (btn) btn.classList.toggle('copied', armed && !!host && host.__col === gDefaultsSource);
   });
 }
 
